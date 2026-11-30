@@ -427,8 +427,10 @@ exceed the total.
   what the customer paid (Dr Sales Revenue / Cr Receivable), **put back into the product's latest batch**, and taken
   off the customer's oldest open invoices (their `returned_total` and `balance`; the first one is linked on the
   return). A credit with no open invoice left only lowers the customer's balance, and is reported in `warnings`.
-- A document whose lines add up to nothing (everything free) has nothing to bill and is skipped; the lines of one
-  document must agree on customer and date (**422** otherwise).
+- A document whose lines add up to nothing (everything given free, discount 100%) is recorded like any other sale, as a
+  **zero-value order and an invoice of 0** (status `paid`, no receivable, no revenue): the goods did leave the warehouse,
+  so they come out of stock and their cost is charged to Cost of Goods Sold. A document with no quantity on any line is
+  skipped. The lines of one document must agree on customer and date (**422** otherwise).
 - Rows the sheet's formulas leave behind below the last invoice (nothing but a formula) are ignored.
 
 ### `GET /api/v1/invoices/import-template` 🆕 NEW

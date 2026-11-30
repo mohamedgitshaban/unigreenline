@@ -130,10 +130,9 @@ class ProductionImportTest extends TestCase
     {
         $this->artisan('production:import', ['file' => $this->writeWorkbook($this->sheets())])->assertSuccessful();
 
-        $this->assertDatabaseCount('sales_orders', 2);
-        $this->assertDatabaseCount('deliveries', 2);
-        $this->assertDatabaseCount('invoices', 2);
-        $this->assertDatabaseMissing('invoices', ['number' => 'SI-2']);
+        $this->assertDatabaseCount('sales_orders', 3);
+        $this->assertDatabaseCount('deliveries', 3);
+        $this->assertDatabaseCount('invoices', 3);
 
         $mainWarehouse = Warehouse::query()->where('name', 'Main Warehouse')->value('id');
         $invoice = Invoice::query()->where('number', 'SI-1')->firstOrFail();
@@ -165,24 +164,53 @@ class ProductionImportTest extends TestCase
         $this->assertSame('360.00', $cashOrder->total);
     }
 
+    public function test_a_document_of_free_goods_is_recorded_as_a_paid_invoice_of_zero_that_still_takes_the_stock(): void
+    {
+        $this->artisan('production:import', ['file' => $this->writeWorkbook($this->sheets())])->assertSuccessful();
+
+        $invoice = Invoice::query()->where('number', 'SI-2')->firstOrFail();
+        $this->assertSame('0.00', $invoice->total);
+        $this->assertSame('0.00', $invoice->balance);
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('2024-06-09', $invoice->issued_date->toDateString());
+
+        $order = SalesOrder::query()->findOrFail($invoice->so_id);
+        $this->assertSame('delivered', $order->status);
+        $this->assertSame('0.00', $order->total);
+        $this->assertSame(Customer::query()->where('code', 'EY-1')->value('id'), $order->customer_id);
+        $this->assertSame(Warehouse::query()->where('name', 'Main Warehouse')->value('id'), $order->warehouse_id);
+
+        $line = $order->lines()->firstOrFail();
+        $this->assertSame(3, $line->qty);
+        $this->assertSame('250.00', $line->unit_price);
+        $this->assertSame('100.00', $line->discount_pct);
+        $this->assertSame('0.00', $line->subtotal);
+        $this->assertDatabaseHas('deliveries', ['so_id' => $order->id, 'invoice_id' => $invoice->id, 'status' => 'delivered']);
+
+        // Nothing is owed and no revenue is made, but the 3 packs left the shelf at what they cost.
+        $this->assertSame('0.00', Customer::query()->where('code', 'EY-1')->firstOrFail()->balance);
+        $this->assertSame(3, StockMovement::query()->where('reference_id', $order->id)->where('type', 'sale')->sum('qty_cartons') * -1);
+        $this->assertSame(0, DB::table('journal_entries')->where('ref', $invoice->id)->count());
+    }
+
     public function test_the_sold_stock_leaves_the_oldest_batches_and_returns_go_back_in(): void
     {
         $this->artisan('production:import', ['file' => $this->writeWorkbook($this->sheets())])
             ->expectsOutputToContain('OT-1 Delivery service: 2 unit(s) in 1 sale line(s) were sold with no stock behind them')
             ->assertSuccessful();
 
-        // 18 delivered, 5 sold (1 + 4, from the oldest batch), 2 returned into the latest one.
-        $this->assertSame(['MO-1' => 5, 'MO-2' => 5, 'MO-3' => 5], InventoryBatch::query()->orderBy('batch_no')->pluck('qty_cartons', 'batch_no')->all());
-        $this->assertSame(2, StockMovement::query()->where('type', 'sale')->count());
+        // 18 delivered, 8 sold (1 + 3 given free + 4, from the oldest batch), 2 returned into the latest one.
+        $this->assertSame(['MO-1' => 2, 'MO-2' => 5, 'MO-3' => 5], InventoryBatch::query()->orderBy('batch_no')->pluck('qty_cartons', 'batch_no')->all());
+        $this->assertSame(3, StockMovement::query()->where('type', 'sale')->count());
         $this->assertSame('2024-06-12', StockMovement::query()->where('type', 'sale')->orderByDesc('occurred_at')->firstOrFail()->occurred_at->toDateString());
 
         $return = StockMovement::query()->where('type', 'sale_return')->firstOrFail();
         $this->assertSame(2, $return->qty_cartons);
         $this->assertSame('MO-3', $return->batch_no);
 
-        // The goods that left cost 500 (5 × 100); the 2 back in are worth 180 (2 × 90).
-        $this->assertSame('1552.50', Account::query()->where('code', '1300')->firstOrFail()->balance);
-        $this->assertSame('320.00', Account::query()->where('code', '5100')->firstOrFail()->balance);
+        // The goods that left cost 800 (8 × 100, free ones included); the 2 back in are worth 180 (2 × 90).
+        $this->assertSame('1252.50', Account::query()->where('code', '1300')->firstOrFail()->balance);
+        $this->assertSame('620.00', Account::query()->where('code', '5100')->firstOrFail()->balance);
     }
 
     public function test_turns_the_return_documents_into_restocked_credits_on_the_customers_open_invoices(): void

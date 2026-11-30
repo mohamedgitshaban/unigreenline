@@ -280,7 +280,7 @@ php artisan production:import /path/Final_Data_4_NewCodes.xlsx
   | `products` | Product Master + Production | products; an empty category becomes the product's *nature*; the factory comes from its production orders |
   | `customers` | Customer Master + Code Map | customers with their code; an empty type comes from the code map (*Doctor* = Clinic, *Vet pharmacy* = Retailer, else Other) |
   | `purchases` | Production | one received purchase order per row, its goods in stock as a batch (named after the order number, 24-month expiry), booked against Opening Balance Equity |
-  | `invoices` | Invoice Data | each sale as a delivered sales order (default warehouse, you as the rep, cash/credit from the customer, 30 days to pay on credit) with lines, delivery and invoice; its stock leaves the oldest batches, with cost of goods sold; each return restocks and credits the customer's open invoices |
+  | `invoices` | Invoice Data | each sale (a free-goods document too, as an order and a paid invoice of 0 that still takes its stock) as a delivered sales order (default warehouse, you as the rep, cash/credit from the customer, 30 days to pay on credit) with lines, delivery and invoice; its stock leaves the oldest batches, with cost of goods sold; each return restocks and credits the customer's open invoices |
   | `collections` | Collection cycle | payments settling the invoices they name, then the oldest ones, on the payment date |
   | `expenses` | Marketing Expansions + Company aset | approved expenses with a category and a date (a month = its first day; the undated list starts on the month of the first invoice), paid from the bank |
 

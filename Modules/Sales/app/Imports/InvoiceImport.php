@@ -42,7 +42,9 @@ use Modules\Sales\Services\ProcessReturnService;
  *    warning, not an error.
  *  - a return (RT-…, negative prices): one return per line, credited at what the customer paid, put back into
  *    the product's latest batch, and taken off the customer's oldest open invoices.
- * A document whose lines add up to nothing (everything given free) has nothing to bill and is skipped.
+ * A document whose lines add up to nothing (everything given free) is recorded the same way, as a zero-value order and a
+ * paid invoice of 0: the goods did leave the warehouse, so they come out of stock and their cost is charged to Cost of
+ * Goods Sold, but there is no receivable and no revenue.
  */
 class InvoiceImport extends ImportDefinition
 {
@@ -198,7 +200,6 @@ class InvoiceImport extends ImportDefinition
         }
 
         return match ($row['kind'] ?? 'invoice') {
-            'free' => 'skipped',
             'return' => $this->persistReturn($row, $customer),
             default => ($row['lines'] ?? []) === [] ? $this->persistInvoice($row, $customer) : $this->persistOrder($row, $customer),
         };
@@ -325,6 +326,12 @@ class InvoiceImport extends ImportDefinition
 
         $date = Carbon::parse($row['issued_date']);
         $lines = $this->orderLines($row['lines']);
+
+        // Nothing was actually sent (every line has no quantity): there is no order to record.
+        if ($lines === []) {
+            return 'skipped';
+        }
+
         $warehouseId = DefaultWarehouse::id($tenantId);
         $isCash = $customer->pay_terms === 'Cash';
         $graceDays = $isCash ? 0 : self::CREDIT_DAYS;
@@ -378,7 +385,12 @@ class InvoiceImport extends ImportDefinition
             'total' => $subtotal,
             'paid' => 0,
             'balance' => $subtotal,
-            'status' => $dueDate->lt(today()) ? 'overdue' : 'outstanding',
+            // A document of free goods owes nothing: it is paid as soon as it exists.
+            'status' => match (true) {
+                $subtotal <= 0 => 'paid',
+                $dueDate->lt(today()) => 'overdue',
+                default => 'outstanding',
+            },
         ]);
         $invoice->number = $row['number'];
         $invoice->save();
@@ -394,10 +406,13 @@ class InvoiceImport extends ImportDefinition
         ]);
 
         $journal = app(JournalPostingService::class);
-        $journal->post($tenantId, $invoice->id, "Imported invoice {$row['number']}", [
-            ['account_code' => '1200', 'debit' => $subtotal],
-            ['account_code' => '4100', 'credit' => $subtotal],
-        ], $this->user->id, $date);
+
+        if ($subtotal > 0) {
+            $journal->post($tenantId, $invoice->id, "Imported invoice {$row['number']}", [
+                ['account_code' => '1200', 'debit' => $subtotal],
+                ['account_code' => '4100', 'credit' => $subtotal],
+            ], $this->user->id, $date);
+        }
 
         $cost = $this->takeStock($order, $lines, $warehouseId, $date, $row['number']);
 
@@ -408,7 +423,7 @@ class InvoiceImport extends ImportDefinition
             ], $this->user->id, $date);
         }
 
-        if (! $isCash) {
+        if (! $isCash && $subtotal > 0) {
             $customer->increment('balance', $subtotal);
         }
 
