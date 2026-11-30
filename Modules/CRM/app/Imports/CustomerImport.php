@@ -14,12 +14,16 @@ use Modules\CRM\Models\Customer;
  * can only import customers under their own name, mirroring the create endpoint.
  *
  * Also reads the company's "Customer Master Sheet" (Customer Code, acc.name, Customer Type, Customer Category,
- * ... , Active Status): its blank "NEEDED" cells are skipped, a missing category becomes "Other", and the
- * customer type (cash / account) is kept as the payment terms when none are given.
+ * ... , Active Status): its blank "NEEDED" cells are skipped, a missing category is the customer's kind on the
+ * workbook's code map (doctor = Clinic, vet pharmacy = Retailer, anything else "Other"), and the customer type
+ * (cash / account) is kept as the payment terms when none are given.
  */
 class CustomerImport extends ImportDefinition
 {
     private const TYPES = ['Clinic', 'Farm', 'Poultry', 'Distributor', 'Retailer', 'Other'];
+
+    /** What the workbook's code map calls a customer's kind => the customer type it stands for. */
+    private const KINDS = ['vet pharmacy' => 'Retailer', 'doctor' => 'Clinic'];
 
     public function sheetNames(): array
     {
@@ -43,13 +47,14 @@ class CustomerImport extends ImportDefinition
     public function prepare(array $rows, array $headings): array
     {
         $this->workbookFormat = in_array('customer_code', $headings, true);
+        $kinds = $this->workbookFormat ? $this->kindByCode() : [];
 
         foreach ($rows as $sheetRow => $row) {
             $status = isset($row['status']) ? strtolower($row['status']) : null;
             $row['status'] = $status === 'collection-only' ? 'inactive' : $status;
 
             if ($this->workbookFormat) {
-                $row['type'] ??= 'Other';
+                $row['type'] ??= self::KINDS[$kinds[$row['code'] ?? ''] ?? ''] ?? 'Other';
                 $row['pay_terms'] ??= isset($row['customer_type']) ? (str_contains(strtolower($row['customer_type']), 'cash') ? 'Cash' : 'Account') : null;
             }
 
@@ -57,6 +62,27 @@ class CustomerImport extends ImportDefinition
         }
 
         return $rows;
+    }
+
+    /**
+     * Customer code => lower-cased kind ("doctor", "vet pharmacy" ...) from the workbook's code map, the one place
+     * the customer sheet's still-empty category is recorded (code map columns: old code, new code, name, kind, type).
+     *
+     * @return array<string, string>
+     */
+    private function kindByCode(): array
+    {
+        $kinds = [];
+
+        foreach (array_slice($this->otherSheetGrid(['Code Map']), 3) as $cells) {
+            $code = trim((string) ($cells[1] ?? ''));
+
+            if ($code !== '' && trim((string) ($cells[3] ?? '')) !== '') {
+                $kinds[$code] = mb_strtolower(trim((string) $cells[3]));
+            }
+        }
+
+        return $kinds;
     }
 
     public function columns(): array

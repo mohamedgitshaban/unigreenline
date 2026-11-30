@@ -335,6 +335,8 @@ Money the company **borrowed** (`kind: borrowed`, a liability) or **lent** (`kin
 
 New accounts: **`2400` Loans Payable**, **`1600` Loans Receivable**, **`6600` Interest Expense**, **`4300` Interest Income** (system accounts).
 
+🆕 **`2500` Customer Credits** (system account, liability): money received from a customer that settles no invoice — the part of an imported payment beyond what the customer owed. Dr Cash/Bank / Cr 2500 when it is booked; it is the sum of the customers' `credit_balance`.
+
 ### Methods
 
 | `method` | Instalment |

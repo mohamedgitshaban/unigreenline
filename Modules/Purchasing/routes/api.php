@@ -21,6 +21,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
 
     Route::get('purchase-orders', [PurchaseOrderController::class, 'index'])->can('purchase-orders.view')->exportable('purchase-orders.export');
     Route::post('purchase-orders', [PurchaseOrderController::class, 'store'])->can('purchase-orders.create');
+    Route::post('purchase-orders/import', [PurchaseOrderController::class, 'import'])->can('purchase-orders.import');
+    Route::get('purchase-orders/import-template', [PurchaseOrderController::class, 'importTemplate'])->can('purchase-orders.import');
     Route::post('purchase-orders/invoices', [PurchaseOrderController::class, 'uploadInvoice'])->can('purchase-orders.upload-invoice');
     Route::get('purchase-orders/pending-pricing', [PurchaseOrderController::class, 'pendingPricing'])->can('purchase-orders.pricing');
     Route::get('purchase-orders/{id}/invoice', [PurchaseOrderController::class, 'downloadInvoice'])->can('purchase-orders.view');

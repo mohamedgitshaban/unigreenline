@@ -2,8 +2,10 @@
 
 namespace Modules\Core\Imports;
 
+use App\Imports\RowsImport;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Core\Models\User;
+use Throwable;
 
 /**
  * Describes one importable entity to SpreadsheetImportService: which
@@ -22,7 +24,83 @@ abstract class ImportDefinition
      */
     protected bool $workbookFormat = false;
 
+    /** @var list<string> Things worth a person's attention that did not stop the import (data that could not be fully used). */
+    private array $warnings = [];
+
+    private ?string $workbookPath = null;
+
+    private string $workbookExtension = 'xlsx';
+
     public function __construct(protected readonly User $user) {}
+
+    /**
+     * Tells the definition which file it is reading, so it can look things up on the file's other sheets
+     * (a customer's category on the code map, a product's factory on the production sheet).
+     */
+    public function readingFrom(string $path, string $extension): static
+    {
+        $this->workbookPath = $path;
+        $this->workbookExtension = $extension;
+
+        return $this;
+    }
+
+    /**
+     * What the import could not make full use of, one line each (a collection with no invoice to settle ...).
+     *
+     * @return list<string>
+     */
+    public function warnings(): array
+    {
+        return $this->warnings;
+    }
+
+    protected function warn(string $message): void
+    {
+        $this->warnings[] = $message;
+    }
+
+    /**
+     * The rows of another sheet of the uploaded workbook, keyed by slugged heading (no row numbers). Empty when the
+     * upload is not a workbook or has no sheet by these names; never falls back to the first sheet.
+     *
+     * @param  array<int, string>  $sheetNames
+     * @return list<array<string, mixed>>
+     */
+    protected function otherSheet(array $sheetNames): array
+    {
+        if ($this->workbookPath === null) {
+            return [];
+        }
+
+        try {
+            $import = new RowsImport;
+            $import->read($this->workbookPath, $this->workbookExtension, $sheetNames, fn (array $slugs) => count(array_filter($slugs)) >= 2, self::slug(...), true);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return array_values($import->rows);
+    }
+
+    /**
+     * Every cell of another sheet, top row first, for sheets laid out as several tables (the code map).
+     *
+     * @param  array<int, string>  $sheetNames
+     * @return array<int, array<int, mixed>>
+     */
+    protected function otherSheetGrid(array $sheetNames): array
+    {
+        if ($this->workbookPath === null) {
+            return [];
+        }
+
+        try {
+            return (new RowsImport)->grid($this->workbookPath, $this->workbookExtension, $sheetNames, true);
+        } catch (Throwable) {
+            return [];
+        }
+    }
 
     /**
      * Heading of every column the template carries, in order.

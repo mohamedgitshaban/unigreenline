@@ -123,6 +123,7 @@ class SpreadsheetImportService
     {
         $required = array_map(fn (string $heading) => $definition->column(ImportDefinition::slug($heading)), $definition->requiredColumns());
         $import = new RowsImport;
+        $definition->readingFrom($file->getRealPath(), $file->getClientOriginalExtension());
 
         try {
             $import->read(

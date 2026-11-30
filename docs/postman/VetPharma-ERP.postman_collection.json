@@ -1,7 +1,7 @@
 {
     "info": {
         "name": "VetPharma ERP API",
-        "description": "Laravel rebuild of the VetPharma ERP per docs/../first.md. Base URL is `{{base_url}}` (defaults to `http://localhost:8000/api/v1` in the companion environment — the one exception is **Health check** in Auth, which uses `{{root_url}}` directly since it's unversioned and outside `/api/v1`).\n\n**Quick start:**\n1. Import the companion environment file (`VetPharma-ERP.postman_environment.json`) and select it.\n2. Run **Auth > Login** — it captures the bearer token into `{{token}}` automatically. Every other request already sends `Authorization: Bearer {{token}}`.\n3. `seed_email`/`seed_password` in the environment default to the Administrator seed account; change them (see docs/api/README.md's seed account table) to test role-specific behavior.\n4. Several \"create\" requests (warehouses, products, customers, sales orders, purchase orders, suppliers...) auto-save the created id into a collection variable (e.g. `{{warehouse_id}}`) so the next request in that folder can reference it without manual copy-paste.\n\n**Running the whole collection top to bottom** (Postman's \"Run collection\", or `newman run`): set a **~1.1s delay between requests**. The API's general rate limit is 60 requests/minute per user, and this collection has 530 requests — back-to-back with no delay, you'll get real `429`s partway through Admin. Verified end-to-end with `newman run VetPharma-ERP.postman_collection.json -e VetPharma-ERP-Local.postman_environment.json --delay-request 1100` against a freshly seeded database — 0 failures. Any single folder on its own (all well under 60 requests) is fine with no delay.\n\n**Exporting a list as CSV/Excel**: most list requests below have an `export` query param, disabled by default — enable it and set it to `csv` or `xlsx` to get a real file download instead of JSON (every matching row, not just one page). Requires `{resource}.export` specifically (`expenses.export`, `invoices.export`...), not just `{resource}.view` — see docs/api/README.md's \"Exporting a list\" section for which roles have it.\n\n**Change flags**: anything added or altered after the original collection is marked — **🆕 NEW** = a new endpoint or folder (HR, Recap, Manufacturing, Units, Roles & Permissions, supplier payments, manual journal entries, chart-of-accounts connections, deletes, imports, void invoice, product availability/life cycle...), **🔄 CHANGED** = an existing endpoint that now accepts or returns more (product packaging units and minimum price, purchase-order unit lines and free gifts, sales-order per-line warehouse / gift / unit, and the finance fixes: cost of goods sold on delivery, purchase VAT, manual goods receipts, returns and the balance sheet now post to the ledger). Permissions are now **one per endpoint** — every description says which one it needs. The flag is in the request name and the first line of its description. The flagged requests were added after the last full newman verification above, so run them once against a freshly migrated and seeded database (`php artisan migrate`, then `AccountSeeder`, `RolePermissionSeeder`, `UnitSeeder`, `ProductUnitSeeder`, `HRDatabaseSeeder`) before relying on a full unattended run; the import requests need a file attached and return 422 without one.\n\nFull request/response documentation with every error shape lives in `docs/api/*.md` — this collection is for exercising the API, not a replacement for reading those.",
+        "description": "Laravel rebuild of the VetPharma ERP per docs/../first.md. Base URL is `{{base_url}}` (defaults to `http://localhost:8000/api/v1` in the companion environment — the one exception is **Health check** in Auth, which uses `{{root_url}}` directly since it's unversioned and outside `/api/v1`).\n\n**Quick start:**\n1. Import the companion environment file (`VetPharma-ERP.postman_environment.json`) and select it.\n2. Run **Auth > Login** — it captures the bearer token into `{{token}}` automatically. Every other request already sends `Authorization: Bearer {{token}}`.\n3. `seed_email`/`seed_password` in the environment default to the Administrator seed account; change them (see docs/api/README.md's seed account table) to test role-specific behavior.\n4. Several \"create\" requests (warehouses, products, customers, sales orders, purchase orders, suppliers...) auto-save the created id into a collection variable (e.g. `{{warehouse_id}}`) so the next request in that folder can reference it without manual copy-paste.\n\n**Running the whole collection top to bottom** (Postman's \"Run collection\", or `newman run`): set a **~1.1s delay between requests**. The API's general rate limit is 60 requests/minute per user, and this collection has 536 requests — back-to-back with no delay, you'll get real `429`s partway through Admin. Verified end-to-end with `newman run VetPharma-ERP.postman_collection.json -e VetPharma-ERP-Local.postman_environment.json --delay-request 1100` against a freshly seeded database — 0 failures. Any single folder on its own (all well under 60 requests) is fine with no delay.\n\n**Exporting a list as CSV/Excel**: most list requests below have an `export` query param, disabled by default — enable it and set it to `csv` or `xlsx` to get a real file download instead of JSON (every matching row, not just one page). Requires `{resource}.export` specifically (`expenses.export`, `invoices.export`...), not just `{resource}.view` — see docs/api/README.md's \"Exporting a list\" section for which roles have it.\n\n**Change flags**: anything added or altered after the original collection is marked — **🆕 NEW** = a new endpoint or folder (HR, Recap, Manufacturing, Units, Roles & Permissions, supplier payments, manual journal entries, chart-of-accounts connections, deletes, imports, void invoice, product availability/life cycle...), **🔄 CHANGED** = an existing endpoint that now accepts or returns more (product packaging units and minimum price, purchase-order unit lines and free gifts, sales-order per-line warehouse / gift / unit, and the finance fixes: cost of goods sold on delivery, purchase VAT, manual goods receipts, returns and the balance sheet now post to the ledger). Permissions are now **one per endpoint** — every description says which one it needs. The flag is in the request name and the first line of its description. The flagged requests were added after the last full newman verification above, so run them once against a freshly migrated and seeded database (`php artisan migrate`, then `AccountSeeder`, `RolePermissionSeeder`, `UnitSeeder`, `ProductUnitSeeder`, `HRDatabaseSeeder`) before relying on a full unattended run; the import requests need a file attached and return 422 without one.\n\nFull request/response documentation with every error shape lives in `docs/api/*.md` — this collection is for exercising the API, not a replacement for reading those.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -4802,6 +4802,58 @@
                             }
                         },
                         {
+                            "name": "🆕 Import purchase orders",
+                            "request": {
+                                "method": "POST",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/purchase-orders/import",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "purchase-orders",
+                                        "import"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `purchase-orders.import`. Brings in delivered production orders: one row = one received purchase order with one line, its goods put in stock as a batch named after the order number (24-month expiry when none is given) and booked against Opening Balance Equity. Matched by the order number kept in the notes. Supplier and product must exist; the warehouse defaults to Main Warehouse.\n\n**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.",
+                                "body": {
+                                    "mode": "formdata",
+                                    "formdata": [
+                                        {
+                                            "key": "update_existing",
+                                            "value": "0",
+                                            "type": "text"
+                                        },
+                                        {
+                                            "key": "file",
+                                            "type": "file",
+                                            "src": [],
+                                            "description": "Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows)."
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "🆕 Download purchase orders import template",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/purchase-orders/import-template",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "purchase-orders",
+                                        "import-template"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `purchase-orders.import`. An .xlsx with the exact column headings and one example row."
+                            }
+                        },
+                        {
                             "name": "Create purchase order",
                             "request": {
                                 "method": "POST",
@@ -6514,6 +6566,58 @@
                                     ]
                                 },
                                 "description": "Requires `collections.view` (+ ownership if Sales Rep)."
+                            }
+                        },
+                        {
+                            "name": "🆕 Import collections",
+                            "request": {
+                                "method": "POST",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/collections/import",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "collections",
+                                        "import"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `collections.import`. Brings in payments received: each row is spread over the customer open invoices (the ones named in `Invoices` first, then oldest first), one collection per invoice, dated on the payment date. Matched by `Reference`. The part of a payment with no invoice left to settle is left out and listed in `warnings`.\n\n**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.",
+                                "body": {
+                                    "mode": "formdata",
+                                    "formdata": [
+                                        {
+                                            "key": "update_existing",
+                                            "value": "0",
+                                            "type": "text"
+                                        },
+                                        {
+                                            "key": "file",
+                                            "type": "file",
+                                            "src": [],
+                                            "description": "Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows)."
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "🆕 Download collections import template",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/collections/import-template",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "collections",
+                                        "import-template"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `collections.import`. An .xlsx with the exact column headings and one example row."
                             }
                         },
                         {
@@ -8661,6 +8765,58 @@
                                     }
                                 }
                             ]
+                        },
+                        {
+                            "name": "🆕 Import expenses",
+                            "request": {
+                                "method": "POST",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/expenses/import",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "expenses",
+                                        "import"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `expenses.import`. Brings in expenses already paid: each row becomes an approved expense on its date (Dr the category account / Cr Bank or Cash). Matched by date + amount + description. The category must exist.\n\n**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.",
+                                "body": {
+                                    "mode": "formdata",
+                                    "formdata": [
+                                        {
+                                            "key": "update_existing",
+                                            "value": "0",
+                                            "type": "text"
+                                        },
+                                        {
+                                            "key": "file",
+                                            "type": "file",
+                                            "src": [],
+                                            "description": "Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows)."
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "🆕 Download expenses import template",
+                            "request": {
+                                "method": "GET",
+                                "header": [],
+                                "url": {
+                                    "raw": "{{base_url}}/expenses/import-template",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "expenses",
+                                        "import-template"
+                                    ]
+                                },
+                                "description": "**🆕 — NEW**\n\nRequires `expenses.import`. An .xlsx with the exact column headings and one example row."
+                            }
                         },
                         {
                             "name": "Create expense",

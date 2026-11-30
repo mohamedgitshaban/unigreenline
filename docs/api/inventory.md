@@ -498,8 +498,10 @@ Packaging ladders are not imported — set them with `PUT /products/{id}`.
 `Pack Cost Price`, `Sales price` (or `Retail Price`) → `Pack Selling Price`, `Minimum Stock` → `Min Stock Cartons`,
 `Active Status` → `Active`, and `Tax Category` = *Non Taxable* → `Tax Pct` 0. **This sheet is the source of the
 categories, so a category that does not exist yet is created** (a template upload still rejects an unknown one).
-A cell that is `NEEDED` falls back to: category `Uncategorized`, pack unit `Pack`, 1 pack per carton (the sheet
-has no carton size), prices 0. Size, nature, unit of measure, default warehouse / factory, reorder and
+A cell that is `NEEDED` falls back to: category = the product's *Product Nature* (`Oil`, `Powder`, `Service` …;
+`Uncategorized` when that is empty too), pack unit `Pack`, 1 pack per carton (the sheet has no carton size),
+prices 0. The product's **supplier** is the factory named on its production orders on the *Production* sheet (when
+that supplier exists). Size, nature, unit of measure, default warehouse / factory, reorder and
 min/max cost columns are not stored.
 
 ## `GET /api/v1/products/import-template` 🆕 NEW

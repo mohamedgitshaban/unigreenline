@@ -91,6 +91,21 @@ class RolePermissionSeederTest extends TestCase
         }
     }
 
+    public function test_importing_expenses_and_purchase_orders_needs_the_right_to_approve_them_too(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        foreach (['expenses.import' => ['Accountant', 'Administrator'], 'purchase-orders.import' => ['Administrator', 'Purchasing']] as $permission => $expected) {
+            $holders = Role::query()
+                ->whereHas('permissions', fn ($query) => $query->where('name', $permission))
+                ->orderBy('name')
+                ->pluck('name')
+                ->all();
+
+            $this->assertSame($expected, $holders, $permission);
+        }
+    }
+
     public function test_purchasing_can_record_but_not_approve_expenses(): void
     {
         $this->seed(RolePermissionSeeder::class);

@@ -7,12 +7,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
+use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Expenses\Http\Requests\RejectExpenseRequest;
 use Modules\Expenses\Http\Requests\StoreExpenseRequest;
 use Modules\Expenses\Http\Requests\UpdateExpenseRequest;
 use Modules\Expenses\Http\Requests\UploadExpenseReceiptRequest;
 use Modules\Expenses\Http\Resources\ExpenseResource;
+use Modules\Expenses\Imports\ExpenseImport;
 use Modules\Expenses\Models\Expense;
 use Modules\Expenses\Services\CreateExpenseService;
 use Modules\Expenses\Services\DeleteExpenseService;
@@ -21,7 +23,7 @@ use Modules\Expenses\Services\UpdateExpenseService;
 
 class ExpenseController extends Controller
 {
-    use Exportable, Filterable, Sortable;
+    use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
     private const RELATIONS = ['category.account', 'warehouse', 'supplier', 'createdBy', 'approvedBy'];
 
@@ -157,5 +159,19 @@ class ExpenseController extends Controller
             'actor_name' => $request->user()->name,
             'ip_address' => $request->ip(),
         ];
+    }
+
+    public function import(Request $request)
+    {
+        $this->authorize('create', Expense::class);
+
+        return $this->runImport($request, new ExpenseImport($request->user()));
+    }
+
+    public function importTemplate(Request $request)
+    {
+        $this->authorize('create', Expense::class);
+
+        return $this->templateResponse(new ExpenseImport($request->user()), 'expenses');
     }
 }

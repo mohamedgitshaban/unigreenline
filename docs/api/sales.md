@@ -413,13 +413,20 @@ exceed the total.
 🆕 **The company's *Invoice Data* sheet** has one row per product line (`Invoice Number`, `Date`, `Customer Code`,
 `Product Code`, `Units`, `Price`, `Discount %`) and is read as whole documents, keeping the company's own numbers:
 
-- **A sale (`SI-…`)**: its lines add up (`units × price × (1 − discount)`, the discount a fraction: 1 = free) to one
-  invoice with that `number`, found for its customer by `Customer Code`; no VAT, nothing paid. Importing the sheet
-  again skips the invoices already there. Only the total is kept, not the lines, so — like any imported invoice —
-  it cannot be returned against.
-- **A return (`RT-…`, negative prices)**: one *Sales Return* per line (the product is found by `Product Code`, so
-  import products first), credited at what the customer paid: Dr Sales Revenue / Cr Receivable and the customer's
-  balance goes down, with no stock movement.
+- **A sale (`SI-…`)** becomes what selling and delivering it would have left behind, with everything the sheet
+  leaves out filled in: a **delivered sales order** (warehouse = *Main Warehouse*, the importer as its rep, `credit`
+  or `cash` by the customer's payment terms, due 30 days after issue on credit and the same day for cash) with its
+  lines (the product found by `Product Code`, so import products first; unit *Pack*; the discount as a percentage), a
+  **delivery** (delivered on the invoice date) and the **invoice**, which keeps the company's number and is
+  found for its customer by `Customer Code`; no VAT. Importing the sheet again skips the invoices already there.
+  The invoice posts Dr Receivable / Cr Sales Revenue on its date. The stock sold leaves the warehouse's batches,
+  earliest expiry first, in the stock ledger on the invoice date, posting Dr Cost of Goods Sold / Cr Inventory at what
+  those batches cost. Units that no batch can cover (more sold than was delivered, or a service such as
+  delivery) leave no stock, and come back in `warnings`.
+- **A return (`RT-…`, negative prices)**: one *Sales Return* per line (product found by `Product Code`), credited at
+  what the customer paid (Dr Sales Revenue / Cr Receivable), **put back into the product's latest batch**, and taken
+  off the customer's oldest open invoices (their `returned_total` and `balance`; the first one is linked on the
+  return). A credit with no open invoice left only lowers the customer's balance, and is reported in `warnings`.
 - A document whose lines add up to nothing (everything free) has nothing to bill and is skipped; the lines of one
   document must agree on customer and date (**422** otherwise).
 - Rows the sheet's formulas leave behind below the last invoice (nothing but a formula) are ignored.
@@ -527,6 +534,36 @@ the invoice's originating order).
 Same permissions as the list. Includes the nested `invoice`, `customer` and
 `collected_by` user. `403` for a Sales Rep requesting a collection on
 another rep's order. **404** — the collection belongs to another account.
+
+### `POST /api/v1/collections/import` 🆕 NEW
+
+Requires `collections.import`. Multipart `file` — see
+[Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new). Brings in payments received.
+Columns: `Date`*, `Customer Code` or `Customer` (name; **422** when two customers share it — give the code), `Amount`*,
+`Method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`), `Reference`, `Invoices`, `Notes`.
+A row is **one payment from one customer**, spread over that customer's open invoices exactly as
+`POST /customers/{id}/collections` does — the invoices listed in `Invoices` (numbers separated by spaces or
+commas) first, then the others, each oldest first — with one collection per invoice, dated on the payment date
+(receipt, journal entry, invoice and customer balance). **A payment can exceed what the customer owes** (or the
+customer may owe nothing): the part with no invoice to settle is booked as **customer credit** — a
+`customer_credits` record, added to the customer's `credit_balance`, posted Dr Cash (1110) or Bank (1120) / Cr
+**Customer Credits (2500)** on the payment date — and listed in `warnings` so it can be looked at. (Something given
+instead of money — free goods, a discount — is not money received, so what it cannot settle is only left out, with a
+warning.) `Reference` is kept on every collection and credit of the payment; a row whose reference already exists
+is skipped.
+
+The company's *Collection cycle* ledger is read as is (Arabic headings): only rows with something in *المحصل*
+(collected) are payments; the customer is found by name, told apart by *نوع العميل* (credit `آجل` / cash `نقدي`)
+when two share a name; *بيان* (statement) gives the method — `insta…`/bank = Bank Transfer, `voda…` = Other,
+`cheque` = Cheque, nothing or `cash` = Cash. A statement about a **return** (`مرتجع`) is skipped (the invoice
+sheet's return documents already carry that credit); one about **something given instead of money** (free goods,
+bonus, discount, commission) settles the invoice as method `Other`, debited to Sales Revenue instead of Cash or
+Bank. The journal entry of any collection is now dated on its `payment_date` (it used to be dated when it was typed
+in), and an invoice's balance after a payment keeps what returns already took off it.
+
+### `GET /api/v1/collections/import-template` 🆕 NEW
+
+Requires `collections.import`. Downloads `collections-import-template.xlsx`.
 
 ### `POST /api/v1/collections`
 

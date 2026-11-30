@@ -116,6 +116,27 @@ bearer token; it isn't a public link.
 
 ---
 
+## `POST /api/v1/purchase-orders/import` 🆕 NEW
+
+Requires `purchase-orders.import` (add **and** approve/receive purchase orders — Purchasing and Administrator, since imported orders are already received). Multipart `file` — see
+[Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new).
+Brings in orders that were already **delivered**: one row = one purchase order with one line,
+received in full on its delivery date. Columns: `PO Number`*, `Supplier`* (must exist),
+`Product Code`* (must exist), `Quantity`* (whole number), `Cost Per Unit`*, `Delivery Date`*,
+`Warehouse` (default: *Main Warehouse*), `Expiry Date` (default: 24 months after delivery), `Notes`.
+
+Each row creates a `received` purchase order (`stock_added`) and puts its goods in stock as a batch named
+after the order number, costed at the cost per unit, in the stock ledger on the delivery date. The value is booked
+Dr Inventory / Cr **Opening Balance Equity** — nothing is owed to the supplier, since the sheet says nothing about
+what was paid. The product's supplier is set to the order's when it has none. Purchase orders carry no number of
+their own, so the company's order number is kept in `notes` (`Production order MO-0114-505`), and a row whose
+number is already there is skipped. The company's *Production* sheet is read as is (`Po. Numer`,
+`supplier or manufacturer`, `Total Quantity`, `Delivery date`); a cost typed `409..75` is read as 409.75.
+
+## `GET /api/v1/purchase-orders/import-template` 🆕 NEW
+
+Requires `purchase-orders.import`. Downloads `purchase-orders-import-template.xlsx`.
+
 ## `GET /api/v1/purchase-orders`, `GET /api/v1/purchase-orders/{id}`
 
 Requires `purchase-orders.view`. Includes `lines_count`.

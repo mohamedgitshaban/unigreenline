@@ -139,6 +139,24 @@ Send `receipt_path` on create/update to attach it. A path is only accepted
 if it was uploaded by this endpoint for the same tenant, still exists, and
 isn't already attached to another expense — otherwise `422`.
 
+### `POST /api/v1/expenses/import` 🆕 NEW
+
+Requires `expenses.import` (the right to add **and approve** expenses — Accountant and Administrator, since imported expenses are approved on the spot). Multipart `file` — see
+[Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new). Brings in expenses already paid.
+Columns: `Date`*, `Description`*, `Amount`*, `Category`* (an existing category's name), `Payee`,
+`Payment Method` (`cash` / `bank`; default **bank**), `Reference`. Each row becomes an **approved** expense on its date
+(Dr the category's account / Cr Cash or Bank dated that day), matched on date + amount + description so the same
+expense twice is taken once.
+
+The company's two lists (*Marketing Expansions*, *Company aset*: `Date`, `Item`, `Cost`) are read as is: a month
+such as `Aug.2025` is the first day of that month; the category is chosen from words in the item (rent,
+salaries, advertising, government fees, transport …), else *Marketing* / *General Expenses* for its list, and is
+created on account 6200 when it doesn't exist.
+
+### `GET /api/v1/expenses/import-template` 🆕 NEW
+
+Requires `expenses.import`. Downloads `expenses-import-template.xlsx`.
+
 ### `POST /api/v1/expenses`
 
 Requires `expenses.create`. Always created as `draft`.

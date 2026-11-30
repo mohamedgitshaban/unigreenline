@@ -2,51 +2,53 @@
 
 namespace Modules\Core\Console\Commands;
 
+use Closure;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Exceptions\ImportFailedException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Models\User;
 use Modules\Core\Services\SpreadsheetImportService;
 use Modules\CRM\Imports\CustomerImport;
+use Modules\Expenses\Imports\ExpenseImport;
 use Modules\Inventory\Imports\ProductImport;
 use Modules\Inventory\Imports\WarehouseImport;
+use Modules\Purchasing\Imports\PurchaseOrderImport;
 use Modules\Purchasing\Imports\SupplierImport;
+use Modules\Sales\Imports\CollectionImport;
 use Modules\Sales\Imports\InvoiceImport;
+use Modules\Sales\Models\Invoice;
 use Throwable;
 
 /**
- * Loads the company's workbook (customer, product and warehouse masters, the invoice sheet, the suppliers and
- * factories named in the production sheet) through the same importers the upload buttons use, in the order
- * they depend on each other. All or nothing: if any sheet has an invalid row, nothing is saved and the rows
- * to fix are listed.
+ * Loads the company's whole workbook through the same importers the upload buttons use, in the order the
+ * sheets depend on each other: warehouses, suppliers (named on the production sheet), products (their factory
+ * taken from the production sheet), customers (their kind from the code map), the production orders (which put
+ * stock on the shelves), the invoice sheet (sales become delivered orders that take that stock; returns put it
+ * back), the collections ledger (settling those invoices) and the two expense lists. All or nothing: if any
+ * sheet has an invalid row, nothing is saved and the rows to fix are listed. What could not be used in full
+ * (stock that ran out, a payment with no invoice left to settle) is listed as a warning, and does not stop the import.
  */
 class ProductionImport extends Command
 {
-    /**
-     * Import order: customers and products before the invoices and returns that refer to them.
-     *
-     * @var array<string, class-string<ImportDefinition>>
-     */
-    private const ENTITIES = [
-        'warehouses' => WarehouseImport::class,
-        'suppliers' => SupplierImport::class,
-        'products' => ProductImport::class,
-        'customers' => CustomerImport::class,
-        'invoices' => InvoiceImport::class,
-    ];
+    /** What `--only` accepts, in import order. */
+    private const ENTITIES = ['warehouses', 'suppliers', 'products', 'customers', 'purchases', 'invoices', 'collections', 'expenses'];
 
     /** How many failing rows are listed before the rest are only counted. */
     private const ERROR_LINES = 50;
 
+    /** How many warnings are listed before the rest are only counted. */
+    private const WARNING_LINES = 60;
+
     protected $signature = 'production:import
         {file : Path of the workbook (.xlsx)}
         {--user= : Email of the account the data is imported under (default: the only account)}
-        {--only=* : Import only these (warehouses, suppliers, products, customers, invoices); repeat for several}
+        {--only=* : Import only these (warehouses, suppliers, products, customers, purchases, invoices, collections, expenses); repeat for several}
         {--update : Update records that already exist instead of skipping them}
         {--dry-run : Read and check everything, then undo it}';
 
-    protected $description = 'Load the company workbook (customers, products, warehouses, suppliers, invoices) into the database';
+    protected $description = 'Load the company workbook (masters, production orders, invoices, collections, expenses) into the database';
 
     public function handle(SpreadsheetImportService $importer): int
     {
@@ -58,11 +60,11 @@ class ProductionImport extends Command
             return self::FAILURE;
         }
 
-        $only = $this->option('only') ?: array_keys(self::ENTITIES);
-        $unknown = array_diff($only, array_keys(self::ENTITIES));
+        $only = $this->option('only') ?: self::ENTITIES;
+        $unknown = array_diff($only, self::ENTITIES);
 
         if ($unknown !== []) {
-            $this->error('Unknown --only value(s): '.implode(', ', $unknown).'. Choose from '.implode(', ', array_keys(self::ENTITIES)).'.');
+            $this->error('Unknown --only value(s): '.implode(', ', $unknown).'. Choose from '.implode(', ', self::ENTITIES).'.');
 
             return self::FAILURE;
         }
@@ -74,15 +76,24 @@ class ProductionImport extends Command
         }
 
         $results = [];
+        $warnings = [];
         $entity = '';
 
         DB::beginTransaction();
 
         try {
-            foreach (array_intersect(array_keys(self::ENTITIES), $only) as $entity) {
-                $definitionClass = self::ENTITIES[$entity];
-                $counts = $importer->run($file, new $definitionClass($user), $user, (bool) $this->option('update'));
-                $results[] = [$entity, $counts['created'], $counts['updated'], $counts['skipped']];
+            foreach ($this->steps($user) as $step => $imports) {
+                if (! in_array($step, $only, true)) {
+                    continue;
+                }
+
+                foreach ($imports as [$label, $make]) {
+                    $entity = $label;
+                    $definition = $make();
+                    $counts = $importer->run($file, $definition, $user, (bool) $this->option('update'));
+                    $results[] = [$label, $counts['created'], $counts['updated'], $counts['skipped']];
+                    $warnings = array_merge($warnings, $definition->warnings());
+                }
             }
         } catch (ImportFailedException $e) {
             DB::rollBack();
@@ -98,6 +109,8 @@ class ProductionImport extends Command
 
         $this->table(['Imported', 'Created', 'Updated', 'Skipped'], $results);
 
+        $this->reportWarnings($warnings);
+
         if ($this->option('dry-run')) {
             DB::rollBack();
             $this->warn('Dry run: everything above was checked and then undone. Nothing was saved.');
@@ -109,6 +122,59 @@ class ProductionImport extends Command
         $this->info('Imported and saved.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The imports in order. A step's key is what `--only` names; one step can cover several sheets.
+     *
+     * @return array<string, list<array{0: string, 1: Closure(): ImportDefinition}>>
+     */
+    private function steps(User $user): array
+    {
+        return [
+            'warehouses' => [['warehouses', fn () => new WarehouseImport($user)]],
+            'suppliers' => [['suppliers', fn () => new SupplierImport($user)]],
+            'products' => [['products', fn () => new ProductImport($user)]],
+            'customers' => [['customers', fn () => new CustomerImport($user)]],
+            'purchases' => [['production orders', fn () => new PurchaseOrderImport($user)]],
+            'invoices' => [['invoices and returns', fn () => new InvoiceImport($user)]],
+            'collections' => [['collections', fn () => new CollectionImport($user)]],
+            'expenses' => [
+                ['expenses (marketing)', fn () => new ExpenseImport($user, 'Marketing Expansions', 'Marketing')],
+                // The company-asset list has no dates: its costs are dated at the start of trading, the month of the first invoice.
+                ['expenses (company assets)', fn () => new ExpenseImport($user, 'Company aset', 'General Expenses', $this->tradingStart($user))],
+            ],
+        ];
+    }
+
+    private function tradingStart(User $user): string
+    {
+        $first = Invoice::query()->where('tenant_id', $user->tenant_id)->min('issued_date');
+
+        return Carbon::parse($first ?? today())->startOfMonth()->toDateString();
+    }
+
+    /**
+     * @param  list<string>  $warnings
+     */
+    private function reportWarnings(array $warnings): void
+    {
+        if ($warnings === []) {
+            return;
+        }
+
+        $this->newLine();
+        $this->warn(count($warnings).' thing(s) could not be used in full (the import went ahead):');
+
+        foreach (array_slice($warnings, 0, self::WARNING_LINES) as $warning) {
+            $this->line("  - {$warning}");
+        }
+
+        if (count($warnings) > self::WARNING_LINES) {
+            $this->line('  ...and '.(count($warnings) - self::WARNING_LINES).' more.');
+        }
+
+        $this->newLine();
     }
 
     /**

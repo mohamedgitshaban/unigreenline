@@ -12,6 +12,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::put('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])->can('expense-categories.update');
     Route::delete('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'destroy'])->can('expense-categories.delete');
 
+    Route::post('expenses/import', [ExpenseController::class, 'import'])->can('expenses.import');
+    Route::get('expenses/import-template', [ExpenseController::class, 'importTemplate'])->can('expenses.import');
     Route::get('expenses', [ExpenseController::class, 'index'])->can('expenses.view')->exportable('expenses.export');
     Route::post('expenses', [ExpenseController::class, 'store'])->can('expenses.create');
     Route::post('expenses/receipts', [ExpenseController::class, 'uploadReceipt'])->can('expenses.upload-receipt');

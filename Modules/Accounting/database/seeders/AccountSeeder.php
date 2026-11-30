@@ -42,6 +42,7 @@ class AccountSeeder extends Seeder
         ['code' => '2210', 'name' => 'Payroll Taxes & Insurance Payable', 'type' => 'Liability', 'level' => 2, 'parent' => '2000'],
         ['code' => '2300', 'name' => 'VAT Payable', 'type' => 'Liability', 'level' => 2, 'parent' => '2000'],
         ['code' => '2400', 'name' => 'Loans Payable', 'type' => 'Liability', 'level' => 2, 'parent' => '2000'],
+        ['code' => '2500', 'name' => 'Customer Credits', 'type' => 'Liability', 'level' => 2, 'parent' => '2000'],
 
         ['code' => '3000', 'name' => 'Equity', 'type' => 'Equity', 'level' => 1, 'parent' => null],
         ['code' => '3100', 'name' => "Owner's Capital", 'type' => 'Equity', 'level' => 2, 'parent' => '3000'],

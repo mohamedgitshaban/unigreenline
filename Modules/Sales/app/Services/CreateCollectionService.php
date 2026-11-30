@@ -2,6 +2,7 @@
 
 namespace Modules\Sales\Services;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
@@ -24,7 +25,10 @@ class CreateCollectionService
     ) {}
 
     /**
-     * @param  array{invoice_id: string, amount: float, method: string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
+     * `debit_account_code` is for a settlement that brings in no money (a discount or free goods given against the
+     * invoice): the entry then debits that account instead of Cash or Bank.
+     *
+     * @param  array{invoice_id: string, amount: float, method: string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, debit_account_code?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
      */
     public function create(array $data): Collection
     {
@@ -45,7 +49,8 @@ class CreateCollectionService
 
         return DB::transaction(function () use ($invoice, $amount, $data) {
             $newPaid = round((float) $invoice->paid + $amount, 2);
-            $newBalance = round((float) $invoice->total - $newPaid, 2);
+            // What a return already took off the invoice stays off: the balance is what is billed less paid less returned.
+            $newBalance = round((float) $invoice->total - $newPaid - (float) $invoice->returned_total, 2);
 
             $invoice->update([
                 'paid' => $newPaid,
@@ -69,7 +74,7 @@ class CreateCollectionService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $cashAccountCode = $data['method'] === 'Cash' ? '1110' : '1120';
+            $cashAccountCode = $data['debit_account_code'] ?? ($data['method'] === 'Cash' ? '1110' : '1120');
 
             $this->journalPosting->post(
                 $invoice->tenant_id,
@@ -80,6 +85,8 @@ class CreateCollectionService
                     ['account_code' => '1200', 'credit' => $amount],
                 ],
                 $data['actor_id'] ?? null,
+                // A payment dated in the past belongs in the books on that day, not on the day it was typed in.
+                isset($data['payment_date']) ? Carbon::parse($data['payment_date']) : null,
             );
 
             $this->auditLog->record([

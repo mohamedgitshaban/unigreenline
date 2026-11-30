@@ -36,6 +36,7 @@ return [
         '2210' => ['kind' => 'posted', 'used_by' => ['Payroll approval (insurance and tax withheld)']],
         '2300' => ['kind' => 'posted', 'used_by' => ['Sales invoices (output VAT)', 'Invoice import', 'Invoice void']],
         '2400' => ['kind' => 'posted', 'used_by' => ['Loans borrowed (disbursement and repayment of principal)']],
+        '2500' => ['kind' => 'posted', 'used_by' => ['Customer credit (money received that settles no invoice: collection import)']],
         '3000' => ['kind' => 'header', 'used_by' => []],
         '3100' => ['kind' => 'manual', 'used_by' => ['Manual journal entries (capital contributions)']],
         '3200' => ['kind' => 'manual', 'used_by' => ['Manual journal entries (year-end closing)']],

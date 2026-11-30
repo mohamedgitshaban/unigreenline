@@ -9,9 +9,16 @@ use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
+use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
+use Modules\Inventory\Models\StockMovement;
+use Modules\Inventory\Models\Warehouse;
+use Modules\Inventory\Support\DefaultWarehouse;
+use Modules\Inventory\Support\StockMovementContext;
+use Modules\Sales\Models\Delivery;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
+use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Services\ProcessReturnService;
 
 /**
@@ -25,16 +32,37 @@ use Modules\Sales\Services\ProcessReturnService;
  *
  * Also reads the company's "Invoice Data" sheet, which has one row per product line
  * (Invoice Number, Date, Customer Code, Product Code, Units, Price, Discount %) and mixes two kinds of
- * document in one numbering:
- *  - a sale (SI-…): the lines add up to one invoice, which keeps the company's own number, so importing
- *    the sheet again skips what is already there. The customer is found by its code. Only the invoice's
- *    total is kept, not its lines (like every imported invoice, it can't be returned against).
- *  - a return (RT-…, negative prices): one return per line, posted like a return recorded without an
- *    invoice (credit note against the customer's balance, no stock movement).
+ * document in one numbering. Everything the sheet leaves out is filled in the way a live order would have it:
+ *  - a sale (SI-…) becomes what selling and delivering it would have left behind: a delivered sales order
+ *    (default warehouse, the importing user as its rep, cash or credit by the customer's payment terms, due
+ *    {@see self::CREDIT_DAYS} days after issue for credit) with its lines, a delivery, and the invoice, which
+ *    keeps the company's own number — so importing the sheet again skips what is already there. The invoice
+ *    posts Dr Receivable / Cr Sales Revenue, and the stock sold leaves the warehouse's batches oldest first,
+ *    posting Dr Cost of Goods Sold / Cr Inventory at what those batches cost. Sold-out stock is reported as a
+ *    warning, not an error.
+ *  - a return (RT-…, negative prices): one return per line, credited at what the customer paid, put back into
+ *    the product's latest batch, and taken off the customer's oldest open invoices.
  * A document whose lines add up to nothing (everything given free) has nothing to bill and is skipped.
  */
 class InvoiceImport extends ImportDefinition
 {
+    /** Days a credit customer has to pay when the sheet gives no due date. */
+    public const CREDIT_DAYS = 30;
+
+    /** @var array<string, array{0: string, 1: int, 2: int}> SKU => [name, units short, lines] for stock that ran out. */
+    private array $shortfalls = [];
+
+    public function warnings(): array
+    {
+        $warnings = parent::warnings();
+
+        foreach ($this->shortfalls as $sku => [$name, $short, $lines]) {
+            $warnings[] = "{$sku} {$name}: {$short} unit(s) in {$lines} sale line(s) were sold with no stock behind them (more was sold than the production orders delivered); no stock was deducted for those.";
+        }
+
+        return $warnings;
+    }
+
     public function sheetNames(): array
     {
         return ['Invoice Data 2024, 25, 26', 'Invoice Data', 'Invoices'];
@@ -172,7 +200,7 @@ class InvoiceImport extends ImportDefinition
         return match ($row['kind'] ?? 'invoice') {
             'free' => 'skipped',
             'return' => $this->persistReturn($row, $customer),
-            default => $this->persistInvoice($row, $customer),
+            default => ($row['lines'] ?? []) === [] ? $this->persistInvoice($row, $customer) : $this->persistOrder($row, $customer),
         };
     }
 
@@ -283,7 +311,246 @@ class InvoiceImport extends ImportDefinition
     }
 
     /**
-     * One return per line of the document, each credited at what the customer paid for it.
+     * A sale as a delivered order: lines, delivery, invoice, journal, and the stock that left.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function persistOrder(array $row, Customer $customer): string
+    {
+        $tenantId = $this->user->tenant_id;
+
+        if (Invoice::query()->where('tenant_id', $tenantId)->where('number', $row['number'])->exists()) {
+            return 'skipped';
+        }
+
+        $date = Carbon::parse($row['issued_date']);
+        $lines = $this->orderLines($row['lines']);
+        $warehouseId = DefaultWarehouse::id($tenantId);
+        $isCash = $customer->pay_terms === 'Cash';
+        $graceDays = $isCash ? 0 : self::CREDIT_DAYS;
+        $dueDate = $date->copy()->addDays($graceDays);
+        $subtotal = round(array_sum(array_column($lines, 'subtotal')), 2);
+
+        $order = SalesOrder::create([
+            'tenant_id' => $tenantId,
+            'customer_id' => $customer->id,
+            'sales_rep_id' => $this->user->id,
+            'warehouse_id' => $warehouseId,
+            'status' => 'delivered',
+            'pay_type' => $isCash ? 'cash' : 'credit',
+            'grace_period' => $graceDays,
+            'due_date' => $dueDate->toDateString(),
+            'invoice_discount' => 0,
+            'shipping_cost' => 0,
+            'shipping_charged' => false,
+            'subtotal' => $subtotal,
+            'tax_amount' => 0,
+            'total' => $subtotal,
+            'stock_deducted' => true,
+            'notes' => "Imported invoice {$row['number']}",
+            'order_date' => $date->toDateString(),
+            'delivery_date' => $date->toDateString(),
+        ]);
+
+        foreach ($lines as $line) {
+            $order->lines()->create([
+                'product_id' => $line['product']->id,
+                'warehouse_id' => $warehouseId,
+                'qty' => $line['qty'],
+                'unit' => 'Pack',
+                'base_qty' => $line['qty'],
+                'unit_price' => $line['price'],
+                'discount_pct' => $line['discount_pct'],
+                'free_qty' => 0,
+                'is_gift' => false,
+                'subtotal' => $line['subtotal'],
+            ]);
+        }
+
+        $invoice = new Invoice([
+            'tenant_id' => $tenantId,
+            'so_id' => $order->id,
+            'customer_id' => $customer->id,
+            'issued_date' => $date->toDateString(),
+            'due_date' => $dueDate->toDateString(),
+            'subtotal' => $subtotal,
+            'tax_amount' => 0,
+            'total' => $subtotal,
+            'paid' => 0,
+            'balance' => $subtotal,
+            'status' => $dueDate->lt(today()) ? 'overdue' : 'outstanding',
+        ]);
+        $invoice->number = $row['number'];
+        $invoice->save();
+
+        Delivery::create([
+            'tenant_id' => $tenantId,
+            'so_id' => $order->id,
+            'invoice_id' => $invoice->id,
+            'customer_id' => $customer->id,
+            'delivery_date' => $date->toDateString(),
+            'status' => 'delivered',
+            'delivered_at' => $date->copy()->startOfDay(),
+        ]);
+
+        $journal = app(JournalPostingService::class);
+        $journal->post($tenantId, $invoice->id, "Imported invoice {$row['number']}", [
+            ['account_code' => '1200', 'debit' => $subtotal],
+            ['account_code' => '4100', 'credit' => $subtotal],
+        ], $this->user->id, $date);
+
+        $cost = $this->takeStock($order, $lines, $warehouseId, $date, $row['number']);
+
+        if ($cost > 0) {
+            $journal->post($tenantId, $order->id, "Cost of goods sold for imported invoice {$row['number']}", [
+                ['account_code' => '5100', 'debit' => $cost],
+                ['account_code' => '1300', 'credit' => $cost],
+            ], $this->user->id, $date);
+        }
+
+        if (! $isCash) {
+            $customer->increment('balance', $subtotal);
+        }
+
+        return 'created';
+    }
+
+    /**
+     * The document's lines as order lines: the product found, quantity and price as numbers, empty lines dropped.
+     *
+     * @param  array<int, array{product_code: ?string, units: mixed, price: mixed, discount: mixed}>  $lines
+     * @return list<array{product: Product, qty: int, price: float, discount_pct: float, subtotal: float}>
+     */
+    private function orderLines(array $lines): array
+    {
+        $products = [];
+        $orderLines = [];
+
+        foreach ($lines as $line) {
+            $qty = (int) round((float) $line['units']);
+
+            if ($qty < 1) {
+                continue;
+            }
+
+            $code = $line['product_code'] ?? null;
+            $products[$code] ??= ($code === null ? null : Product::query()->where('tenant_id', $this->user->tenant_id)->where('sku', $code)->first())
+                ?? throw new ImportRowException('product_code', 'No product with code "'.($code ?? '').'". Import the products first.');
+
+            $price = round((float) $line['price'], 2);
+            $discount = (float) $line['discount'];
+
+            $orderLines[] = [
+                'product' => $products[$code],
+                'qty' => $qty,
+                'price' => $price,
+                'discount_pct' => round($discount * 100, 2),
+                'subtotal' => round($qty * $price * (1 - $discount), 2),
+            ];
+        }
+
+        return $orderLines;
+    }
+
+    /**
+     * Takes the sold quantities out of the warehouse's batches, oldest expiry first, and writes them to the stock
+     * ledger on the day of the sale. What no batch can cover is remembered for the warnings and left alone.
+     *
+     * @param  list<array{product: Product, qty: int}>  $lines
+     * @return float What the stock taken cost.
+     */
+    private function takeStock(SalesOrder $order, array $lines, string $warehouseId, Carbon $date, string $number): float
+    {
+        $cost = 0.0;
+
+        StockMovementContext::run(
+            ['type' => 'sale', 'reference_type' => 'sales_order', 'reference_id' => $order->id, 'user_id' => $this->user->id, 'notes' => "Imported invoice {$number}"],
+            function () use ($lines, $warehouseId, &$cost): void {
+                foreach ($lines as $line) {
+                    $remaining = $line['qty'];
+
+                    $batches = InventoryBatch::query()
+                        ->where('tenant_id', $this->user->tenant_id)
+                        ->where('product_id', $line['product']->id)
+                        ->where('warehouse_id', $warehouseId)
+                        ->where('is_free_gift', false)
+                        ->whereColumn('qty_cartons', '>', 'reserved_cartons')
+                        ->orderBy('exp_date')->orderBy('rcv_date')->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($batches as $batch) {
+                        $take = min($remaining, $batch->freeCartons());
+
+                        if ($take < 1) {
+                            continue;
+                        }
+
+                        $batch->decrement('qty_cartons', $take);
+                        $cost += $take * (float) $batch->cost_per_carton;
+                        $remaining -= $take;
+
+                        if ($remaining === 0) {
+                            break;
+                        }
+                    }
+
+                    if ($remaining > 0) {
+                        $sku = $line['product']->sku;
+                        $short = $this->shortfalls[$sku] ?? [$line['product']->name, 0, 0];
+                        $this->shortfalls[$sku] = [$short[0], $short[1] + $remaining, $short[2] + 1];
+                    }
+                }
+            },
+        );
+
+        StockMovement::query()->where('reference_type', 'sales_order')->where('reference_id', $order->id)->update(['occurred_at' => $date->copy()->startOfDay()]);
+        Warehouse::query()->find($warehouseId)?->recalculateStockValue();
+
+        return round($cost, 2);
+    }
+
+    /**
+     * Lowers the customer's open invoices by a credit, oldest first, recording it as returned against each.
+     *
+     * @return ?string The first invoice credited, or null when there was no open invoice to credit.
+     */
+    private function creditOpenInvoices(Customer $customer, float $credit): ?string
+    {
+        $first = null;
+
+        $invoices = Invoice::query()
+            ->where('tenant_id', $this->user->tenant_id)
+            ->where('customer_id', $customer->id)
+            ->where('status', '!=', 'void')
+            ->where('balance', '>', 0)
+            ->orderBy('issued_date')->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($invoices as $invoice) {
+            if ($credit <= 0) {
+                break;
+            }
+
+            $take = min($credit, round((float) $invoice->balance, 2));
+            $balance = round((float) $invoice->balance - $take, 2);
+
+            $invoice->update([
+                'returned_total' => round((float) $invoice->returned_total + $take, 2),
+                'balance' => $balance,
+                'status' => $balance <= 0 ? 'paid' : $invoice->status,
+            ]);
+
+            $first ??= $invoice->id;
+            $credit = round($credit - $take, 2);
+        }
+
+        return $first;
+    }
+
+    /**
+     * One return per line of the document, each credited at what the customer paid for it and put back in stock.
      *
      * @param  array<string, mixed>  $row
      */
@@ -296,6 +563,7 @@ class InvoiceImport extends ImportDefinition
         }
 
         $created = false;
+        $warehouseId = DefaultWarehouse::id($this->user->tenant_id);
 
         foreach ($row['lines'] as $line) {
             $amount = round(abs($this->lineTotal($line)), 2);
@@ -311,15 +579,33 @@ class InvoiceImport extends ImportDefinition
                 throw new ImportRowException('product_code', 'No product with code "'.($code ?? '').'". Import the products first.');
             }
 
+            // The goods go back on the shelf, into the product's latest batch (the sheet does not say which one they left).
+            $batch = InventoryBatch::query()
+                ->where('tenant_id', $this->user->tenant_id)
+                ->where('product_id', $product->id)
+                ->where('warehouse_id', $warehouseId)
+                ->where('is_free_gift', false)
+                ->orderByDesc('rcv_date')->orderByDesc('id')
+                ->first();
+
+            $invoiceId = $this->creditOpenInvoices($customer, $amount);
+
+            if ($invoiceId === null) {
+                $this->warn("{$row['number']}: the customer {$customer->name} has no open invoice left, so the credit of {$amount} for {$code} only lowered the balance.");
+            }
+
             app(ProcessReturnService::class)->process([
                 'tenant_id' => $this->user->tenant_id,
+                'invoice_id' => $invoiceId,
                 'customer_id' => $customer->id,
                 'product_id' => $product->id,
+                'warehouse_id' => $batch === null ? null : $warehouseId,
+                'batch_no' => $batch?->batch_no,
                 'type' => 'Sales Return',
                 'qty' => max(1, (int) round((float) $line['units'])),
                 'unit' => 'Pack',
                 'amount' => $amount,
-                'restocked' => false,
+                'restocked' => $batch !== null,
                 'reason' => $reason,
                 'return_date' => $row['issued_date'],
                 'actor_id' => $this->user->id,

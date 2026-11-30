@@ -27,6 +27,7 @@ class CustomerResource extends JsonResource
             'credit_limit' => $this->credit_limit,
             'pay_terms' => $this->pay_terms,
             'balance' => $this->balance,
+            'credit_balance' => $this->credit_balance,
             'status' => $this->status,
             // Paginated at GET /customers/{id}/visits, /orders and /invoices.
             // orders/invoices aren't Eloquent relations on this model (Sales

@@ -32,19 +32,15 @@ class RowsImport
      * @param  array<int, string>  $sheetNames  Sheets to look for, best match first.
      * @param  Closure(list<string>): bool  $isHeadingRow  Whether a row's slugged headings are the ones wanted.
      * @param  Closure(string): string  $slug
+     * @param  bool  $onlyNamed  Read nothing, rather than the first sheet, when none of the names matches (for looking something up in another sheet).
      */
-    public function read(string $path, string $extension, array $sheetNames, Closure $isHeadingRow, Closure $slug): void
+    public function read(string $path, string $extension, array $sheetNames, Closure $isHeadingRow, Closure $slug, bool $onlyNamed = false): void
     {
-        $reader = $this->readerFor($path, $extension);
-        $reader->setReadDataOnly(true);
+        $cells = $this->grid($path, $extension, $sheetNames, $onlyNamed);
 
-        $sheet = $this->sheetToLoad($reader, $path, $sheetNames);
-
-        if ($sheet !== null) {
-            $reader->setLoadSheetsOnly([$sheet]);
+        if ($cells === []) {
+            return;
         }
-
-        $cells = $reader->load($path)->getSheet(0)->toArray(null, false, false, false);
 
         $headingIndex = 0;
 
@@ -70,6 +66,30 @@ class RowsImport
 
             $this->rows[$index + 1] = $record;
         }
+    }
+
+    /**
+     * Every cell of the sheet as it is, top row first, without looking for headings.
+     *
+     * @param  array<int, string>  $sheetNames
+     * @return array<int, array<int, mixed>> Empty when `$onlyNamed` and the workbook has no such sheet.
+     */
+    public function grid(string $path, string $extension, array $sheetNames, bool $onlyNamed = false): array
+    {
+        $reader = $this->readerFor($path, $extension);
+        $reader->setReadDataOnly(true);
+
+        $sheet = $this->sheetToLoad($reader, $path, $sheetNames);
+
+        if ($sheet === null && $onlyNamed && $sheetNames !== []) {
+            return [];
+        }
+
+        if ($sheet !== null) {
+            $reader->setLoadSheetsOnly([$sheet]);
+        }
+
+        return $reader->load($path)->getSheet(0)->toArray(null, false, false, false);
     }
 
     private function readerFor(string $path, string $extension): IReader

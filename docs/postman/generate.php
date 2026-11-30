@@ -702,6 +702,14 @@ $sales = folder('Sales', [
             'query' => ['page' => 1, 'per_page' => 15, 'sort_by' => 'id', 'sort_dir' => 'desc', 'export' => 'csv'],
             'description' => 'Requires `sales.view` or `accounting.view` (+ ownership if Sales Rep).',
         ]),
+        nw(req('POST', 'Import collections', '/collections/import', [
+            'description' => 'Requires `sales.add`. Brings in payments received: each row is spread over the customer open invoices (the ones named in `Invoices` first, then oldest first), one collection per invoice, dated on the payment date. Matched by `Reference`. The part of a payment with no invoice left to settle is left out and listed in `warnings`.'."\n\n".'**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.',
+            'files' => ['file' => 'Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows).'],
+            'body' => ['update_existing' => false],
+        ])),
+        nw(req('GET', 'Download collections import template', '/collections/import-template', [
+            'description' => 'Requires `sales.add`. An .xlsx with the exact column headings and one example row.',
+        ])),
         req('POST', 'Record collection', '/collections', [
             'description' => "Requires `sales.add` or `accounting.add`. Records a payment against an invoice: updates the invoice's paid/balance/status, decreases the customer's AR balance, posts a balanced journal entry. 422 if amount ≤ 0, exceeds the remaining balance, or the invoice is already paid.",
             'body' => ['invoice_id' => '{{invoice_id}}', 'amount' => 300, 'method' => 'Bank Transfer', 'reference' => null, 'payment_date' => '2026-09-18', 'notes' => null],
@@ -792,6 +800,14 @@ $purchasing = folder('Purchasing', [
         req('GET', 'Get purchase order', '/purchase-orders/{{purchase_order_id}}', [
             'description' => 'Includes `lines_count` — the lines are paged by List purchase order lines.',
         ]),
+        nw(req('POST', 'Import purchase orders', '/purchase-orders/import', [
+            'description' => 'Requires `purchasing.add`. Brings in delivered production orders: one row = one received purchase order with one line, its goods put in stock as a batch named after the order number (24-month expiry when none is given) and booked against Opening Balance Equity. Matched by the order number kept in the notes. Supplier and product must exist; the warehouse defaults to Main Warehouse.'."\n\n".'**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.',
+            'files' => ['file' => 'Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows).'],
+            'body' => ['update_existing' => false],
+        ])),
+        nw(req('GET', 'Download purchase orders import template', '/purchase-orders/import-template', [
+            'description' => 'Requires `purchasing.add`. An .xlsx with the exact column headings and one example row.',
+        ])),
         req('POST', 'Create purchase order', '/purchase-orders', [
             'description' => 'Requires `purchasing.add`. `status` starts as `draft`.',
             'body' => ['supplier_id' => '{{supplier_id}}', 'warehouse_id' => '{{warehouse_id}}', 'expected_date' => null, 'notes' => null, 'order_date' => '2026-09-19', 'lines' => [['product_id' => '{{product_id}}', 'qty_cartons' => 50, 'cost_per_carton' => 40]]],
@@ -1090,6 +1106,14 @@ $expenses = folder('Expenses', [
             'files' => ['receipt' => 'Receipt image or PDF (jpg, png, pdf — max 5 MB).'],
             'tests' => saveId('expense_receipt_path', 'data.receipt_path'),
         ]),
+        nw(req('POST', 'Import expenses', '/expenses/import', [
+            'description' => 'Requires `expenses.add`. Brings in expenses already paid: each row becomes an approved expense on its date (Dr the category account / Cr Bank or Cash). Matched by date + amount + description. The category must exist.'."\n\n".'**Multipart upload**: attach a .xlsx/.csv to the `file` field (headings = the template columns; get the template from the matching `import-template` request). All-or-nothing — one bad row rejects the whole file with a per-row error report (`errors[].row`, the real sheet row). Existing records (matched by the natural key) are skipped. What could not be used in full comes back in `warnings`. In an unattended collection run (no file attached) this returns 422, which is expected.',
+            'files' => ['file' => 'Spreadsheet (.xlsx or .csv, max 5 MB, max 5000 rows).'],
+            'body' => ['update_existing' => false],
+        ])),
+        nw(req('GET', 'Download expenses import template', '/expenses/import-template', [
+            'description' => 'Requires `expenses.add`. An .xlsx with the exact column headings and one example row.',
+        ])),
         req('POST', 'Create expense', '/expenses', [
             'description' => 'Requires `expenses.add` (Accountant, Purchasing). Always starts as `draft` — nothing is posted to the journal until approval. `payment_method` is `cash` or `bank` (decides whether approval credits 1110 Cash or 1120 Bank). `warehouse_id`, `supplier_id`, `payee`, `reference`, `description` and `receipt_path` are optional; `receipt_path` must come from Upload receipt (same tenant, not already attached to another expense).',
             'body' => ['category_id' => '{{expense_category_id}}', 'warehouse_id' => '{{warehouse_id}}', 'supplier_id' => '{{supplier_id}}', 'payee' => null, 'payment_method' => 'cash', 'expense_date' => '2026-10-01', 'amount' => '1250.50', 'reference' => 'INV-77', 'description' => 'Office rent — October', 'receipt_path' => '{{expense_receipt_path}}'],

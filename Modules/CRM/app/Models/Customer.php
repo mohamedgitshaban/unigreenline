@@ -31,6 +31,7 @@ class Customer extends Model
         'classification' => 'B',
         'credit_limit' => 50000,
         'balance' => 0,
+        'credit_balance' => 0,
         'status' => 'active',
     ];
 
@@ -39,6 +40,7 @@ class Customer extends Model
         return [
             'credit_limit' => 'decimal:2',
             'balance' => 'decimal:2',
+            'credit_balance' => 'decimal:2',
         ];
     }
 

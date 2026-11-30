@@ -70,6 +70,8 @@ Requires `customers.create`. Only `name` and `type` are required.
 `type`: `Clinic`, `Farm`, `Poultry`, `Distributor`, `Retailer`, `Other`.
 🆕 `code` is the company's own customer code (`VP-32714`): optional, at most 40 characters, **422** if another customer of the
 company has it (also on `PUT`). It is returned as `code` on every customer.
+🆕 Every customer is returned with `balance` (what they owe) and `credit_balance` (what the company holds for them: money
+received beyond what they owed, booked on Customer Credits `2500`; read-only, `0.00` by default).
 `classification`: `A+`, `A`, `B`, `C` (defaults to `B`). `credit_limit`
 defaults to `50000`. 🔄 A team-scoped user (a Sales Rep by default) omitting `sales_rep_id` gets themselves;
 naming someone outside their team is `422`.
@@ -111,7 +113,8 @@ a Sales Rep can only import customers under their own name — a blank
 value assigns them to the importer).
 
 🆕 **The company's *Customer Master Sheet*** is read too: `Customer Code` → `Code`, `acc.name` → `Name`,
-`Customer Category` → `Type` (blank → `Other`), `District` → `Area`, `Full Address` → `Address`,
+`Customer Category` → `Type` (blank → the customer's kind on the workbook's *Code Map* sheet: *Doctor* = `Clinic`,
+*Vet pharmacy* = `Retailer`, anything else `Other`), `District` → `Area`, `Full Address` → `Address`,
 `Payment Terms` → `Pay Terms` (blank → taken from `Customer Type`: `Cash` for a *Cash customer*, `Account` otherwise),
 `Sales Representative` → the rep, `Active Status` → `Status` (`Active` = `active`; `Inactive` and
 `Collection-only` = `inactive`). Its other columns (branch, contact person, currency, receivable

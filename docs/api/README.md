@@ -199,6 +199,9 @@ Bulk-load data from an Excel/CSV file:
 | Suppliers | `POST /suppliers/import` | `GET /suppliers/import-template` | `suppliers.import` | name |
 | Warehouses | `POST /warehouses/import` | `GET /warehouses/import-template` | `warehouses.import` | name |
 | Invoices | `POST /invoices/import` | `GET /invoices/import-template` | `invoices.import` | invoice number (rows without one are never matched, so they create duplicates) |
+| Purchase orders | `POST /purchase-orders/import` | `GET /purchase-orders/import-template` | `purchase-orders.import` | the order number (kept in the order's notes) |
+| Collections | `POST /collections/import` | `GET /collections/import-template` | `collections.import` | `Reference` |
+| Expenses | `POST /expenses/import` | `GET /expenses/import-template` | `expenses.import` | date + amount + description |
 
 Every import has its own template download; there is no import without one.
 
@@ -209,7 +212,8 @@ Every import has its own template download; there is no import without one.
 - **Template:** `GET .../import-template` downloads an `.xlsx` with the exact
   headings and one example row. The template imports back unchanged.
 - **The company's own workbook** (`Final_Data_…xlsx`, with sheets *Customer Master Sheet*,
-  *Product Master Sheet*, *Warehouse Master*, *Invoice Data …* and *Production …*) is accepted as
+  *Product Master Sheet*, *Warehouse Master*, *Invoice Data …*, *Collection cycle …*, *Production …*,
+  *Marketing Expansions*, *Company aset* and *Code Map*) is accepted as
   well, so the whole workbook can be uploaded to any of the endpoints: each one reads *its* sheet
   (found by name, ignoring case and spacing) and ignores the rest. A file without such a sheet is
   read from its first sheet as before. The headings may sit below a title, and a cell that says
@@ -241,7 +245,10 @@ Every import has its own template download; there is no import without one.
   missing required column or an unreadable / empty file is also 422 (with
   `errors: []`).
 - **Success** — **200**:
-  `{ "message": "...", "created": 12, "updated": 0, "skipped": 3, "errors": [] }`.
+  `{ "message": "...", "created": 12, "updated": 0, "skipped": 3, "warnings": [], "errors": [] }`.
+  `warnings` lists what the import could not use in full and went ahead without, or did in a way worth a
+  look (a payment beyond what the customer owed, booked as customer credit; stock sold that was never delivered ...),
+  one sentence each.
   One `IMPORT` entry is written to the audit log.
 - Dates may be real Excel dates or `YYYY-MM-DD` text.
 
@@ -263,13 +270,29 @@ php artisan production:import /path/Final_Data_4_NewCodes.xlsx
   are put back, because invoices, products and expenses cannot be recorded without them. Other options:
   `--tenant=slug` (which company to keep; the first by default), `--company=` (name of the company to
   create when there is none).
-- **`production:import`** runs the Warehouse, Supplier, Product, Customer and Invoice importers
-  against the workbook's sheets, in that order, in **one transaction**: if any sheet has a bad row,
-  nothing is saved and every row to fix is listed. `--only=customers --only=products` limits it,
-  `--update` updates records that exist instead of skipping them, `--user=email` picks the account
-  it runs as (needed when there is more than one). Importing the same workbook again adds nothing.
-- Not loaded from the workbook: collections, production / purchase orders, the marketing and company-asset
-  sheets. See [Sales](./sales.md#post-apiv1invoicesimport--new) for what happens to invoices and returns.
+- **`production:import`** loads the whole workbook in the order its sheets depend on each other, in
+  **one transaction** (if any sheet has a bad row, nothing is saved and every row to fix is listed):
+
+  | `--only` | Sheet | What it leaves behind |
+  |---|---|---|
+  | `warehouses` | Warehouse Master | the warehouses |
+  | `suppliers` | Production (supplier names) | the suppliers and factories |
+  | `products` | Product Master + Production | products; an empty category becomes the product's *nature*; the factory comes from its production orders |
+  | `customers` | Customer Master + Code Map | customers with their code; an empty type comes from the code map (*Doctor* = Clinic, *Vet pharmacy* = Retailer, else Other) |
+  | `purchases` | Production | one received purchase order per row, its goods in stock as a batch (named after the order number, 24-month expiry), booked against Opening Balance Equity |
+  | `invoices` | Invoice Data | each sale as a delivered sales order (default warehouse, you as the rep, cash/credit from the customer, 30 days to pay on credit) with lines, delivery and invoice; its stock leaves the oldest batches, with cost of goods sold; each return restocks and credits the customer's open invoices |
+  | `collections` | Collection cycle | payments settling the invoices they name, then the oldest ones, on the payment date |
+  | `expenses` | Marketing Expansions + Company aset | approved expenses with a category and a date (a month = its first day; the undated list starts on the month of the first invoice), paid from the bank |
+
+  `--only=customers --only=products` limits it, `--update` updates records that exist instead of
+  skipping them, `--user=email` picks the account it runs as (needed when there is more than one).
+  Importing the same workbook again adds nothing. Anything the import could not use in full is
+  printed as a **warning** and does not stop it — for the company's workbook: stock sold with
+  none behind it (products never produced), payments beyond what the customer owed (booked as
+  **customer credit**, so the money received is not lost), collections that are really returns (already
+  credited by the return documents) and a cost typed with a doubled point.
+- Not loaded: the *Serial Map* sheet (old document numbers) and the ledger's "supplied" column
+  (billing, already in the invoices).
 
 ## Exporting a list as CSV or Excel
 
@@ -483,6 +506,8 @@ php artisan db:seed --class="Modules\\HR\\Database\\Seeders\\HRDatabaseSeeder"  
   Run the `AccountSeeder` for the new accounts (`1530`, `1540`, `1590`, `1600`, `2400`, `4300`, `4400`, `6500`, `6600`, `6700`) and the `RolePermissionSeeder` for the new
   permissions (`Sales Manager` now also holds the CRM permissions, so a manager can see and manage their reps' customers). Users keep working exactly as before until you
   give them a `manager_id`; only a Sales Rep is limited to `team` by default, which for a rep with nobody under them is what it always was.
+- **Customer credit:** the migrations add `customers.credit_balance` and the `customer_credits` table (money received that
+  settles no invoice). Run the `AccountSeeder` for the new account `2500` Customer Credits.
 - **Customer code:** the migration adds the optional `customers.code` (unique per company). Customers are matched by it on import,
   and invoice imports find their customer by it.
 - **Scheduler** (`php artisan schedule:run` every minute): `assets:depreciate` (02:30), `loans:remind` (08:00), `fleet:remind` (07:30), in addition to the existing jobs.

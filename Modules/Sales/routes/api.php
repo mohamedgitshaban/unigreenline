@@ -44,6 +44,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::put('deliveries/{delivery}/deliver', [DeliveryController::class, 'deliver'])->can('deliveries.deliver');
     Route::post('deliveries/{delivery}/cancel', [DeliveryController::class, 'cancel'])->can('deliveries.cancel');
 
+    Route::post('collections/import', [CollectionController::class, 'import'])->can('collections.import');
+    Route::get('collections/import-template', [CollectionController::class, 'importTemplate'])->can('collections.import');
     Route::get('collections', [CollectionController::class, 'index'])->can('collections.view')->exportable('collections.export');
     Route::post('collections', [CollectionController::class, 'store'])->can('collections.create');
     Route::get('collections/{id}', [CollectionController::class, 'show'])->can('collections.view');

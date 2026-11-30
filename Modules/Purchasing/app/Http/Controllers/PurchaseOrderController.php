@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
+use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Purchasing\Http\Requests\PricePurchaseOrderRequest;
@@ -16,6 +17,7 @@ use Modules\Purchasing\Http\Requests\UpdatePurchaseOrderRequest;
 use Modules\Purchasing\Http\Requests\UploadPurchaseOrderInvoiceRequest;
 use Modules\Purchasing\Http\Resources\PurchaseOrderLineResource;
 use Modules\Purchasing\Http\Resources\PurchaseOrderResource;
+use Modules\Purchasing\Imports\PurchaseOrderImport;
 use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Printing\PurchaseOrderDocument;
 use Modules\Purchasing\Services\CreatePurchaseOrderService;
@@ -26,7 +28,7 @@ use Modules\Purchasing\Services\UpdatePurchaseOrderService;
 
 class PurchaseOrderController extends Controller
 {
-    use Exportable, Filterable, Sortable;
+    use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
     private const RELATIONS = [
         'supplier',
@@ -244,5 +246,19 @@ class PurchaseOrderController extends Controller
         ]);
 
         return new PurchaseOrderResource($this->findForTenant($request, $order->id));
+    }
+
+    public function import(Request $request)
+    {
+        $this->authorize('create', PurchaseOrder::class);
+
+        return $this->runImport($request, new PurchaseOrderImport($request->user()));
+    }
+
+    public function importTemplate(Request $request)
+    {
+        $this->authorize('create', PurchaseOrder::class);
+
+        return $this->templateResponse(new PurchaseOrderImport($request->user()), 'purchase-orders');
     }
 }

@@ -16,7 +16,9 @@ use Modules\Purchasing\Models\Supplier;
  * Also reads the company's "Product Master Sheet" (Product Code, Product Name English, Category, Packaging,
  * Standard Cost, Tax Category, Active Status ...). That sheet is the source of its categories, so a category
  * that doesn't exist yet is created, and a cell it still has to fill in ("NEEDED") falls back to a neutral
- * default: category "Uncategorized", pack unit "Pack", one pack per carton, zero prices.
+ * default: the product's nature ("Oil", "Service" ...) as its category (else "Uncategorized"), pack unit "Pack",
+ * one pack per carton, zero prices. Its supplier is the factory its production orders name on the workbook's
+ * production sheet.
  */
 class ProductImport extends ImportDefinition
 {
@@ -43,6 +45,7 @@ class ProductImport extends ImportDefinition
     public function prepare(array $rows, array $headings): array
     {
         $this->workbookFormat = in_array('product_code', $headings, true);
+        $suppliers = $this->workbookFormat ? $this->factoryByProduct() : [];
 
         foreach ($rows as $sheetRow => $row) {
             $active = isset($row['active']) ? strtolower($row['active']) : null;
@@ -54,7 +57,9 @@ class ProductImport extends ImportDefinition
 
             if ($this->workbookFormat) {
                 $row['name'] ??= $row['name_arabic'] ?? null;
-                $row['category'] ??= 'Uncategorized';
+                // The sheet's own grouping stands in when its category is still to be filled in.
+                $row['category'] ??= $row['product_nature'] ?? 'Uncategorized';
+                $row['supplier'] ??= $suppliers[$row['sku'] ?? ''] ?? null;
                 $row['pack_unit'] ??= $row['default_sales_unit'] ?? 'Pack';
                 $row['carton_qty'] ??= '1';
                 $row['pack_cost_price'] ??= '0';
@@ -66,6 +71,29 @@ class ProductImport extends ImportDefinition
         }
 
         return $rows;
+    }
+
+    /**
+     * Product code => the supplier or factory its production orders name on the workbook's production sheet,
+     * for the suppliers that exist (the sheet has no supplier column of its own for products).
+     *
+     * @return array<string, string>
+     */
+    private function factoryByProduct(): array
+    {
+        $known = Supplier::query()->where('tenant_id', $this->user->tenant_id)->pluck('name')->all();
+        $factories = [];
+
+        foreach ($this->otherSheet(['Production 24, 25, 26', 'Production']) as $row) {
+            $code = trim((string) ($row['product_code'] ?? ''));
+            $factory = trim((string) ($row['supplier_or_manufacturer'] ?? ''));
+
+            if ($code !== '' && in_array($factory, $known, true)) {
+                $factories[$code] ??= $factory;
+            }
+        }
+
+        return $factories;
     }
 
     public function columns(): array

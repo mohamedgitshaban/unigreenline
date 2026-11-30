@@ -68,6 +68,10 @@ class LegacyPermissionMap
         // Anyone's reporting line: never given by the grid, only granted by name (everyone can read their own at GET /team).
         'users.team' => 'manage',
         'purchase-orders.upload-invoice' => 'approve',
+        // Importing posts what it brings in as already approved / received (an expense on the books, goods in stock), so it takes
+        // the sign-off capability as well as the right to add.
+        'expenses.import' => 'add&approve',
+        'purchase-orders.import' => 'add&approve',
         // What things cost in production is for the people who audit or sign off, like other cost figures.
         'manufacturing-cost-reports.view' => 'audit',
         'manufacturing-cost-reports.export' => 'audit',

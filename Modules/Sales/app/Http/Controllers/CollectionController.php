@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
+use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Core\Support\DataScope;
@@ -13,6 +14,7 @@ use Modules\CRM\Models\Customer;
 use Modules\Sales\Http\Requests\StoreCollectionRequest;
 use Modules\Sales\Http\Requests\StoreCustomerCollectionRequest;
 use Modules\Sales\Http\Resources\CollectionResource;
+use Modules\Sales\Imports\CollectionImport;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Printing\SalesDocuments;
@@ -21,7 +23,7 @@ use Modules\Sales\Services\CreateCustomerCollectionService;
 
 class CollectionController extends Controller
 {
-    use Exportable, Filterable, Sortable;
+    use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
     private const RELATIONS = [
         'invoice',
@@ -161,5 +163,19 @@ class CollectionController extends Controller
         ]);
 
         return CollectionResource::collection(collect($collections)->map->load(self::RELATIONS))->response()->setStatusCode(201);
+    }
+
+    public function import(Request $request)
+    {
+        $this->authorize('create', Collection::class);
+
+        return $this->runImport($request, new CollectionImport($request->user()));
+    }
+
+    public function importTemplate(Request $request)
+    {
+        $this->authorize('create', Collection::class);
+
+        return $this->templateResponse(new CollectionImport($request->user()), 'collections');
     }
 }
