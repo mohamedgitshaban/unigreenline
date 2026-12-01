@@ -6,8 +6,10 @@ use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Accounting\Database\Seeders\AccountSeeder;
 use Modules\Core\Exceptions\ImportFailedException;
 use Modules\Core\Imports\ImportDefinition;
+use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Core\Services\SpreadsheetImportService;
 use Modules\CRM\Imports\CustomerImport;
@@ -82,6 +84,10 @@ class ProductionImport extends Command
         DB::beginTransaction();
 
         try {
+            // Invoices, stock and payments are posted to the chart of accounts. Add the standard accounts the company
+            // lacks (never touching ones it has), so a database that was not reset first still imports.
+            (new AccountSeeder)->seedTenant(Tenant::query()->findOrFail($user->tenant_id));
+
             foreach ($this->steps($user) as $step => $imports) {
                 if (! in_array($step, $only, true)) {
                     continue;

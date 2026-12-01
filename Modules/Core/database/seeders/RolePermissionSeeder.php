@@ -52,6 +52,8 @@ class RolePermissionSeeder extends Seeder
             'payroll-runs.view', 'payslips.view',
             // Cancels a delivery whose goods came back, which reverses the invoice and the cost of the sale.
             'deliveries.view', 'deliveries.cancel', 'sales-report.view',
+            // A customer's statement: what he was invoiced, paid and still owes.
+            'customer-statement.view',
             // What production cost, for the books.
             'production-orders.view', 'production-orders.costs', 'production-orders.history', 'manufacturing-reports.view', 'manufacturing-reports.export',
             'manufacturing-cost-reports.view', 'manufacturing-cost-reports.export',

@@ -904,6 +904,11 @@ $crm = folder('CRM', [
             'query' => ['page' => 1, 'per_page' => 10, 'sort_by' => 'id', 'sort_dir' => 'desc'],
             'description' => 'Requires `crm.view` on the customer (+ ownership if Sales Rep). Paginated (10 per page by default) — follow `links.next`.',
         ]),
+        nw(req('GET', 'Customer statement', '/customers/{{customer_id}}/statement', [
+            'query' => ['from' => '2026-11-01', 'to' => '2026-11-30'],
+            'requiredQuery' => ['from', 'to'],
+            'description' => 'Requires `customer-statement.view` and access to the customer (+ ownership if Sales Rep). `from`/`to` are both required (`YYYY-MM-DD`, both days included, 422 without or if `to` is before `from`). Returns `transactions` — every invoice, collection, return and credit dated in the range, oldest first, not paginated — and a `summary`: `invoices_count`, `invoiced_total`, `paid_total` (money paid during the range, even on older invoices), `returned_total` and `remaining_total` (both for the invoices issued in the range) and `outstanding_total` (his whole debt right now). See docs/api/sales.md.',
+        ])),
         req('GET', 'List customer visits', '/customers/{{customer_id}}/visits', [
             'query' => ['page' => 1, 'per_page' => 10, 'sort_by' => 'id', 'sort_dir' => 'desc'],
             'description' => 'Requires `crm.view` on the customer (+ ownership if Sales Rep). Paginated (10 per page by default) — follow `links.next`.',

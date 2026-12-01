@@ -43,6 +43,7 @@ navigable, if that's easier to share with the frontend dev than raw markdown fil
 > - 🆕 **Dashboards for every department** and a way to add one for the next → [dashboards.md](./dashboards.md)
 > - 🆕 **Readable document numbers** (`SO-`, `INV-`, `DLV-`, `COL-`, `RET-`), **collect by customer**, **returns from an invoice**, **cancel a delivery** (stock and cost come back), **duplicate an order**, free quantity from **gift stock** → [sales.md](./sales.md)
 > - 🆕 **Stock requests** between warehouses, Purchasing and Manufacturing, **opening stock** (on a product and on a warehouse), **sub-classes** under product categories, automatic product codes, damaged goods on receipt → [inventory.md](./inventory.md)
+> - 🆕 **Customer statement** — every transaction of a customer between two dates, with invoices, paid, returned and still owed → [sales.md](./sales.md#get-apiv1customersidstatement--new)
 > - 🆕 **Overview** served by Analytics, **stock snapshot** by batch, **sales breakdown** by customer / item / rep / class / brand / supplier, links on dashboard numbers → [analytics.md](./analytics.md)
 
 Base URL: `/api/v1` (plus `GET /api/health`, unversioned).
@@ -283,6 +284,9 @@ php artisan production:import /path/Final_Data_4_NewCodes.xlsx
   | `invoices` | Invoice Data | each sale (a free-goods document too, as an order and a paid invoice of 0 that still takes its stock) as a delivered sales order (default warehouse, you as the rep, cash/credit from the customer, 30 days to pay on credit) with lines, delivery and invoice; its stock leaves the oldest batches, with cost of goods sold; each return restocks and credits the customer's open invoices |
   | `collections` | Collection cycle | payments settling the invoices they name, then the oldest ones, on the payment date |
   | `expenses` | Marketing Expansions + Company aset | approved expenses with a category and a date (a month = its first day; the undated list starts on the month of the first invoice), paid from the bank |
+
+  The import first adds any standard account the company is missing from its chart of accounts (it never changes
+  accounts that exist), because invoices, stock and payments are posted to them.
 
   `--only=customers --only=products` limits it, `--update` updates records that exist instead of
   skipping them, `--user=email` picks the account it runs as (needed when there is more than one).

@@ -341,6 +341,20 @@ class ProductionImportTest extends TestCase
         $this->assertSame('145000.00', Account::query()->where('code', '6200')->firstOrFail()->balance);
     }
 
+    public function test_a_company_with_no_chart_of_accounts_gets_the_standard_one_and_keeps_its_own_accounts(): void
+    {
+        Account::query()->delete();
+        $custom = Account::factory()->recycle($this->tenant)->create(['code' => '1300', 'name' => 'My own inventory account', 'type' => 'Asset']);
+
+        $this->artisan('production:import', ['file' => $this->writeWorkbook($this->sheets())])->assertSuccessful();
+
+        $this->assertDatabaseHas('chart_of_accounts', ['tenant_id' => $this->tenant->id, 'code' => '4100', 'name' => 'Sales Revenue']);
+        $this->assertDatabaseHas('chart_of_accounts', ['tenant_id' => $this->tenant->id, 'code' => '2500', 'name' => 'Customer Credits']);
+        $this->assertSame('My own inventory account', $custom->fresh()->name);
+        $this->assertSame(1, Account::query()->where('code', '1300')->count());
+        $this->assertSame('1252.50', Account::query()->where('code', '1300')->firstOrFail()->balance);
+    }
+
     public function test_importing_the_same_workbook_again_adds_nothing(): void
     {
         $file = $this->writeWorkbook($this->sheets());

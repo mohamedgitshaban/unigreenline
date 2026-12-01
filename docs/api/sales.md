@@ -704,3 +704,60 @@ outstanding/partial/overdue invoice balance, bucketed by days overdue
   }
 }
 ```
+
+## `GET /api/v1/customers/{id}/statement` 🆕 NEW
+
+Requires `customer-statement.view` (Sales Manager, Sales Rep, Accountant, Owner, Auditor) and access to the customer — a team-scoped user
+gets **403** for another rep's customer; another company's customer is **404**. Everything that happened on one customer's account between
+two dates, with the totals.
+
+`?from=2026-11-01&to=2026-11-30` — both required, `YYYY-MM-DD`, both days included, `to` not before `from` (**422** otherwise).
+
+```json
+{
+  "data": {
+    "customer": { "id": "01m...", "code": "C-0007", "name": "Nile Valley Veterinary Clinic", "credit_balance": "75.00" },
+    "from": "2026-11-01",
+    "to": "2026-11-30",
+    "summary": {
+      "invoices_count": 2,
+      "invoiced_total": "1600.00",
+      "paid_total": "400.00",
+      "returned_total": "100.00",
+      "remaining_total": "1100.00",
+      "outstanding_total": "1400.00"
+    },
+    "transactions": [
+      { "type": "invoice", "id": "01m...", "number": "INV-000123", "date": "2026-11-05", "debit": "1000.00", "credit": "0.00",
+        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": "partial", "method": null, "reference": null, "return_type": null },
+      { "type": "collection", "id": "01m...", "number": "COL-000045", "date": "2026-11-12", "debit": "0.00", "credit": "400.00",
+        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": null, "method": "Bank Transfer", "reference": "TRX-1", "return_type": null }
+    ]
+  }
+}
+```
+
+**`transactions`** — every entry dated inside the range, oldest first (on one day: the invoice, then returns, then payments, then credit), not paginated.
+
+| `type` | What it is | Dated by | Column |
+|---|---|---|---|
+| `invoice` | an invoice issued (void invoices are left out) | `issued_date` | `debit` = the invoice total |
+| `collection` | a payment against an invoice | `payment_date` | `credit` = the amount; `method`, `reference`, and the invoice it paid |
+| `return` | goods the customer sent back (`return_type` says which kind) | `return_date` | `credit` = the credit note **including VAT** |
+| `credit` | money received that settles no invoice (an overpayment, an advance) | `payment_date` | `credit` = the amount; `method`, `reference` |
+
+A collection or a return is listed when **it** falls in the range, whichever invoice it belongs to — paying an old invoice this month shows up this month.
+
+**`summary`**:
+
+- `invoices_count` — how many invoices were issued **in the range** (void ones excluded).
+- `invoiced_total` — what those invoices add up to.
+- `paid_total` — **the money he paid during the range**: the sum of the `collection` rows in `transactions`, even when a payment was for an older invoice. Money that settles no invoice (`credit` rows) is not included.
+- `returned_total` — what has been credited back so far against the invoices issued in the range.
+- `remaining_total` — what is still unpaid now on the invoices issued in the range.
+- `outstanding_total` — the customer's **whole debt right now**: the unpaid balance of every outstanding / partial / overdue invoice, of any date. This is "how much more he has to pay".
+
+`customer.credit_balance` is money he has paid that settles no invoice yet (the `credit` rows); it is not netted off `outstanding_total`.
+
+A team-scoped user (a Sales Rep by default) gets, like everywhere else, only the invoices and collections of **their own orders** (and the returns made against
+them) — so their totals can be lower than the customer's real figures. Imported invoices have no sales order and are therefore visible only to users who see the whole company.

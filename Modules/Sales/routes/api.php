@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Sales\Http\Controllers\CollectionController;
+use Modules\Sales\Http\Controllers\CustomerStatementController;
 use Modules\Sales\Http\Controllers\DeliveryController;
 use Modules\Sales\Http\Controllers\InvoiceController;
 use Modules\Sales\Http\Controllers\ReportController;
@@ -53,6 +54,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
 
     Route::get('customers/{id}/orders', [SalesOrderController::class, 'forCustomer'])->can('customers.view');
     Route::get('customers/{id}/invoices', [InvoiceController::class, 'forCustomer'])->can('customers.view');
+    Route::get('customers/{id}/statement', [CustomerStatementController::class, 'show'])->can('customer-statement.view');
     Route::post('customers/{id}/collections', [CollectionController::class, 'storeForCustomer'])->can('collections.create');
 
     Route::get('returns', [ReturnController::class, 'index'])->can('returns.view')->exportable('returns.export');
