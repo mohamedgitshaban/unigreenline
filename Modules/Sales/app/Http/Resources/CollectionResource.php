@@ -19,6 +19,11 @@ class CollectionResource extends JsonResource
             'collected_by' => UserResource::make($this->collectedBy),
             'amount' => $this->amount,
             'method' => $this->method,
+            'account' => $this->whenLoaded('account', fn () => $this->account ? [
+                'id' => $this->account->id,
+                'code' => $this->account->code,
+                'name' => $this->account->name,
+            ] : null),
             'reference' => $this->reference,
             'payment_date' => $this->payment_date->toDateString(),
             'notes' => $this->notes,

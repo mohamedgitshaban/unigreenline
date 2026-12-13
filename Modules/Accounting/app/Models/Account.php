@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Accounting\Database\Factories\AccountFactory;
 use Modules\Core\Models\Tenant;
 
-#[Fillable(['tenant_id', 'code', 'name', 'type', 'level', 'parent_id', 'active'])]
+#[Fillable(['tenant_id', 'code', 'name', 'type', 'level', 'parent_id', 'active', 'accepts_payments'])]
 class Account extends Model
 {
     use HasFactory, HasUlids;
@@ -31,6 +31,9 @@ class Account extends Model
      */
     public const SYSTEM_CODES = ['1110', '1120', '1200', '1300', '1350', '1400', '1590', '1600', '2100', '2200', '2210', '2300', '2400', '2500', '3300', '4100', '4300', '4400', '5100', '5200', '6100', '6300', '6400', '6500', '6600', '6700'];
 
+    /** The system accounts every company receives money into; they always accept payments. */
+    public const PAYMENT_CODES = ['1110', '1120'];
+
     protected $table = 'chart_of_accounts';
 
     protected function casts(): array
@@ -39,6 +42,7 @@ class Account extends Model
             'level' => 'integer',
             'balance' => 'decimal:2',
             'active' => 'boolean',
+            'accepts_payments' => 'boolean',
         ];
     }
 

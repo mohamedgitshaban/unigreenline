@@ -139,8 +139,8 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
     public function test_voiding_a_cash_invoice_leaves_the_customers_credit_balance_alone(): void
     {
         $this->actingAsRole('Administrator');
-        $cash = $this->invoice(['is_cash' => true, 'balance' => 100, 'total' => 100]);
-        $credit = $this->invoice(['balance' => 50, 'total' => 50]);
+        $cash = $this->invoice(['is_cash' => true, 'subtotal' => 100, 'tax_amount' => 0, 'total' => 100, 'balance' => 100]);
+        $credit = $this->invoice(['subtotal' => 50, 'tax_amount' => 0, 'total' => 50, 'balance' => 50]);
 
         $this->postJson("/api/v1/invoices/{$cash->id}/void")->assertOk();
         $this->assertSame('600.00', $this->customer->fresh()->balance);

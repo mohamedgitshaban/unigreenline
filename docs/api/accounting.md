@@ -24,7 +24,7 @@ there are usually few enough accounts that one page covers it).
 ```json
 {
   "data": [
-    { "id": "01m...", "code": "1110", "name": "Cash", "type": "Asset", "level": 3, "parent_id": "01m...", "balance": "0.00", "active": true }
+    { "id": "01m...", "code": "1110", "name": "Cash", "type": "Asset", "level": 3, "parent_id": "01m...", "balance": "0.00", "active": true, "accepts_payments": true }
   ]
 }
 ```
@@ -38,8 +38,10 @@ A single account, same shape as a list row. **404** — the account belongs to a
 Requires `chart-of-accounts.create`. Adds an account to the chart.
 
 ```json
-{ "code": "6500", "name": "Fuel", "type": "Expense", "parent_id": "01m...", "active": true }
+{ "code": "6500", "name": "Fuel", "type": "Expense", "parent_id": "01m...", "active": true, "accepts_payments": false }
 ```
+
+🆕 `accepts_payments` (optional boolean, default `false`) marks an **asset** account money is received into — a till, bank or wallet. Those accounts, once active, are the choices on the collection form (`GET /collections/payment-methods`) and collections are booked to the one chosen. **422** on `accepts_payments` for a non-asset account or a system account other than Cash (1110) and Bank (1120); those two always accept payments and cannot be switched off.
 
 `code` (unique per tenant, max 20 chars), `name` and `type`
 (`Asset`/`Liability`/`Equity`/`Revenue`/`Expense`) are required. `parent_id`
@@ -48,7 +50,7 @@ is level 1. **201** — the account. **422** on a duplicate code.
 
 ## `PUT /api/v1/chart-of-accounts/{id}` 🆕 NEW
 
-Requires `chart-of-accounts.update`. Partial update of `name`, `active`, `parent_id`
+Requires `chart-of-accounts.update`. Partial update of `name`, `active`, 🆕 `accepts_payments`, `parent_id`
 (cannot be itself), `code`, `type`. **`code` and `type` are frozen (422) for the
 system accounts below and for any account that already has journal lines** —
 postings and statements key on them. `balance` is never editable (only postings

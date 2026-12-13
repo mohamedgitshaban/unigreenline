@@ -395,8 +395,8 @@ Invoices are never hard-deleted; this is their "delete". Requires `invoices.void
 - sets `status: void` and `balance: 0`;
 - posts the **reversing journal entry**: Dr Sales Revenue (4100) + Dr VAT
   Payable (2300) / Cr Accounts Receivable (1200);
-- gives the receivable back off the customer's `balance` (for credit orders and
-  imported invoices; floored at 0).
+- gives the receivable back off the customer's `balance` (for credit invoices, ordered or
+  imported; floored at 0). 🆕 A **cash** invoice (`is_cash`) never raised the balance, so voiding it leaves the balance alone.
 
 **422** if the invoice is already void, or if any money was collected against it
 (`paid > 0` / collections exist — deal with those first). 🔄 **422** too when the invoice's goods have already left the warehouse
@@ -533,6 +533,25 @@ collections first); **goods were returned** against it. Another company's delive
 The collection form is **customer → invoice → collect**: pick the customer, list what he still owes with `GET /customers/{id}/open-invoices`, then either
 collect one invoice in one call (`POST /invoices/{id}/collect`) or record a payment on it (`POST /collections`).
 
+### `GET /api/v1/collections/payment-methods` 🆕 NEW
+
+Requires `collections.view`. **Where a payment can be paid into** — fill the collection form from it. `data` is the company's chart-of-accounts asset accounts that accept payments (active ones, in code order); `methods` is the list of payment methods. Not paginated.
+
+```json
+{
+  "data": [
+    { "id": "01m...", "code": "1110", "name": "Cash",     "method": "Cash",          "default": true  },
+    { "id": "01m...", "code": "1120", "name": "Bank",     "method": "Bank Transfer", "default": false },
+    { "id": "01m...", "code": "1125", "name": "CIB Bank", "method": "Bank Transfer", "default": false }
+  ],
+  "methods": ["Cash", "Bank Transfer", "Cheque", "Credit Card", "Other"]
+}
+```
+
+Every company starts with Cash (1110) and Bank (1120). An accountant adds a till, bank or wallet by creating an **asset** account in the chart with `accepts_payments: true` (see `POST /chart-of-accounts`); it appears here at once, and switching the flag off or deactivating the account removes it. `method` is the method a payment into that account is recorded as when none is sent (`Cash` for the Cash account, `Bank Transfer` for every other); `default` marks the account used when none is named.
+
+Send the chosen account's `id` as **`account_id`** to `POST /collections`, `POST /invoices/{id}/collect` and `POST /customers/{id}/collections`; the money is booked there (Dr that account, Cr Accounts Receivable) and the collection says so in `account`. `method` is still sent as before (`Cheque`, `Credit Card`, …); with an `account_id` it can be left out. An `account_id` that is not on this list (another company's, inactive, not flagged, not an asset) is **422** on `account_id`.
+
 ### `GET /api/v1/customers/{id}/open-invoices` 🆕 NEW
 
 Requires `collections.create` (so the people who record payments need no access to the customer list). The customer's invoices that still owe something
@@ -547,8 +566,8 @@ Requires `collections.create`. **Collects an invoice without typing the payment 
 { "amount": 120, "method": "Bank Transfer", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
 ```
 
-Every field is optional: `amount` (a partial payment; default the balance), `method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`),
-`reference`, `payment_date`, `notes`. It does exactly what `POST /collections` does (journal entry, invoice `paid` / `balance` / `status`, customer balance for credit invoices).
+Every field is optional: `amount` (a partial payment; default the balance), `method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`, or the usual method of the `account_id` when one is sent),
+🆕 `account_id` (the chart account to pay into, from `GET /collections/payment-methods`; default Cash 1110 for `Cash`, otherwise Bank 1120), `reference`, `payment_date`, `notes`. It does exactly what `POST /collections` does (journal entry, invoice `paid` / `balance` / `status`, customer balance for credit invoices).
 **201** — the collection. **422** — the invoice is already paid (`This invoice is already fully paid.`) or void (`A void invoice cannot be collected.`), or an `amount` above the balance. Another company's invoice is **404**.
 
 ### `POST /api/v1/customers/{id}/collections` 🆕 NEW
@@ -558,10 +577,10 @@ Requires `collections.create`. **One payment from a customer**, spread over his 
 journal entry and the aging report work as for a single-invoice payment.
 
 ```json
-{ "amount": 450, "method": "Cash", "reference": null, "payment_date": null, "notes": null }
+{ "amount": 450, "method": "Cash", "account_id": null, "reference": null, "payment_date": null, "notes": null }
 ```
 
-`payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
+🆕 `account_id` (optional) is the chart account the money is paid into, as on `POST /collections`; every collection created books to it. `method` may be left out when it is sent. `payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
 in the order they were paid. **422** — an `amount` larger than what the customer owes (`The amount is more than this customer owes
 (600.00).`) and nothing changes; a payment is never kept as credit on account. Another company's customer is **404**.
 
@@ -615,13 +634,13 @@ invoice.
 ```json
 { "invoice_id": "01m...", "amount": 300, "method": "Bank Transfer", "reference": null, "payment_date": "2026-09-18", "notes": null }
 ```
-`method`: `Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`. 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
+`method`: `Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other` — required unless 🆕 `account_id` is sent (a chart account from `GET /collections/payment-methods`; then `method` defaults to that account's usual one). 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
 
 On success: the invoice's `paid`/`balance`/`status` update, the customer's
 AR `balance` decreases by `amount` (floored at 0 — never goes negative even
 if it's already less than the payment for some other reason; 🆕 **not** for a cash invoice, which never added to it), and a
-balanced journal entry posts: Dr Cash (1110) if `method` is `"Cash"`,
-otherwise Dr Bank (1120); Cr Accounts Receivable (1200).
+balanced journal entry posts: Dr the chosen 🆕 `account_id` account; with none, Dr Cash (1110) if `method` is `"Cash"`,
+otherwise Dr Bank (1120); Cr Accounts Receivable (1200). 🆕 The collection (and `GET /collections`, `/collections/{id}`) carries `account: { id, code, name }`.
 
 **201** — the created collection.
 **422** — `amount` ≤ 0, `amount` exceeds the invoice's remaining balance,

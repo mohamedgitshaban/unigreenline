@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Modules\Accounting\Models\Account;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
@@ -22,12 +23,14 @@ use Modules\Sales\Models\Invoice;
 use Modules\Sales\Printing\SalesDocuments;
 use Modules\Sales\Services\CreateCollectionService;
 use Modules\Sales\Services\CreateCustomerCollectionService;
+use Modules\Sales\Support\PaymentAccounts;
 
 class CollectionController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
     private const RELATIONS = [
+        'account',
         'invoice',
         'invoice.salesOrder',
         'invoice.salesOrder.customer',
@@ -99,6 +102,25 @@ class CollectionController extends Controller
     }
 
     /**
+     * Where a collection can be paid into (GET /collections/payment-methods), for the form's dropdowns: the chart's
+     * asset accounts that accept payments, each with the method a payment into it is usually recorded as, and the list
+     * of methods themselves.
+     */
+    public function paymentMethods(Request $request)
+    {
+        return response()->json([
+            'data' => PaymentAccounts::forTenant($request->user()->tenant_id)->map(fn (Account $account) => [
+                'id' => $account->id,
+                'code' => $account->code,
+                'name' => $account->name,
+                'method' => PaymentAccounts::methodFor($account),
+                'default' => $account->code === PaymentAccounts::CASH_CODE,
+            ])->values(),
+            'methods' => Collection::METHODS,
+        ]);
+    }
+
+    /**
      * Collects an invoice in one call (POST /invoices/{id}/collect): the whole remaining balance, in cash, dated today —
      * unless the body names another amount, method, reference, date or note.
      */
@@ -123,7 +145,6 @@ class CollectionController extends Controller
 
         $collection = $this->createCollection->create($data + [
             'invoice_id' => $invoice->id,
-            'method' => 'Cash',
             'collected_by' => $request->user()->id,
             'actor_id' => $request->user()->id,
             'actor_name' => $request->user()->name,

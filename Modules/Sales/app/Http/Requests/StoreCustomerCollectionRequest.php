@@ -5,6 +5,7 @@ namespace Modules\Sales\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Modules\Sales\Models\Collection;
+use Modules\Sales\Support\PaymentAccounts;
 
 class StoreCustomerCollectionRequest extends FormRequest
 {
@@ -17,7 +18,9 @@ class StoreCustomerCollectionRequest extends FormRequest
     {
         return [
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'method' => ['required', Rule::in(['Cash', 'Bank Transfer', 'Cheque', 'Credit Card', 'Other'])],
+            'method' => ['required_without:account_id', 'nullable', Rule::in(Collection::METHODS)],
+            // Where the money goes: an asset account of the chart that accepts payments (GET /collections/payment-methods).
+            'account_id' => ['nullable', 'string', PaymentAccounts::rule($this->user()->tenant_id)],
             'reference' => ['nullable', 'string', 'max:255'],
             // Left out, the payment is dated the day it is entered.
             'payment_date' => ['sometimes', 'date'],

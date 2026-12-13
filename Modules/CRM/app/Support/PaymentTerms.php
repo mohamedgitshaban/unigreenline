@@ -24,7 +24,7 @@ class PaymentTerms
             return ['terms' => self::CASH, 'days' => null];
         }
 
-        if (! preg_match('/\b(credit|account|net)\b|days?|آجل|اجل|أجل|يوم/u', $text)) {
+        if (! preg_match('/\b(credit|account|net|days?)\b|آجل|اجل|أجل|يوم/u', $text)) {
             return null;
         }
 

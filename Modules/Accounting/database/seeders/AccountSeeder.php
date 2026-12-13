@@ -18,12 +18,12 @@ use Modules\Core\Models\Tenant;
  */
 class AccountSeeder extends Seeder
 {
-    /** @var array<int, array{code: string, name: string, type: string, level: int, parent: ?string}> */
+    /** @var array<int, array{code: string, name: string, type: string, level: int, parent: ?string, accepts_payments?: bool}> */
     public const ACCOUNTS = [
         ['code' => '1000', 'name' => 'Assets', 'type' => 'Asset', 'level' => 1, 'parent' => null],
         ['code' => '1100', 'name' => 'Current Assets', 'type' => 'Asset', 'level' => 2, 'parent' => '1000'],
-        ['code' => '1110', 'name' => 'Cash', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
-        ['code' => '1120', 'name' => 'Bank', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
+        ['code' => '1110', 'name' => 'Cash', 'type' => 'Asset', 'level' => 3, 'parent' => '1100', 'accepts_payments' => true],
+        ['code' => '1120', 'name' => 'Bank', 'type' => 'Asset', 'level' => 3, 'parent' => '1100', 'accepts_payments' => true],
         ['code' => '1200', 'name' => 'Accounts Receivable', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1300', 'name' => 'Inventory', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1350', 'name' => 'Work in Progress', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
@@ -88,6 +88,7 @@ class AccountSeeder extends Seeder
                     'level' => $data['level'],
                     'parent_id' => $data['parent'] ? $idsByCode[$data['parent']] : null,
                     'active' => true,
+                    'accepts_payments' => $data['accepts_payments'] ?? false,
                 ]
             );
 
