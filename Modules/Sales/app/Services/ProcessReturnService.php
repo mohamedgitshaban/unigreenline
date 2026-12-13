@@ -143,7 +143,10 @@ class ProcessReturnService
                 $lines[] = ['account_code' => '5100', 'credit' => round($stockValue, 2)];
             }
 
-            if ($credit > 0 && $return->customer_id !== null) {
+            // A cash invoice never raised the customer's balance, so goods returned against it must not lower what he owes on credit.
+            $onCashInvoice = $return->invoice_id !== null && Invoice::query()->whereKey($return->invoice_id)->where('is_cash', true)->exists();
+
+            if ($credit > 0 && $return->customer_id !== null && ! $onCashInvoice) {
                 $customer = Customer::query()->find($return->customer_id);
                 $customer?->forceFill(['balance' => max(0, (float) $customer->balance - $credit)])->save();
             }

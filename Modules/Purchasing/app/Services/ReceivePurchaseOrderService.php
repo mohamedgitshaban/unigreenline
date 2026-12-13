@@ -3,6 +3,7 @@
 namespace Modules\Purchasing\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
 use Modules\Inventory\Models\Product;
@@ -33,7 +34,7 @@ class ReceivePurchaseOrderService
     ) {}
 
     /**
-     * @param  array<int, array{line_id: string, batch_no: string, exp_date: string, mfg_date?: ?string, rcv_date?: ?string}>  $receipts
+     * @param  array<int, array{line_id: string, batch_no?: ?string, exp_date: string, mfg_date?: ?string, rcv_date?: ?string}>  $receipts  A line's batch is the one typed here, else the one it was ordered with.
      * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
      * @param  array{invoice_no?: string, invoice_date?: ?string, amount?: ?string, file_path?: ?string}|null  $invoiceData  The supplier's invoice.
      * @param  array<int, array{product_id: string, unit_id?: ?string, qty: int, batch_no: string, exp_date: string, mfg_date?: ?string}>  $freeGifts  Bonus stock delivered with the order, added at zero cost.
@@ -55,6 +56,12 @@ class ReceivePurchaseOrderService
             throw new IncompleteReceiptException;
         }
 
+        foreach (array_values($receipts) as $index => $receipt) {
+            if (blank($receipt['batch_no'] ?? null) && blank($lines[$receipt['line_id']]->batch_no)) {
+                throw ValidationException::withMessages(["receipts.{$index}.batch_no" => 'Give this line a batch number: none was set when it was ordered.']);
+            }
+        }
+
         return StockMovementContext::run(['type' => 'purchase_receipt', 'reference_type' => 'purchase_order', 'reference_id' => $po->id, 'user_id' => $actor['actor_id'] ?? null], fn () => DB::transaction(function () use ($po, $lines, $receiptsByLine, $actor, $invoiceData, $freeGifts) {
             foreach ($lines as $line) {
                 $receipt = $receiptsByLine[$line->id];
@@ -63,7 +70,7 @@ class ReceivePurchaseOrderService
                     'tenant_id' => $po->tenant_id,
                     'product_id' => $line->product_id,
                     'warehouse_id' => $po->warehouse_id,
-                    'batch_no' => $receipt['batch_no'],
+                    'batch_no' => $receipt['batch_no'] ?? $line->batch_no,
                     'qty_cartons' => $line->qty_cartons,
                     'cost_per_carton' => (float) $line->cost_per_carton,
                     'exp_date' => $receipt['exp_date'],

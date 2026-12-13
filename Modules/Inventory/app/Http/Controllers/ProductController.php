@@ -17,10 +17,12 @@ use Modules\Inventory\Http\Requests\UpdateProductRequest;
 use Modules\Inventory\Http\Resources\InventoryBatchResource;
 use Modules\Inventory\Http\Resources\ProductResource;
 use Modules\Inventory\Imports\ProductImport;
+use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Services\ManualGoodsReceiptService;
 use Modules\Inventory\Services\ProductCodeGenerator;
 use Modules\Inventory\Services\ProductUnitService;
+use Modules\Inventory\Support\OldBatches;
 
 class ProductController extends Controller
 {
@@ -85,7 +87,7 @@ class ProductController extends Controller
      * A product's batches as their own paginated list, so a product with
      * many batches doesn't have to return all of them from show.
      */
-    public function batches(Request $request, string $id)
+    public function batches(Request $request, string $id, OldBatches $oldBatches)
     {
         $product = Product::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -100,6 +102,9 @@ class ProductController extends Controller
         $this->applySorting($request, $query);
 
         $batches = $query->paginate($request->integer('per_page', 10))->withQueryString();
+
+        $old = $oldBatches->flags($batches->getCollection());
+        $batches->getCollection()->each(fn (InventoryBatch $batch) => $batch->setAttribute('is_old_batch', $old[$batch->id]));
 
         return InventoryBatchResource::collection($batches);
     }

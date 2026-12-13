@@ -13,6 +13,7 @@ class PurchaseOrderResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'po_number' => $this->po_number,
             'supplier' => SupplierResource::make($this->supplier),
             'warehouse' => WarehouseResource::make($this->warehouse),
             'created_by' => UserResource::make($this->createdBy),

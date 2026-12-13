@@ -200,9 +200,10 @@ Bulk-load data from an Excel/CSV file:
 | Suppliers | `POST /suppliers/import` | `GET /suppliers/import-template` | `suppliers.import` | name |
 | Warehouses | `POST /warehouses/import` | `GET /warehouses/import-template` | `warehouses.import` | name |
 | Invoices | `POST /invoices/import` | `GET /invoices/import-template` | `invoices.import` | invoice number (rows without one are never matched, so they create duplicates) |
-| Purchase orders | `POST /purchase-orders/import` | `GET /purchase-orders/import-template` | `purchase-orders.import` | the order number (kept in the order's notes) |
+| Purchase orders | `POST /purchase-orders/import` | `GET /purchase-orders/import-template` | `purchase-orders.import` | the order number (`po_number`) |
 | Collections | `POST /collections/import` | `GET /collections/import-template` | `collections.import` | `Reference` |
 | Expenses | `POST /expenses/import` | `GET /expenses/import-template` | `expenses.import` | date + amount + description |
+| Fixed assets | `POST /fixed-assets/import` | `GET /fixed-assets/import-template` | `fixed-assets.import` | name + acquisition date + value + serial number |
 
 Every import has its own template download; there is no import without one.
 

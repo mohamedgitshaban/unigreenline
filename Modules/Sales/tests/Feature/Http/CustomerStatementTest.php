@@ -70,6 +70,7 @@ class CustomerStatementTest extends TestCase
                 'returned_total' => '100.00',
                 'remaining_total' => '1100.00',
                 'outstanding_total' => '1400.00',
+                'awaiting_collection_total' => '0.00',
             ])
             ->assertJsonCount(6, 'data.transactions');
 

@@ -36,6 +36,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::get('invoices/{id}/returns', [ReturnController::class, 'forInvoice'])->can('returns.view');
     Route::post('invoices/{id}/returns', [ReturnController::class, 'storeForInvoice'])->can('returns.create');
     Route::post('invoices/{id}/void', [InvoiceController::class, 'void'])->can('invoices.void');
+    Route::post('invoices/{id}/collect', [CollectionController::class, 'collectInvoice'])->can('collections.create');
 
     Route::get('deliveries', [DeliveryController::class, 'index'])->can('deliveries.view')->exportable('deliveries.export');
     Route::post('deliveries/invoices', [DeliveryController::class, 'uploadInvoice'])->can('deliveries.upload-invoice');
@@ -54,6 +55,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
 
     Route::get('customers/{id}/orders', [SalesOrderController::class, 'forCustomer'])->can('customers.view');
     Route::get('customers/{id}/invoices', [InvoiceController::class, 'forCustomer'])->can('customers.view');
+    Route::get('customers/{id}/open-invoices', [InvoiceController::class, 'openForCustomer'])->can('collections.create');
     Route::get('customers/{id}/statement', [CustomerStatementController::class, 'show'])->can('customer-statement.view');
     Route::post('customers/{id}/collections', [CollectionController::class, 'storeForCustomer'])->can('collections.create');
 

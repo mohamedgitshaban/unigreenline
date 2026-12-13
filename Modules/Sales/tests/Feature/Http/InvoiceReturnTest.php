@@ -13,6 +13,7 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Sales\Models\Invoice;
+use Modules\Sales\Models\SalesOrderLine;
 use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
@@ -156,6 +157,70 @@ class InvoiceReturnTest extends TestCase
         $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'lines' => [['line_id' => $lineId, 'qty' => 1]]])->assertForbidden();
     }
 
+    public function test_the_invoice_lines_say_how_much_of_each_can_still_be_returned(): void
+    {
+        [$invoiceId, $lineId] = $this->sale(discount: 0);
+
+        $this->getJson("/api/v1/invoices/{$invoiceId}/lines")->assertOk()->assertJsonPath('data.0.returnable_qty', 4);
+
+        $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'lines' => [['line_id' => $lineId, 'qty' => 3]]])->assertCreated();
+
+        $this->getJson("/api/v1/invoices/{$invoiceId}/lines")->assertOk()->assertJsonPath('data.0.returnable_qty', 1);
+    }
+
+    public function test_return_all_sends_back_every_paid_line_in_full_and_skips_free_gifts(): void
+    {
+        [$invoiceId, $firstLineId, $secondLineId] = $this->saleOfTwoLines();
+        $order = Invoice::query()->findOrFail($invoiceId)->salesOrder;
+        $gift = SalesOrderLine::factory()->for($order, 'salesOrder')->create(['product_id' => $this->product->id, 'is_gift' => true, 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 0, 'subtotal' => 0]);
+
+        $response = $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'return_all' => true])
+            ->assertCreated()
+            ->assertJsonCount(2, 'data');
+
+        $this->assertEqualsCanonicalizing([$firstLineId, $secondLineId], array_column($response->json('data'), 'so_line_id'));
+        $this->assertNotContains($gift->id, array_column($response->json('data'), 'so_line_id'));
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00', 'status' => 'paid']);
+        $this->assertSame(10, $this->batch->fresh()->qty_cartons);
+    }
+
+    public function test_return_all_after_a_partial_return_sends_back_only_the_rest(): void
+    {
+        [$invoiceId, $firstLineId] = $this->saleOfTwoLines();
+        $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'lines' => [['line_id' => $firstLineId, 'qty' => 3]]])->assertCreated();
+
+        $response = $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'return_all' => true])
+            ->assertCreated()
+            ->assertJsonCount(2, 'data');
+
+        $firstLineReturn = collect($response->json('data'))->firstWhere('so_line_id', $firstLineId);
+        $this->assertSame(1, $firstLineReturn['qty']);
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00']);
+    }
+
+    public function test_return_all_on_an_invoice_that_is_already_fully_returned_is_refused(): void
+    {
+        [$invoiceId] = $this->sale(discount: 0);
+        $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'return_all' => true])->assertCreated();
+
+        $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'restocked' => true, 'return_all' => true])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['invoice' => 'Nothing is left to return on this invoice.']);
+
+        $this->assertDatabaseCount('returns', 1);
+    }
+
+    public function test_return_all_cannot_be_combined_with_a_list_of_lines(): void
+    {
+        [$invoiceId, $lineId] = $this->sale(discount: 0);
+
+        $this->postJson("/api/v1/invoices/{$invoiceId}/returns", ['type' => 'Sales Return', 'return_all' => true, 'lines' => [['line_id' => $lineId, 'qty' => 1]]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['lines']);
+
+        $this->assertDatabaseCount('returns', 0);
+    }
+
     /**
      * A credit sale of 4 cartons at 100 plus 10% VAT, with an optional flat invoice discount.
      *
@@ -173,6 +238,31 @@ class InvoiceReturnTest extends TestCase
         $invoiceId = $this->getJson("/api/v1/sales-orders/{$order['id']}/invoices")->json('data.0.id');
 
         return [$invoiceId, $this->getJson("/api/v1/invoices/{$invoiceId}/lines")->json('data.0.id')];
+    }
+
+    /**
+     * A credit sale of two products: 4 cartons at 100 and 2 cartons at 50, plus 10% VAT (550 in all).
+     *
+     * @return array{0: string, 1: string, 2: string} The invoice id and the ids of its two lines.
+     */
+    private function saleOfTwoLines(): array
+    {
+        $second = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 10]);
+        InventoryBatch::factory()->recycle([$this->tenant, $second, $this->warehouse])->withQtyCartons(10)->create(['cost_per_carton' => 20]);
+
+        $order = $this->postJson('/api/v1/sales-orders/deliver', [
+            'customer_id' => $this->customer->id,
+            'pay_type' => 'credit',
+            'lines' => [
+                ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100],
+                ['product_id' => $second->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 2, 'unit' => 'Carton', 'unit_price' => 50],
+            ],
+        ])->assertCreated()->json('data');
+
+        $invoiceId = $this->getJson("/api/v1/sales-orders/{$order['id']}/invoices")->json('data.0.id');
+        $lines = collect($this->getJson("/api/v1/invoices/{$invoiceId}/lines")->json('data'));
+
+        return [$invoiceId, $lines->firstWhere('product.id', $this->product->id)['id'], $lines->firstWhere('product.id', $second->id)['id']];
     }
 
     private function balanceOf(string $code): string

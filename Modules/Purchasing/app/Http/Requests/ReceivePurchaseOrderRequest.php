@@ -19,7 +19,8 @@ class ReceivePurchaseOrderRequest extends FormRequest
         return [
             'receipts' => ['required', 'array', 'min:1'],
             'receipts.*.line_id' => ['required', 'string'],
-            'receipts.*.batch_no' => ['required', 'string', 'max:255'],
+            // Left out, the batch the line was ordered with is used; a line with neither is refused.
+            'receipts.*.batch_no' => ['nullable', 'string', 'max:255'],
             // No default/fabricated expiry — required per line (spec §5.2).
             'receipts.*.exp_date' => ['required', 'date'],
             'receipts.*.mfg_date' => ['nullable', 'date', 'before_or_equal:receipts.*.exp_date'],

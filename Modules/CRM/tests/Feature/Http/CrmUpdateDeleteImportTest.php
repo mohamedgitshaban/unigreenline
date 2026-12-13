@@ -156,7 +156,7 @@ class CrmUpdateDeleteImportTest extends TestCase
             ->assertOk()
             ->assertJsonPath('created', 2);
 
-        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'type' => 'Clinic', 'pay_terms' => 'Account', 'sales_rep_id' => $rep->id, 'status' => 'active']);
+        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'type' => 'Clinic', 'pay_terms' => 'Credit', 'sales_rep_id' => $rep->id, 'status' => 'active']);
         $this->assertDatabaseHas('customers', ['code' => 'VP-2', 'name' => 'Ahmed Vet', 'type' => 'Other', 'phone' => '1000000000', 'sales_rep_id' => null, 'status' => 'inactive']);
         $this->getJson('/api/v1/customers/'.Customer::query()->where('code', 'VP-1')->value('id'))->assertOk()->assertJsonPath('data.code', 'VP-1');
     }

@@ -35,7 +35,7 @@ use Modules\Sales\Services\ProcessReturnService;
  * document in one numbering. Everything the sheet leaves out is filled in the way a live order would have it:
  *  - a sale (SI-…) becomes what selling and delivering it would have left behind: a delivered sales order
  *    (default warehouse, the importing user as its rep, cash or credit by the customer's payment terms, due
- *    {@see self::CREDIT_DAYS} days after issue for credit) with its lines, a delivery, and the invoice, which
+ *    after the customer's credit days — {@see self::CREDIT_DAYS} when he has none — for credit) with its lines, a delivery, and the invoice, which
  *    keeps the company's own number — so importing the sheet again skips what is already there. The invoice
  *    posts Dr Receivable / Cr Sales Revenue, and the stock sold leaves the warehouse's batches oldest first,
  *    posting Dr Cost of Goods Sold / Cr Inventory at what those batches cost. Sold-out stock is reported as a
@@ -48,7 +48,7 @@ use Modules\Sales\Services\ProcessReturnService;
  */
 class InvoiceImport extends ImportDefinition
 {
-    /** Days a credit customer has to pay when the sheet gives no due date. */
+    /** Days a credit customer has to pay when the sheet gives no due date and the customer has no credit days of his own. */
     public const CREDIT_DAYS = 30;
 
     /** @var array<string, array{0: string, 1: int, 2: int}> SKU => [name, units short, lines] for stock that ran out. */
@@ -253,6 +253,7 @@ class InvoiceImport extends ImportDefinition
 
         $balance = round($total - $paid, 2);
         $dueDate = $row['due_date'] ?? null;
+        $isCash = $customer->pay_terms === 'Cash';
 
         $invoice = new Invoice([
             'tenant_id' => $this->user->tenant_id,
@@ -264,12 +265,14 @@ class InvoiceImport extends ImportDefinition
             'total' => $total,
             'paid' => $paid,
             'balance' => $balance,
+            // A cash customer's invoice is money to pick up, not debt: it is never overdue.
             'status' => match (true) {
                 $balance === 0.0 => 'paid',
-                $dueDate !== null && Carbon::parse($dueDate)->lt(today()) => 'overdue',
+                ! $isCash && $dueDate !== null && Carbon::parse($dueDate)->lt(today()) => 'overdue',
                 $paid > 0 => 'partial',
                 default => 'outstanding',
             },
+            'is_cash' => $isCash,
         ]);
 
         if ($number !== null) {
@@ -304,7 +307,7 @@ class InvoiceImport extends ImportDefinition
             );
         }
 
-        if ($balance > 0) {
+        if ($balance > 0 && ! $isCash) {
             $customer->increment('balance', $balance);
         }
 
@@ -334,7 +337,7 @@ class InvoiceImport extends ImportDefinition
 
         $warehouseId = DefaultWarehouse::id($tenantId);
         $isCash = $customer->pay_terms === 'Cash';
-        $graceDays = $isCash ? 0 : self::CREDIT_DAYS;
+        $graceDays = $isCash ? 0 : ($customer->credit_days ?? self::CREDIT_DAYS);
         $dueDate = $date->copy()->addDays($graceDays);
         $subtotal = round(array_sum(array_column($lines, 'subtotal')), 2);
 
@@ -388,9 +391,10 @@ class InvoiceImport extends ImportDefinition
             // A document of free goods owes nothing: it is paid as soon as it exists.
             'status' => match (true) {
                 $subtotal <= 0 => 'paid',
-                $dueDate->lt(today()) => 'overdue',
+                ! $isCash && $dueDate->lt(today()) => 'overdue',
                 default => 'outstanding',
             },
+            'is_cash' => $isCash,
         ]);
         $invoice->number = $row['number'];
         $invoice->save();

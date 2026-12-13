@@ -60,7 +60,7 @@ class PurchaseOrderController extends Controller
 
         $query->with(self::RELATIONS)->withCount('lines');
 
-        $this->applyFilters($request, $query, ['id', 'notes', 'supplier.name', 'warehouse.name']);
+        $this->applyFilters($request, $query, ['id', 'po_number', 'notes', 'supplier.name', 'warehouse.name']);
 
         $this->applySorting($request, $query);
 
@@ -227,7 +227,7 @@ class PurchaseOrderController extends Controller
             ->with(self::RELATIONS)
             ->withCount('lines');
 
-        $this->applyFilters($request, $query, ['id', 'notes', 'supplier.name', 'warehouse.name']);
+        $this->applyFilters($request, $query, ['id', 'po_number', 'notes', 'supplier.name', 'warehouse.name']);
 
         $this->applySorting($request, $query);
 

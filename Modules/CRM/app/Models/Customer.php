@@ -14,7 +14,7 @@ use Modules\CRM\Database\Factories\CustomerFactory;
 
 #[Fillable([
     'tenant_id', 'code', 'sales_rep_id', 'name', 'type', 'classification', 'phone', 'email',
-    'governorate', 'province', 'city', 'area', 'address', 'credit_limit', 'pay_terms',
+    'governorate', 'province', 'city', 'area', 'address', 'credit_limit', 'pay_terms', 'credit_days',
     'status',
 ])]
 class Customer extends Model
@@ -39,6 +39,7 @@ class Customer extends Model
     {
         return [
             'credit_limit' => 'decimal:2',
+            'credit_days' => 'integer',
             'balance' => 'decimal:2',
             'credit_balance' => 'decimal:2',
         ];

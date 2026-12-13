@@ -18,12 +18,14 @@ use Modules\Sales\Http\Requests\UpdateSalesOrderStatusRequest;
 use Modules\Sales\Http\Resources\SalesOrderLineResource;
 use Modules\Sales\Http\Resources\SalesOrderResource;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Printing\SalesDocuments;
 use Modules\Sales\Services\CreateAndDeliverSalesOrderService;
 use Modules\Sales\Services\CreateSalesOrderService;
 use Modules\Sales\Services\DeleteSalesOrderService;
 use Modules\Sales\Services\UpdateSalesOrderService;
 use Modules\Sales\Services\UpdateSalesOrderStatusService;
+use Modules\Sales\Support\BatchesUsed;
 
 class SalesOrderController extends Controller
 {
@@ -106,7 +108,7 @@ class SalesOrderController extends Controller
     /**
      * The order's lines as their own paginated list.
      */
-    public function lines(Request $request, string $id)
+    public function lines(Request $request, string $id, BatchesUsed $batchesUsed)
     {
         $salesOrder = SalesOrder::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -121,6 +123,9 @@ class SalesOrderController extends Controller
         $this->applySorting($request, $query);
 
         $lines = $query->paginate($request->integer('per_page', 10))->withQueryString();
+
+        $used = $batchesUsed->forLines($lines->getCollection());
+        $lines->getCollection()->each(fn (SalesOrderLine $line) => $line->setAttribute('batches_used', $used[$line->id]));
 
         return SalesOrderLineResource::collection($lines);
     }

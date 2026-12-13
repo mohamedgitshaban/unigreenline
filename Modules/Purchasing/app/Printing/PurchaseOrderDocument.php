@@ -19,7 +19,7 @@ class PurchaseOrderDocument
 
         return new PrintableDocument(
             type: 'Purchase order',
-            number: $order->id,
+            number: $order->po_number ?? $order->id,
             company: $order->tenant->name,
             meta: [
                 'Ordered' => $order->order_date?->toDateString(), 'Expected' => $order->expected_date?->toDateString(),

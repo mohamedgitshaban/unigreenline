@@ -25,11 +25,23 @@ class InvoiceResource extends JsonResource
             'returned_total' => $this->returned_total,
             'balance' => $this->balance,
             'status' => $this->status,
+            // A cash customer's invoice: open until collected, never overdue, and not counted as debt.
+            'is_cash' => (bool) $this->is_cash,
+            'awaiting_collection' => (bool) $this->is_cash && in_array($this->status, ['outstanding', 'partial'], true) && (float) $this->balance > 0,
             // Invoices have no line items of their own — they mirror the
             // originating sales order's lines (spec has no invoice_lines table).
             // Paginated at GET /invoices/{id}/lines and /invoices/{id}/collections.
             'lines_count' => $this->whenCounted('lines'),
             'collections_count' => $this->whenCounted('collections'),
+            // On one invoice's own page: the payments that settled it, oldest first.
+            'collections' => $this->whenLoaded('collections', fn () => $this->collections->sortBy('payment_date')->values()->map(fn ($collection) => [
+                'id' => $collection->id,
+                'number' => $collection->number,
+                'amount' => $collection->amount,
+                'method' => $collection->method,
+                'reference' => $collection->reference,
+                'payment_date' => $collection->payment_date->toDateString(),
+            ])),
         ];
     }
 }

@@ -21,6 +21,8 @@ use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Printing\SalesDocuments;
 use Modules\Sales\Services\VoidInvoiceService;
+use Modules\Sales\Support\BatchesUsed;
+use Modules\Sales\Support\ReturnableQuantities;
 
 class InvoiceController extends Controller
 {
@@ -80,7 +82,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::query()
             ->where('tenant_id', $request->user()->tenant_id)
-            ->with(self::RELATIONS)
+            ->with([...self::RELATIONS, 'collections'])
             ->withCount('collections')
             ->addSelect(['lines_count' => self::linesCount()])
             ->findOrFail($id);
@@ -94,7 +96,7 @@ class InvoiceController extends Controller
      * The invoice's lines — mirrored from its sales order, there is no
      * invoice_lines table — as their own paginated list.
      */
-    public function lines(Request $request, string $id)
+    public function lines(Request $request, string $id, ReturnableQuantities $returnableQuantities, BatchesUsed $batchesUsed)
     {
         $invoice = Invoice::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -112,6 +114,13 @@ class InvoiceController extends Controller
         $this->applySorting($request, $query);
 
         $lines = $query->paginate($request->integer('per_page', 10))->withQueryString();
+
+        // How much of each line can still be returned, so a return can be filled in without working it out by hand.
+        $returnable = $returnableQuantities->forLines($lines->getCollection());
+        $lines->getCollection()->each(fn (SalesOrderLine $line) => $line->setAttribute('returnable_qty', $returnable[$line->id]));
+
+        $used = $batchesUsed->forLines($lines->getCollection());
+        $lines->getCollection()->each(fn (SalesOrderLine $line) => $line->setAttribute('batches_used', $used[$line->id]));
 
         return SalesOrderLineResource::collection($lines);
     }
@@ -157,6 +166,30 @@ class InvoiceController extends Controller
             ->where('customer_id', $customer->id);
 
         $this->scope->constrainThrough($query, $request->user(), 'salesOrder', 'sales_rep_id');
+
+        return $this->paginatedList($request, $query);
+    }
+
+    /**
+     * The invoices of a customer that still owe something — the second step of the collection form, after the customer
+     * is chosen (GET /customers/{id}/open-invoices). Oldest due date first, undated ones last.
+     */
+    public function openForCustomer(Request $request, string $id)
+    {
+        $customer = Customer::query()
+            ->where('tenant_id', $request->user()->tenant_id)
+            ->findOrFail($id);
+
+        $this->authorize('view', $customer);
+
+        $query = Invoice::query()
+            ->where('customer_id', $customer->id)
+            ->whereIn('status', ['outstanding', 'partial', 'overdue'])
+            ->where('balance', '>', 0);
+
+        $this->scope->constrainThrough($query, $request->user(), 'salesOrder', 'sales_rep_id');
+
+        $query->orderByRaw('due_date is null')->orderBy('due_date')->orderBy('issued_date');
 
         return $this->paginatedList($request, $query);
     }

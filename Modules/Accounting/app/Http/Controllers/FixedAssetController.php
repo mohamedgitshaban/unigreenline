@@ -10,17 +10,19 @@ use Illuminate\Validation\Rule;
 use Modules\Accounting\Http\Requests\StoreFixedAssetRequest;
 use Modules\Accounting\Http\Resources\DepreciationLineResource;
 use Modules\Accounting\Http\Resources\FixedAssetResource;
+use Modules\Accounting\Imports\FixedAssetImport;
 use Modules\Accounting\Models\FixedAsset;
 use Modules\Accounting\Models\FixedAssetDepreciation;
 use Modules\Accounting\Services\FixedAssetService;
 use Modules\Accounting\Support\DepreciationScheduleCalculator;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
+use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 
 class FixedAssetController extends Controller
 {
-    use Exportable, Filterable, Sortable;
+    use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
     private const RELATIONS = ['category', 'assignedUser'];
 
@@ -94,6 +96,16 @@ class FixedAssetController extends Controller
         $this->assets->delete($asset, $request->user());
 
         return response()->noContent();
+    }
+
+    public function import(Request $request)
+    {
+        return $this->runImport($request, new FixedAssetImport($request->user()));
+    }
+
+    public function importTemplate(Request $request)
+    {
+        return $this->templateResponse(new FixedAssetImport($request->user()), 'fixed-assets');
     }
 
     public function preview(StoreFixedAssetRequest $request)

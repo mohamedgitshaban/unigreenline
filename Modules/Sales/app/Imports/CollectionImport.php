@@ -8,6 +8,7 @@ use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
+use Modules\CRM\Support\PaymentTerms;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\CustomerCredit;
 use Modules\Sales\Models\Invoice;
@@ -219,7 +220,7 @@ class CollectionImport extends ImportDefinition
         $matches = $query->where('name', $row['customer'])->get();
 
         if ($matches->count() > 1 && isset($row['customer_type'])) {
-            $terms = str_contains(mb_strtolower($row['customer_type']), 'نقد') || str_contains(mb_strtolower($row['customer_type']), 'cash') ? 'Cash' : 'Account';
+            $terms = PaymentTerms::parse($row['customer_type'])['terms'] ?? PaymentTerms::CREDIT;
             $matches = $matches->where('pay_terms', $terms);
         }
 

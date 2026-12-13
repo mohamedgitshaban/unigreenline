@@ -31,6 +31,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
 
     Route::get('fixed-assets', [FixedAssetController::class, 'index'])->can('fixed-assets.view')->exportable('fixed-assets.export');
     Route::post('fixed-assets', [FixedAssetController::class, 'store'])->can('fixed-assets.create');
+    Route::post('fixed-assets/import', [FixedAssetController::class, 'import'])->can('fixed-assets.import');
+    Route::get('fixed-assets/import-template', [FixedAssetController::class, 'importTemplate'])->can('fixed-assets.import');
     Route::post('fixed-assets/preview', [FixedAssetController::class, 'preview'])->can('fixed-assets.preview');
     Route::post('fixed-assets/depreciate', [FixedAssetController::class, 'depreciate'])->can('fixed-assets.depreciate');
     Route::get('fixed-assets/summary', [FixedAssetController::class, 'summary'])->can('fixed-assets.summary');

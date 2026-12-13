@@ -149,6 +149,7 @@ class UpdateSalesOrderStatusService
             'paid' => 0,
             'balance' => $order->total,
             'status' => 'outstanding',
+            'is_cash' => $order->pay_type === 'cash',
         ]);
 
         // Revenue is credited net of the order's invoice_discount — the

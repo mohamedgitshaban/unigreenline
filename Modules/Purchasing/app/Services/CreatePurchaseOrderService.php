@@ -15,7 +15,7 @@ class CreatePurchaseOrderService
 
     /**
      * @param  array{
-     *     tenant_id: string, supplier_id: string, warehouse_id: string, created_by: string,
+     *     tenant_id: string, supplier_id: string, warehouse_id: string, created_by: string, po_number?: ?string,
      *     expected_date?: ?string, notes?: ?string, order_date?: string,
      *     actor_id?: ?string, actor_name?: ?string, ip_address?: ?string,
      *     lines: array<int, array{product_id: string, qty_cartons: int, cost_per_carton: float}>,
@@ -32,6 +32,7 @@ class CreatePurchaseOrderService
         return DB::transaction(function () use ($data, $computedLines, $subtotal, $taxAmount, $total, $totals) {
             $po = PurchaseOrder::create([
                 'tenant_id' => $data['tenant_id'],
+                'po_number' => $data['po_number'] ?? null,
                 'supplier_id' => $data['supplier_id'],
                 'warehouse_id' => $data['warehouse_id'],
                 'created_by' => $data['created_by'],
@@ -48,6 +49,7 @@ class CreatePurchaseOrderService
             foreach ($computedLines as $line) {
                 $po->lines()->create([
                     'product_id' => $line['product_id'],
+                    'batch_no' => $line['batch_no'] ?? null,
                     'unit_id' => $line['unit_id'] ?? null,
                     'unit_qty' => $line['unit_qty'] ?? null,
                     'cost_per_unit' => $line['cost_per_unit'] ?? null,

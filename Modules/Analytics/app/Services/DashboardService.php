@@ -43,13 +43,22 @@ class DashboardService
             ->whereBetween('payment_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->sum('amount');
 
+        // A cash customer's open invoice is money to pick up, not debt: counted apart from receivables.
         $outstandingAr = Invoice::query()
             ->where('tenant_id', $tenantId)
+            ->where('is_cash', false)
             ->whereIn('status', ['outstanding', 'partial', 'overdue'])
+            ->sum('balance');
+
+        $awaitingCollection = Invoice::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_cash', true)
+            ->whereIn('status', ['outstanding', 'partial'])
             ->sum('balance');
 
         $overdueAmount = Invoice::query()
             ->where('tenant_id', $tenantId)
+            ->where('is_cash', false)
             ->where('status', 'overdue')
             ->sum('balance');
 
@@ -73,6 +82,7 @@ class DashboardService
             'active_customers' => $activeCustomers,
             'collected_amount' => $this->money($collectedAmount),
             'outstanding_ar' => $this->money($outstandingAr),
+            'awaiting_collection' => $this->money($awaitingCollection),
             'overdue_amount' => $this->money($overdueAmount),
             'inventory_value' => $this->money($inventoryValue),
             'critical_expiry_count' => $criticalExpiryCount,

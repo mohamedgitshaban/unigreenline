@@ -2,26 +2,29 @@
 
 namespace Modules\Sales\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Inventory\Models\StockMovement;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Models\SalesOrderLine;
+use Modules\Sales\Support\ReturnableQuantities;
 
 /**
  * A return made from an invoice: the caller ticks the invoice's lines and how many of each come back, and
  * everything else is worked out from the invoice itself. The credit is the price the customer actually paid for
  * those units (line price, line discount, a share of the invoice discount) plus the VAT charged on them. It is
  * limited to what was billed minus what was already returned, it reduces the invoice's balance and records the
- * returned total on the invoice, and each ticked line becomes one return record.
+ * returned total on the invoice, and each ticked line becomes one return record. `return_all` ticks every line for
+ * whatever is still left of it.
  */
 class ProcessInvoiceReturnService
 {
-    public function __construct(private readonly ProcessReturnService $returns) {}
+    public function __construct(private readonly ProcessReturnService $returns, private readonly ReturnableQuantities $returnable) {}
 
     /**
-     * @param  array{type: string, restocked?: bool, reason?: ?string, return_date?: ?string, lines: array<int, array{line_id: string, qty: int, batch_no?: ?string}>, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
+     * @param  array{type: string, restocked?: bool, reason?: ?string, return_date?: ?string, return_all?: bool, lines?: array<int, array{line_id: string, qty: int, batch_no?: ?string}>, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
      * @return array<int, ReturnRecord>
      */
     public function handle(Invoice $invoice, array $data): array
@@ -37,13 +40,15 @@ class ProcessInvoiceReturnService
         }
 
         $orderLines = $order->lines()->with('product')->get()->keyBy('id');
+        $returnable = $this->returnable->forLines($orderLines);
+        $requestedLines = ($data['return_all'] ?? false) ? $this->everythingLeft($orderLines, $returnable) : $data['lines'];
         $discountShare = (float) $order->subtotal > 0 ? 1 - ((float) $order->invoice_discount / (float) $order->subtotal) : 1.0;
         $restocked = (bool) ($data['restocked'] ?? false);
 
-        return DB::transaction(function () use ($invoice, $order, $orderLines, $discountShare, $restocked, $data) {
+        return DB::transaction(function () use ($invoice, $order, $orderLines, $returnable, $requestedLines, $discountShare, $restocked, $data) {
             $records = [];
 
-            foreach ($data['lines'] as $index => $requested) {
+            foreach ($requestedLines as $index => $requested) {
                 /** @var SalesOrderLine|null $line */
                 $line = $orderLines->get($requested['line_id']);
 
@@ -55,15 +60,11 @@ class ProcessInvoiceReturnService
                     throw ValidationException::withMessages(["lines.{$index}.line_id" => 'A free-gift line has nothing to credit and cannot be returned.']);
                 }
 
-                $packsPerUnit = $line->base_qty ?? ($line->unit === 'Carton' ? $line->product->carton_qty : 1);
-                $billedPacks = $line->qty * $packsPerUnit;
-                $returnedPacks = $this->returnedPacks($line);
+                $packsPerUnit = $this->returnable->packsPerUnit($line);
                 $requestedPacks = $requested['qty'] * $packsPerUnit;
 
-                if ($returnedPacks + $requestedPacks > $billedPacks) {
-                    $left = intdiv($billedPacks - $returnedPacks, $packsPerUnit);
-
-                    throw ValidationException::withMessages(["lines.{$index}.qty" => "Only {$left} of this line can still be returned."]);
+                if ($requested['qty'] > $returnable[$line->id]) {
+                    throw ValidationException::withMessages(["lines.{$index}.qty" => "Only {$returnable[$line->id]} of this line can still be returned."]);
                 }
 
                 $lineNet = (float) $line->unit_price * (1 - (float) $line->discount_pct / 100) * $requested['qty'];
@@ -101,15 +102,25 @@ class ProcessInvoiceReturnService
     }
 
     /**
-     * Packs already sent back against this line, whatever unit each return was entered in.
+     * Every line with something left to return, each for all that is left of it.
+     *
+     * @param  Collection<string, SalesOrderLine>  $orderLines
+     * @param  array<string, int>  $returnable
+     * @return array<int, array{line_id: string, qty: int}>
      */
-    private function returnedPacks(SalesOrderLine $line): int
+    private function everythingLeft(Collection $orderLines, array $returnable): array
     {
-        return (int) ReturnRecord::query()
-            ->where('so_line_id', $line->id)
-            ->where('status', 'completed')
-            ->get(['qty', 'unit'])
-            ->sum(fn (ReturnRecord $return) => $return->qty * ($return->unit === 'Carton' ? $line->product->carton_qty : 1));
+        $lines = $orderLines
+            ->filter(fn (SalesOrderLine $line) => ! $line->is_gift && $returnable[$line->id] > 0)
+            ->map(fn (SalesOrderLine $line) => ['line_id' => $line->id, 'qty' => $returnable[$line->id]])
+            ->values()
+            ->all();
+
+        if ($lines === []) {
+            throw ValidationException::withMessages(['invoice' => 'Nothing is left to return on this invoice.']);
+        }
+
+        return $lines;
     }
 
     /**

@@ -21,9 +21,11 @@ use Modules\Inventory\Http\Requests\UpdateWarehouseRequest;
 use Modules\Inventory\Http\Resources\InventoryBatchResource;
 use Modules\Inventory\Http\Resources\WarehouseResource;
 use Modules\Inventory\Imports\WarehouseImport;
+use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Inventory\Services\ManualGoodsReceiptService;
+use Modules\Inventory\Support\OldBatches;
 
 class WarehouseController extends Controller
 {
@@ -82,7 +84,7 @@ class WarehouseController extends Controller
     /**
      * The warehouse's batches as their own paginated list.
      */
-    public function batches(Request $request, string $id)
+    public function batches(Request $request, string $id, OldBatches $oldBatches)
     {
         $warehouse = Warehouse::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -117,6 +119,9 @@ class WarehouseController extends Controller
         $this->applySorting($request, $query);
 
         $batches = $query->paginate($request->integer('per_page', 10))->withQueryString();
+
+        $old = $oldBatches->flags($batches->getCollection());
+        $batches->getCollection()->each(fn (InventoryBatch $batch) => $batch->setAttribute('is_old_batch', $old[$batch->id]));
 
         return InventoryBatchResource::collection($batches);
     }

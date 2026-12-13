@@ -58,9 +58,12 @@ class CreateCollectionService
                 'status' => $newBalance <= 0 ? 'paid' : 'partial',
             ]);
 
-            $invoice->customer()->update([
-                'balance' => max(0, (float) $invoice->customer->balance - $amount),
-            ]);
+            // A cash invoice never raised the customer's balance, so collecting it must not lower what he owes on credit.
+            if (! $invoice->is_cash) {
+                $invoice->customer()->update([
+                    'balance' => max(0, (float) $invoice->customer->balance - $amount),
+                ]);
+            }
 
             $collection = Collection::create([
                 'tenant_id' => $invoice->tenant_id,
