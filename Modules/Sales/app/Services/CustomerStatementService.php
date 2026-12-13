@@ -60,7 +60,9 @@ class CustomerStatementService
             ->whereBetween('payment_date', [$from, $to])
             ->get();
 
-        $outstanding = $this->invoices($customer, $viewer)->whereIn('status', self::OPEN_STATUSES)->sum('balance');
+        $open = fn () => $this->invoices($customer, $viewer)->whereIn('status', self::OPEN_STATUSES);
+        $outstanding = $open()->where('is_cash', false)->sum('balance');
+        $awaitingCollection = $open()->where('is_cash', true)->sum('balance');
 
         return [
             'customer' => [
@@ -78,6 +80,7 @@ class CustomerStatementService
                 'returned_total' => $this->money($invoices->sum('returned_total')),
                 'remaining_total' => $this->money($invoices->sum('balance')),
                 'outstanding_total' => $this->money($outstanding),
+                'awaiting_collection_total' => $this->money($awaitingCollection),
             ],
             'transactions' => $this->transactions($invoices, $collections, $returns, $credits),
         ];

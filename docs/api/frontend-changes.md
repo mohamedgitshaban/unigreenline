@@ -1,0 +1,171 @@
+# Front-end changes: what to change and do
+
+Covers the work on branch `feature/cash-invoices-collections-returns` (not merged yet). Everything below is **additive** on the wire except where marked **BREAKING**.
+Full field-by-field detail is in the module docs ([sales](./sales.md), [crm](./crm.md), [purchasing](./purchasing.md), [accounting](./accounting.md), [inventory](./inventory.md)); this page is the to-do list.
+
+Legend: **MUST** = the screen is wrong or breaks without it · **SHOULD** = needed to deliver the request · **COULD** = nice to have.
+
+---
+
+## 0. Before you start
+
+| | |
+|---|---|
+| Backend deploy | Three migrations run: `credit_days` on customers (also **rewrites every customer's `pay_terms` to `Cash`/`Credit`**), `po_number` / `batch_no` on purchase orders, and `is_cash` on invoices (flags existing cash invoices and **moves cash invoices that were `overdue` back to `outstanding`/`partial`**). The new permission `fixed-assets.import` needs the roles seeder/sync run. |
+| New permission | `fixed-assets.import` (Accountant/Owner/Administrator level — whoever can create assets). |
+| Changed permission | `collections.create` now also guards `POST /invoices/{id}/collect` and `GET /customers/{id}/open-invoices`. Anyone who could record a collection can use them; show the new buttons on `collections.create` (use `GET /api/v1/permissions` as today). |
+| Not changed yet | Removing the package unit / carton count (item 9) and the extra product-import columns (item 5b) are a separate piece of work. **Do not touch product/unit screens yet.** |
+
+---
+
+## 1. Cash customers: a cash invoice is "awaiting collection", not debt
+
+**Why:** a cash customer showed a 4M "debt". Cash invoices were being summed as receivables and overdue.
+
+### API changes
+- `Invoice` (list + show) gains `is_cash` (bool) and `awaiting_collection` (bool: cash, still owes, `outstanding`/`partial`).
+- `status` of a cash invoice is **never `overdue`** (a nightly job used to flip it). Statuses stay `outstanding | partial | paid | overdue | void`.
+- `GET /invoices?filter[is_cash]=1` lists cash invoices (generic column filter; `filter[is_cash]=0` for credit).
+- Customer statement `GET /customers/{id}/statement`: `summary.outstanding_total` **excludes cash**; new `summary.awaiting_collection_total`.
+- AR aging `GET /reports/ar-aging`: cash invoices are **no longer in `customers[]` or `grand_total`**; new top-level `awaiting_collection_total`.
+- Sales dashboard `GET /dashboards/sales`: `outstanding` and `overdue` KPIs exclude cash; **new KPI `key: "awaiting_collection"`** (label "Cash awaiting collection", currency, links to the invoices list with `filter[is_cash]=1&filter[status][in]=outstanding,partial`).
+- Analytics dashboard: new `awaiting_collection` next to `outstanding_ar` / `overdue_amount` (both exclude cash now).
+- Customer `balance` is no longer moved by collecting, returning against, or voiding a cash invoice (a cash sale never raised it).
+
+### Front-end to do
+- **MUST** Invoice status badge: if `is_cash && status` is `outstanding`/`partial` show **"Awaiting collection"** (neutral colour), not "Outstanding". Never show it red/"overdue".
+- **MUST** Anywhere you add up invoices yourself to show "customer owes", stop; use the API totals above. Cash invoices must not appear in a "debt"/"outstanding" number.
+- **MUST** Statement + AR aging screens: add an **"Awaiting collection (cash)"** figure from `awaiting_collection_total` beside outstanding. Do not add it into outstanding.
+- **SHOULD** Dashboard: render the new `awaiting_collection` card/KPI (cards are data-driven by `key`, so it may just need a label/icon mapping). Add the same card on the analytics dashboard.
+- **SHOULD** Invoices list: add a "Cash / Credit" filter (`filter[is_cash]`) and a cash chip on the row.
+- **SHOULD** Sales order form: backend does **not** yet force `pay_type` from the customer. When the chosen customer's `pay_terms` is `Cash`, preselect `pay_type = "cash"` (and ideally lock it). Without that a cash-only customer can still be sold on credit, which is the other way a "debt" appears.
+
+---
+
+## 2. Collection form: customer → invoice → collect (items 3, 10, 11)
+
+### New endpoints
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/customers/{id}/open-invoices` | `collections.create` | Customer's invoices that still owe (`outstanding`/`partial`/`overdue`, `balance > 0`), **oldest due date first, undated last**. Standard paginated `Invoice` resources. Another company's customer → 404. |
+| `POST /api/v1/invoices/{id}/collect` | `collections.create` | **One-click collect.** Empty body = whole remaining balance, method `Cash`, dated today. Returns **201** with the collection (includes `invoice`, `customer`). |
+
+`POST /invoices/{id}/collect` optional body (every field optional):
+```json
+{ "amount": 120, "method": "Bank Transfer", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
+```
+`method`: `Cash | Bank Transfer | Cheque | Credit Card | Other`.
+422s come back as `{ "message": "…" }` (not per-field): invoice already paid → `This invoice is already fully paid.`; void → `A void invoice cannot be collected.`; `amount` above the balance → a message saying so. Show `message` in a toast/alert.
+
+### Changed endpoints
+- `POST /api/v1/collections` accepts optional **`customer_id`**. When sent, `invoice_id` must belong to that customer, otherwise **422 on `invoice_id`** ("This invoice does not belong to the chosen customer."). Send both from the new form.
+- `GET /collections?search=` now also matches the **invoice number**.
+- `GET /invoices/{id}` now includes **`collections[]`** (`id, number, amount, method, reference, payment_date`, oldest first) — this is the invoice ↔ collection link (item 7). `GET /collections` rows already carry `invoice`.
+
+### Front-end to do
+- **SHOULD** Rebuild the "new collection" form as three steps: **1) customer picker** → **2) invoice picker** fed by `open-invoices` (show number, due date, total, balance, a cash chip) → **3) amount (prefilled with the balance), method (select), reference, date, notes** → `POST /collections` with `customer_id` + `invoice_id`.
+- **SHOULD** Add a **"Collect"** button on: the invoice detail page, each row of the invoices list, and each open invoice in step 2. Visible when `collections.create` and `balance > 0` and status is `outstanding|partial|overdue`. Default action = `POST /invoices/{id}/collect` with no body; offer a small dialog to change amount/method for partial or non-cash payments. Refresh the invoice afterwards (`status`, `paid`, `balance` change).
+- **SHOULD** Invoice detail: add a **Collections** panel from `collections[]` (with a link to each collection/receipt). Collection detail/list: link back to the invoice.
+- **COULD** Reuse the existing multi-invoice `POST /customers/{id}/collections` (pay one amount across invoices) as an alternative "pay oldest first" option.
+
+---
+
+## 3. Returns: return from an invoice, and "return all" (item 2)
+
+### API changes
+- `GET /invoices/{id}/lines`: every line now has **`returnable_qty`** (units still returnable, in the line's own unit; `0` for free-gift lines and fully returned lines).
+- `POST /invoices/{id}/returns` accepts **`"return_all": true` instead of `lines`**. It returns everything still returnable on every line (gift lines skipped) with the same `type`, `restocked`, `reason`, `return_date`.
+  - Sending both `return_all` and `lines` → **422**.
+  - Nothing left to return → **422 on `invoice`**: "Nothing is left to return on this invoice."
+  - Per-line over-return → **422 on `lines.N.qty`**: "Only N of this line can still be returned."
+
+### Front-end to do
+- **SHOULD** On the invoice page add **"Return items"**: list lines with a quantity input per line, `max = returnable_qty`, disabled at 0; submit `{ type, restocked, reason, lines: [{ line_id, qty }] }`.
+- **SHOULD** Add a **"Return all items"** button → `{ type, restocked, reason, return_all: true }` (still ask for `type`; `restocked` and `reason` as today). Disable it when every `returnable_qty` is 0.
+- **COULD** After success show the created return records; refresh the invoice (`balance`, `returned_total`).
+
+---
+
+## 4. Old batch + cost on sales (item 4)
+
+### API changes
+- `GET /sales-orders/{id}/lines` and `GET /invoices/{id}/lines`: each line now has
+  - `from_old_batch` (bool) — any batch used is "old" (a newer receipt of the same product exists in the same warehouse),
+  - `batches[]` — `{ batch_no, qty_cartons, rcv_date, exp_date, is_old_batch, cost_per_carton }`, earliest-expiring first.
+  - Before the stock has left (draft order) both are empty/false; a cancelled delivery empties them again.
+  - **`cost_per_carton` exists only for the Administrator**; for everyone else the key is **absent**. Do not assume it.
+- `GET /products/{id}/batches` and `GET /warehouses/{id}/batches`: each batch now has **`is_old_batch`** (`cost_per_carton` still admin-only as before).
+
+### Front-end to do
+- **SHOULD** Order/invoice line rows: a **"From old batch"** badge when `from_old_batch`, expandable to the `batches[]` table (batch no, qty in cartons, received date, expiry; cost per carton column **only when the key is present**).
+- **SHOULD** Order-entry batch picker (lines accept `batch_no`) and stock/batch screens: tag batches with `is_old_batch` ("Old batch — received 2026-01-05"); show cost for admins only.
+- Note: quantities in `batches[]` are **cartons**.
+
+---
+
+## 5. Purchase orders (item 5a)
+
+### API changes
+- `po_number` (≤ 40 chars, optional, **unique per company**): accepted on `POST` / `PUT /purchase-orders`, returned on every PO resource, searchable via `?search=`, used as the printed document number. Duplicate → **422 on `po_number`**.
+- `lines[].batch_no` (optional) on create/update; returned on `GET /purchase-orders/{id}/lines` as `batch_no`.
+- `POST /purchase-orders/{id}/receive`: **`receipts[].batch_no` is now optional** when the line was ordered with a batch number (the receipt's value wins if both are sent). A line with neither → **422 on `receipts.N.batch_no`**.
+- PO import (`POST /purchase-orders/import`): new optional column **`Batch Number`** (defaults to the PO number as before); PO Number is now stored in `po_number`. **Re-download the template** (`GET /purchase-orders/import-template`).
+
+### Front-end to do
+- **SHOULD** PO form: add a **PO number** input (show the 422 under it) and a **Batch number** input per line.
+- **SHOULD** PO list/detail: show `po_number` (fall back to the id when null); search already covers it.
+- **SHOULD** Receive screen: prefill each receipt's batch field from `line.batch_no`; only require it when empty.
+- **SHOULD** Import dialog: refresh the template link/column help.
+
+---
+
+## 6. Customers: payment terms (item 6)
+
+### API changes — **BREAKING for anything that compares `pay_terms`**
+- `pay_terms` is now only **`"Cash"` or `"Credit"`**. Old free text (`Account`, `Net 30`, `cash only`, `نقدي` …) was migrated; the API still *accepts* those words on write and normalizes them, but anything else → **422 on `pay_terms`** ("Pay terms must be Cash or Credit.").
+- New **`credit_days`** (0–365, nullable) on customers: how many days a credit customer has to pay. Sending `Net 45` sets `credit_days = 45` unless `credit_days` is sent explicitly.
+- Customer import: new column **`Credit Days`**; `Pay Terms` accepts Cash/Credit and the usual words. **Re-download the template** (`GET /customers/import-template`).
+- Imported invoices of a credit customer are now due `credit_days` after issue (30 when empty).
+
+### Front-end to do
+- **MUST** Replace any `pay_terms` text input with a **select: Cash / Credit**. Remove any code comparing against `"Account"` / `"Net 30"` (it is `"Credit"` now).
+- **SHOULD** Show a **Credit days** number input only when `Credit` is chosen; hide/clear it for Cash. Show both on the customer page and list.
+- **SHOULD** Customer import dialog: updated template + column help.
+
+---
+
+## 7. Fixed assets import (item 8)
+
+### New endpoints (permission `fixed-assets.import`)
+- `GET /api/v1/fixed-assets/import-template` → `fixed-assets-import-template.xlsx`
+- `POST /api/v1/fixed-assets/import` (multipart `file`, `.xlsx`/`.csv`)
+
+Columns: `Name`*, `Category`* (existing asset model, by name), `Acquisition Date`*, `Original Value`*, `Salvage Value`, `Depreciation Start Date`, `Method` (`straight_line | declining_balance | declining_then_straight`), `Duration Periods`, `Period Months` (1,2,3,4,6,12), `Serial Number`, `Location`, `Reference`, `Supplier` (by name), `Assigned To Email`, `Notes`.
+
+Behaviour: every row becomes a **draft** asset with its depreciation board planned from its category; **nothing is posted to the ledger** (activate afterwards). Duplicates (same name + date + value + serial) are **skipped**. Any bad row → **422 and nothing is imported**.
+
+Response is the standard import shape — success: `{ created, updated, skipped, warnings }`; failure: **422** `{ message, errors: [{ row, errors: { column: [messages] } }] }` (reuse your existing import dialog).
+
+### Front-end to do
+- **SHOULD** Fixed assets list: **Import** button (+ "Download template") gated on `fixed-assets.import`, reusing the shared import dialog; after success refresh the list and tell the user the assets are **drafts to activate**.
+
+---
+
+## 8. Things that look different but need no work
+- Printed documents: PO print uses `po_number` automatically.
+- Dashboard cards are data-driven; only labels/icons for the new `awaiting_collection` key may be needed.
+- Sales Rep / team scoping is unchanged for all new endpoints (`open-invoices` and `collect` respect it).
+
+## 9. Suggested order of work
+1. Customers pay-terms select (§6): smallest, unblocks correct cash/credit data.
+2. Invoice badges and totals (§1) — fixes the 4M complaint on screen.
+3. Collect button + 3-step collection form (§2).
+4. Return all / returnable quantities (§3).
+5. PO number + batch fields, receive screen (§5).
+6. Old-batch badge and cost (§4).
+7. Fixed assets import (§7).
+
+## 10. Open points for the product owner
+- Backend does not force `pay_type` from the customer's terms (§1, last bullet). A rule "cash customer ⇒ cash order only" would need a business decision.
+- Customers whose `balance` was inflated by imported cash invoices *before* this change keep that stored balance; it is not recalculated.
+- Product package-unit / carton removal and the extra product-import columns are still to be designed.

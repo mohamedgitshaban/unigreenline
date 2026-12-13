@@ -123,13 +123,12 @@ Requires `purchase-orders.import` (add **and** approve/receive purchase orders �
 Brings in orders that were already **delivered**: one row = one purchase order with one line,
 received in full on its delivery date. Columns: `PO Number`*, `Supplier`* (must exist),
 `Product Code`* (must exist), `Quantity`* (whole number), `Cost Per Unit`*, `Delivery Date`*,
-`Warehouse` (default: *Main Warehouse*), `Expiry Date` (default: 24 months after delivery), `Notes`.
+`Warehouse` (default: *Main Warehouse*), `Expiry Date` (default: 24 months after delivery), 🆕 `Batch Number` (default: the PO number), `Notes`.
 
 Each row creates a `received` purchase order (`stock_added`) and puts its goods in stock as a batch named
-after the order number, costed at the cost per unit, in the stock ledger on the delivery date. The value is booked
+after the `Batch Number` (the order number when the row has none), costed at the cost per unit, in the stock ledger on the delivery date. The value is booked
 Dr Inventory / Cr **Opening Balance Equity** — nothing is owed to the supplier, since the sheet says nothing about
-what was paid. The product's supplier is set to the order's when it has none. Purchase orders carry no number of
-their own, so the company's order number is kept in `notes` (`Production order MO-0114-505`), and a row whose
+what was paid. The product's supplier is set to the order's when it has none. 🔄 The company's order number is the order's `po_number` (it is also still written in `notes`, `Production order MO-0114-505`, where earlier imports kept it), and a row whose
 number is already there is skipped. The company's *Production* sheet is read as is (`Po. Numer`,
 `supplier or manufacturer`, `Total Quantity`, `Delivery date`); a cost typed `409..75` is read as 409.75.
 
@@ -226,10 +225,13 @@ of its product, not only cartons (see
   "supplier_id": "01m...", "warehouse_id": "01m...",
   "expected_date": null, "notes": null, "order_date": "2026-09-19",
   "lines": [
-    { "product_id": "01m...", "qty_cartons": 50, "cost_per_carton": 40 }
+    { "product_id": "01m...", "qty_cartons": 50, "cost_per_carton": 40, "batch_no": "LOT-9" }
   ]
 }
 ```
+
+🆕 `po_number` (optional, up to 40 characters) is the company's own number for the order — **422** if another order of the company has it (also on `PUT`); it is returned on every purchase order, searched by `search`, and
+printed as the document number. 🆕 `lines[].batch_no` is the batch the goods are expected to arrive as; it is returned on the line and used when the order is received without one.
 
 **🔄 CHANGED — lines in a unit.** Instead of `qty_cartons` (+ `cost_per_carton`),
 send `unit_id` + `qty` (+ `cost_per_unit`):
@@ -310,6 +312,7 @@ for a real expiry date per line, never fabricated).
 
 **Every PO line must have exactly one matching entry** in `receipts`,
 matched by `line_id` — partial receiving isn't supported in this build.
+🔄 A receipt's `batch_no` is optional when the line was ordered with one (the receipt's wins when both are given); a line with neither is **422** on `receipts.N.batch_no`.
 
 **Request**
 ```json

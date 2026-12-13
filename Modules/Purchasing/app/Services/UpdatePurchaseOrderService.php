@@ -28,7 +28,7 @@ class UpdatePurchaseOrderService
 
     /**
      * @param  array{
-     *     supplier_id?: string, warehouse_id?: string, order_date?: string, expected_date?: ?string,
+     *     po_number?: ?string, supplier_id?: string, warehouse_id?: string, order_date?: string, expected_date?: ?string,
      *     notes?: ?string, status?: string,
      *     lines?: array<int, array{product_id: string, qty_cartons: int, cost_per_carton: float}>,
      * }  $data
@@ -75,6 +75,7 @@ class UpdatePurchaseOrderService
                 foreach ($totals['lines'] as $line) {
                     $locked->lines()->create([
                         'product_id' => $line['product_id'],
+                        'batch_no' => $line['batch_no'] ?? null,
                         'unit_id' => $line['unit_id'] ?? null,
                         'unit_qty' => $line['unit_qty'] ?? null,
                         'cost_per_unit' => $line['cost_per_unit'] ?? null,

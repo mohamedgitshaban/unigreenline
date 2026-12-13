@@ -11,7 +11,8 @@ use Modules\Sales\Models\Invoice;
 /**
  * Flips outstanding/partial invoices to overdue once their due_date has
  * passed (spec §5.4) — the prototype never built this; it was seed-data
- * only. Meant to run daily.
+ * only. Meant to run daily. A cash invoice is waiting to be picked up, not
+ * late, so it never flips.
  */
 class FlipOverdueInvoices extends Command
 {
@@ -23,6 +24,7 @@ class FlipOverdueInvoices extends Command
     {
         $invoices = Invoice::query()
             ->whereIn('status', ['outstanding', 'partial'])
+            ->where('is_cash', false)
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<', now())
             ->get();

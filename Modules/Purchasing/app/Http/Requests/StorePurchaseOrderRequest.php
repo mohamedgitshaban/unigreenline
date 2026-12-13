@@ -21,6 +21,8 @@ class StorePurchaseOrderRequest extends FormRequest
         $tenantId = $this->user()->tenant_id;
 
         return [
+            // The company's own number for the order, unique within the company.
+            'po_number' => ['nullable', 'string', 'max:40', Rule::unique('purchase_orders', 'po_number')->where('tenant_id', $tenantId)],
             'supplier_id' => ['required', 'string', Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'warehouse_id' => ['required', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'expected_date' => ['nullable', 'date'],
@@ -35,6 +37,8 @@ class StorePurchaseOrderRequest extends FormRequest
             // `pending_pricing` and an administrator prices it (PUT /purchase-orders/{id}/pricing).
             'lines.*.qty_cartons' => ['required_without:lines.*.unit_id', 'integer', 'min:1'],
             'lines.*.cost_per_carton' => ['nullable', 'numeric', 'min:0'],
+            // The batch the goods are expected to arrive as; receiving falls back to it when no batch is typed.
+            'lines.*.batch_no' => ['nullable', 'string', 'max:255'],
             'lines.*.unit_id' => ['nullable', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'lines.*.qty' => ['required_with:lines.*.unit_id', 'integer', 'min:1'],
             'lines.*.cost_per_unit' => ['nullable', 'numeric', 'min:0'],

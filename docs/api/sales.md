@@ -58,6 +58,13 @@ another rep's order.
 The order's lines (each with its `product`) and invoices, each as its own
 list. Same access as the order show. Paginated like every list (**10 per page by default**, `?per_page=`, `?page=`, follow `links.next`); `search`, `filter[...]` and `sort_by` work as described in the README.
 
+🆕 **Which batch the stock came from.** Once an order's stock has left the warehouse, each line also carries `batches` — the batches it was
+drawn from, earliest-expiring first — and `from_old_batch`, true when any of them is **old**: a newer receipt of the same product is in the
+same warehouse, so what that stock cost can differ from what the newest stock cost. Each entry is `{ batch_no, qty_cartons, rcv_date, exp_date,
+is_old_batch, cost_per_carton }`; **`cost_per_carton` is shown to the Administrator only**, as everywhere else. Before delivery `batches` is `[]`
+and `from_old_batch` false; a cancelled delivery gives the stock back, so its batches disappear again. Lines of the same product on one order
+share the batch list (stock is deducted per product). `GET /invoices/{id}/lines` says the same.
+
 ## Printing 🆕 NEW
 
 `GET /api/v1/invoices/{id}/print` (`invoices.print`), `GET /api/v1/sales-orders/{id}/print` (`sales-orders.print`),
@@ -352,21 +359,30 @@ invoice-lines table) and `collections_count`.
     "issued_date": "2026-09-18", "due_date": null,
     "subtotal": "650.00", "tax_amount": "91.00", "total": "741.00",
     "paid": "300.00", "balance": "441.00", "status": "partial",
+    "is_cash": false, "awaiting_collection": false,
     "lines_count": 3,
     "collections_count": 1
   }
 }
 ```
 `status`: `outstanding` (paid = 0) → `partial` (0 < paid < total) → `paid`
-(paid ≥ total). There's no `overdue` job yet — that's a scheduled command,
-still to come. Invoices are never deleted, only voided — see
+(paid ≥ total), and `overdue` when a **credit** invoice's due date passes while it is unpaid (a scheduled command flips it). Invoices are never deleted, only voided — see
 `POST /invoices/{id}/void` below (`void` is a status).
+
+🆕 **Cash invoices are not debt.** An invoice from a cash sale (`is_cash: true` — the order's `pay_type` was `cash`, or an imported invoice of a
+customer whose `pay_terms` is `Cash`) stays open until it is collected, but it is **never `overdue`**, it is **left out of the customer's debt** (statement `outstanding_total`, the AR aging
+report, the dashboards' outstanding / overdue figures) and collecting it **does not touch the customer's credit `balance`**. It is reported separately as *awaiting
+collection* (`awaiting_collection: true` while it still owes something; `awaiting_collection_total` on the statement and AR aging, a "Cash awaiting collection" KPI on the sales dashboard). Existing invoices are flagged by the migration that adds `is_cash`; cash invoices that had been marked `overdue` go back to `outstanding` / `partial`.
+
+🆕 **`GET /invoices/{id}`** also lists the invoice's `collections` (`id`, `number`, `amount`, `method`, `reference`, `payment_date`, oldest first), so an invoice and its payments are seen together.
 
 ### `GET /api/v1/invoices/{id}/lines`, `/collections`
 
 The invoice's lines (from its sales order, each with its `product`) and the
 collections recorded against it, each as its own list. Same access as the
 invoice show. Paginated like every list (**10 per page by default**, `?per_page=`, `?page=`, follow `links.next`); `search`, `filter[...]` and `sort_by` work as described in the README.
+
+🆕 Each line also has `returnable_qty` (how many of its units can still be returned — see [Returns from an invoice](#returns-from-an-invoice--new)) and the `batches` / `from_old_batch` described under `GET /sales-orders/{id}/lines`.
 
 There's no `POST /invoices` — they only come from the status-transition
 endpoint above (or [import](#post-apiv1invoicesimport--new)).
@@ -410,12 +426,14 @@ given), `Issued Date`*, `Due Date`, `Subtotal`*, `Tax Amount`, `Paid`. Per row:
 A Sales Rep can only import invoices for their own customers. `paid` may not
 exceed the total.
 
+🆕 An invoice of a customer whose `pay_terms` is `Cash` is imported as a **cash invoice** (`is_cash`): it is never `overdue`, adds nothing to the customer's credit `balance`, and waits to be collected.
+
 🆕 **The company's *Invoice Data* sheet** has one row per product line (`Invoice Number`, `Date`, `Customer Code`,
 `Product Code`, `Units`, `Price`, `Discount %`) and is read as whole documents, keeping the company's own numbers:
 
 - **A sale (`SI-…`)** becomes what selling and delivering it would have left behind, with everything the sheet
   leaves out filled in: a **delivered sales order** (warehouse = *Main Warehouse*, the importer as its rep, `credit`
-  or `cash` by the customer's payment terms, due 30 days after issue on credit and the same day for cash) with its
+  or `cash` by the customer's payment terms, due after the customer's `credit_days` (30 when he has none) on credit and the same day for cash) with its
   lines (the product found by `Product Code`, so import products first; unit *Pack*; the discount as a percentage), a
   **delivery** (delivered on the invoice date) and the **invoice**, which keeps the company's number and is
   found for its customer by `Customer Code`; no VAT. Importing the sheet again skips the invoices already there.
@@ -512,6 +530,27 @@ collections first); **goods were returned** against it. Another company's delive
 
 ## Collections
 
+The collection form is **customer → invoice → collect**: pick the customer, list what he still owes with `GET /customers/{id}/open-invoices`, then either
+collect one invoice in one call (`POST /invoices/{id}/collect`) or record a payment on it (`POST /collections`).
+
+### `GET /api/v1/customers/{id}/open-invoices` 🆕 NEW
+
+Requires `collections.create` (so the people who record payments need no access to the customer list). The customer's invoices that still owe something
+(`outstanding`, `partial`, `overdue`, balance above zero), **oldest due date first**, undated ones last; paginated like every list. A team-scoped user sees only the invoices of
+their own orders. Another company's customer is **404**.
+
+### `POST /api/v1/invoices/{id}/collect` 🆕 NEW
+
+Requires `collections.create`. **Collects an invoice without typing the payment out**: with no body it takes the whole remaining balance, in `Cash`, dated today.
+
+```json
+{ "amount": 120, "method": "Bank Transfer", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
+```
+
+Every field is optional: `amount` (a partial payment; default the balance), `method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`),
+`reference`, `payment_date`, `notes`. It does exactly what `POST /collections` does (journal entry, invoice `paid` / `balance` / `status`, customer balance for credit invoices).
+**201** — the collection. **422** — the invoice is already paid (`This invoice is already fully paid.`) or void (`A void invoice cannot be collected.`), or an `amount` above the balance. Another company's invoice is **404**.
+
 ### `POST /api/v1/customers/{id}/collections` 🆕 NEW
 
 Requires `collections.create`. **One payment from a customer**, spread over his open invoices (outstanding, partial, overdue),
@@ -576,11 +615,11 @@ invoice.
 ```json
 { "invoice_id": "01m...", "amount": 300, "method": "Bank Transfer", "reference": null, "payment_date": "2026-09-18", "notes": null }
 ```
-`method`: `Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`.
+`method`: `Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`. 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
 
 On success: the invoice's `paid`/`balance`/`status` update, the customer's
 AR `balance` decreases by `amount` (floored at 0 — never goes negative even
-if it's already less than the payment for some other reason), and a
+if it's already less than the payment for some other reason; 🆕 **not** for a cash invoice, which never added to it), and a
 balanced journal entry posts: Dr Cash (1110) if `method` is `"Cash"`,
 otherwise Dr Bank (1120); Cr Accounts Receivable (1200).
 
@@ -670,6 +709,10 @@ Requires `returns.create`.
 `type`: `Sales Return`, `Damaged`, `Expired Return` or `Wrong Item`. `lines[].line_id` is the id of one of the invoice's lines
 (`GET /invoices/{id}/lines`) and `qty` counts that line's own unit. One return record is made per line.
 
+🆕 **Return everything.** Send `"return_all": true` **instead of `lines`** (**422** if both are sent) to return whatever is still returnable on every line — each line's
+billed quantity less what was already returned — with the same `type`, `restocked`, `reason` and `return_date`. Free-gift lines are skipped. **422** `invoice` (`Nothing is left to return on this invoice.`) once everything is back.
+Each line of `GET /invoices/{id}/lines` carries `returnable_qty`, so a form can pre-fill the quantities and show what is left.
+
 - **The credit** is what the customer paid for those units: line price after the line discount, less the line's share of the invoice
   discount (`amount`, net of tax), plus the VAT charged on them (`tax_amount`). Posted Dr Sales Revenue + Dr VAT Payable / Cr Receivable.
 - **Limits:** no more than the line's billed quantity minus what was already returned (**422** `lines.N.qty`, "Only 1 of this line can
@@ -687,7 +730,7 @@ Requires `returns.create`.
 Requires `ar-aging.view`. Every customer with an
 outstanding/partial/overdue invoice balance, bucketed by days overdue
 (`current`, `days_1_30`, `days_31_60`, `days_61_90`, `days_90_plus`) —
-`current` covers not-yet-due and undated invoices.
+`current` covers not-yet-due and undated invoices. 🆕 **Cash invoices are left out** (they are money to collect, not debt); their total is reported as `awaiting_collection_total`.
 
 ```json
 {
@@ -700,7 +743,8 @@ outstanding/partial/overdue invoice balance, bucketed by days overdue
         "days_61_90": "0.00", "days_90_plus": "0.00", "total": "741.00"
       }
     ],
-    "grand_total": "741.00"
+    "grand_total": "741.00",
+    "awaiting_collection_total": "0.00"
   }
 }
 ```
@@ -755,7 +799,8 @@ A collection or a return is listed when **it** falls in the range, whichever inv
 - `paid_total` — **the money he paid during the range**: the sum of the `collection` rows in `transactions`, even when a payment was for an older invoice. Money that settles no invoice (`credit` rows) is not included.
 - `returned_total` — what has been credited back so far against the invoices issued in the range.
 - `remaining_total` — what is still unpaid now on the invoices issued in the range.
-- `outstanding_total` — the customer's **whole debt right now**: the unpaid balance of every outstanding / partial / overdue invoice, of any date. This is "how much more he has to pay".
+- `outstanding_total` — the customer's **whole debt right now**: the unpaid balance of every outstanding / partial / overdue **credit** invoice, of any date. This is "how much more he has to pay". 🆕 Cash invoices are not in it.
+- 🆕 `awaiting_collection_total` — the unpaid balance of his **cash** invoices: money still to be picked up, not debt.
 
 `customer.credit_balance` is money he has paid that settles no invoice yet (the `credit` rows); it is not netted off `outstanding_total`.
 

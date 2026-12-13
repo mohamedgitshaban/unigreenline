@@ -80,7 +80,7 @@ class ProductionImportTest extends TestCase
 
         $this->assertDatabaseCount('customers', 4);
         $this->assertSame(2, Customer::query()->where('name', 'El Tobgy Co.')->count());
-        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'pay_terms' => 'Account', 'status' => 'active', 'credit_limit' => '50000.00', 'phone' => null]);
+        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'pay_terms' => 'Credit', 'credit_days' => 45, 'status' => 'active', 'credit_limit' => '50000.00', 'phone' => null]);
         $this->assertDatabaseHas('customers', ['code' => 'EY-1', 'pay_terms' => 'Cash']);
         $this->assertDatabaseHas('customers', ['code' => 'TG-1', 'status' => 'inactive']);
     }
@@ -144,7 +144,8 @@ class ProductionImportTest extends TestCase
         $this->assertTrue($order->stock_deducted);
         $this->assertSame('credit', $order->pay_type);
         $this->assertSame('2024-06-06', $order->order_date->toDateString());
-        $this->assertSame('2024-07-06', $order->due_date->toDateString());
+        // Ahmed Vet pays in 45 days (the sheet's Credit Days), not the 30 a customer without terms gets.
+        $this->assertSame('2024-07-21', $order->due_date->toDateString());
         $this->assertSame('645.00', $order->total);
         $this->assertSame(
             [['IP-1', 1, '285.00', '285.00'], ['OT-1', 2, '180.00', '360.00']],
@@ -467,8 +468,8 @@ class ProductionImportTest extends TestCase
                 ['Aug.2025', 'Posters', 500, null],
             ],
             'Customer Master Sheet' => [
-                ['Customer Code', 'acc.name', 'Customer Type', 'Customer Category', 'Governorate', 'City', 'Phone', 'Credit Limit', 'Currency', 'Active Status'],
-                ['VP-1', 'Ahmed Vet', 'Account / collection customer', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'EGP', 'Active'],
+                ['Customer Code', 'acc.name', 'Customer Type', 'Customer Category', 'Governorate', 'City', 'Phone', 'Credit Limit', 'Currency', 'Active Status', 'Credit Days'],
+                ['VP-1', 'Ahmed Vet', 'Account / collection customer', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'EGP', 'Active', 45],
                 ['EY-1', 'Alfarida Stud', 'Cash customer', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'EGP', 'Active'],
                 ['TG-1', 'El Tobgy Co.', 'Account / collection customer', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'EGP', 'Collection-only'],
                 ['TG-2', 'El Tobgy Co.', 'Cash customer', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'NEEDED', 'EGP', 'Active'],

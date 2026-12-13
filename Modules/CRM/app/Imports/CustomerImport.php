@@ -8,6 +8,7 @@ use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Models\User;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
+use Modules\CRM\Support\PaymentTerms;
 
 /**
  * Customers are matched by their code within the tenant when the row has one, otherwise by name. A Sales Rep
@@ -17,6 +18,10 @@ use Modules\CRM\Models\Customer;
  * ... , Active Status): its blank "NEEDED" cells are skipped, a missing category is the customer's kind on the
  * workbook's code map (doctor = Clinic, vet pharmacy = Retailer, anything else "Other"), and the customer type
  * (cash / account) is kept as the payment terms when none are given.
+ *
+ * Payment terms are Cash or Credit however the sheet writes them ("cash only", "نقدي", "Net 30"); the days a
+ * credit customer has to pay come from the Credit Days column, or from the words ("Net 30"). Terms that mean neither
+ * are an error on their row.
  */
 class CustomerImport extends ImportDefinition
 {
@@ -55,7 +60,12 @@ class CustomerImport extends ImportDefinition
 
             if ($this->workbookFormat) {
                 $row['type'] ??= self::KINDS[$kinds[$row['code'] ?? ''] ?? ''] ?? 'Other';
-                $row['pay_terms'] ??= isset($row['customer_type']) ? (str_contains(strtolower($row['customer_type']), 'cash') ? 'Cash' : 'Account') : null;
+                $row['pay_terms'] ??= isset($row['customer_type']) ? (PaymentTerms::parse($row['customer_type'])['terms'] ?? PaymentTerms::CREDIT) : null;
+            }
+
+            if (isset($row['pay_terms']) && ($terms = PaymentTerms::parse($row['pay_terms'])) !== null) {
+                $row['pay_terms'] = $terms['terms'];
+                $row['credit_days'] ??= $terms['days'] === null ? null : (string) $terms['days'];
             }
 
             $rows[$sheetRow] = $row;
@@ -89,7 +99,7 @@ class CustomerImport extends ImportDefinition
     {
         return [
             'Name', 'Type', 'Classification', 'Phone', 'Email', 'Governorate', 'Province', 'City',
-            'Area', 'Address', 'Credit Limit', 'Pay Terms', 'Status', 'Sales Rep Email',
+            'Area', 'Address', 'Credit Limit', 'Pay Terms', 'Credit Days', 'Status', 'Sales Rep Email',
         ];
     }
 
@@ -100,7 +110,7 @@ class CustomerImport extends ImportDefinition
 
     public function exampleRow(): array
     {
-        return ['Nile Vet Clinic', 'Clinic', 'A', '01000000000', 'clinic@example.com', 'Cairo', '', 'Nasr City', '', '12 Example St', 50000, 'Net 30', 'active', ''];
+        return ['Nile Vet Clinic', 'Clinic', 'A', '01000000000', 'clinic@example.com', 'Cairo', '', 'Nasr City', '', '12 Example St', 50000, 'Credit', 30, 'active', ''];
     }
 
     public function rules(): array
@@ -118,7 +128,8 @@ class CustomerImport extends ImportDefinition
             'area' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:1000'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
-            'pay_terms' => ['nullable', 'string', 'max:255'],
+            'pay_terms' => ['nullable', Rule::in([PaymentTerms::CASH, PaymentTerms::CREDIT])],
+            'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'sales_rep_email' => ['nullable', 'string', 'max:255'],
         ];
@@ -150,6 +161,7 @@ class CustomerImport extends ImportDefinition
                 'address' => $row['address'] ?? null,
                 'credit_limit' => $row['credit_limit'] ?? null,
                 'pay_terms' => $row['pay_terms'] ?? null,
+                'credit_days' => $row['credit_days'] ?? null,
                 'status' => $row['status'] ?? null,
             ],
             $updateExisting,

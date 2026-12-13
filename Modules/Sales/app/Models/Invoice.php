@@ -19,7 +19,7 @@ use Modules\Sales\Database\Factories\InvoiceFactory;
  * app-level guard; the DB-level grant revocation described in the spec is a
  * deployment concern, not something a migration can express.
  */
-#[Fillable(['tenant_id', 'so_id', 'customer_id', 'issued_date', 'due_date', 'subtotal', 'tax_amount', 'shipping_amount', 'total', 'paid', 'returned_total', 'balance', 'status'])]
+#[Fillable(['tenant_id', 'so_id', 'customer_id', 'issued_date', 'due_date', 'subtotal', 'tax_amount', 'shipping_amount', 'total', 'paid', 'returned_total', 'balance', 'status', 'is_cash'])]
 class Invoice extends Model
 {
     use HasDocumentNumber, HasFactory, HasUlids;
@@ -44,6 +44,7 @@ class Invoice extends Model
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
             'balance' => 'decimal:2',
+            'is_cash' => 'boolean',
         ];
     }
 

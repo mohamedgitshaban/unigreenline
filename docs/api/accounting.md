@@ -301,6 +301,17 @@ Requires `fixed-assets.create`.
 
 `name`, `category_id`, `acquisition_date` and `original_value` are required; everything else defaults from the model (`salvage_value` = `salvage_pct` of the cost; `depreciation_start_date` = the acquisition date). The asset is created as a **draft** with number `FA00001`… and its board computed. Returns the asset with `book_value`, `depreciable_value`, `depreciated_pct`, `next_depreciation` and `depreciations_count`.
 
+### `POST /api/v1/fixed-assets/import` 🆕 NEW
+
+Requires `fixed-assets.import` (the same level as creating an asset). Multipart `file` — see [Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new).
+Brings in assets the company already owns. Columns: `Name`*, `Category`* (an existing asset model, by name), `Acquisition Date`*, `Original Value`*, `Salvage Value`, `Depreciation Start Date`,
+`Method`, `Duration Periods`, `Period Months`, `Serial Number`, `Location`, `Reference`, `Supplier` (by name), `Assigned To Email`, `Notes`. What a row leaves blank comes from its category,
+exactly as when an asset is created.
+
+Each row becomes a **draft** asset with its depreciation board planned — **nothing is posted to the ledger**; put an asset on the books with `activate` afterwards. An asset with the same name, acquisition date,
+value and serial number is skipped, so the same file twice adds nothing (give alike assets bought the same day their own serial numbers to keep them apart). An unknown category, supplier or user, or a
+salvage value above the cost, is an error on its row and nothing is imported. `GET /api/v1/fixed-assets/import-template` (`fixed-assets.import`) downloads `fixed-assets-import-template.xlsx`.
+
 ### `POST /api/v1/fixed-assets/preview`
 
 `fixed-assets.preview`. The board for figures typed in — same body as create (`category_id` and `name` optional) — without saving: `{ "data": [ {sequence, period_start, depreciation_date, amount, accumulated_after, book_value_after} … ], "summary": {periods, total} }`.

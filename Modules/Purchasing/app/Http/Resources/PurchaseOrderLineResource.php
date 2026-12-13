@@ -13,6 +13,7 @@ class PurchaseOrderLineResource extends JsonResource
         return [
             'id' => $this->id,
             'product' => ProductResource::make($this->product),
+            'batch_no' => $this->batch_no,
             'unit_id' => $this->unit_id,
             'unit_qty' => $this->unit_qty,
             'cost_per_unit' => $this->cost_per_unit,

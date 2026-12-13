@@ -354,7 +354,7 @@ below.
 
 Requires `products.view`. The product's batches as a normal paginated list —
 **10 per page by default**, `?per_page=` to change it. Each batch includes its
-`warehouse`.
+`warehouse`. 🆕 Each batch also says `is_old_batch`: true when a newer receipt of the same product is in the same warehouse, so what the batch cost can differ from the newest stock (`cost_per_carton` stays visible to the Administrator only). `GET /warehouses/{id}/batches` says the same.
 
 ```
 GET /api/v1/products/{id}/batches?per_page=10

@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 use Modules\Inventory\Http\Resources\ProductResource;
 
 class SalesOrderLineResource extends JsonResource
@@ -24,6 +25,12 @@ class SalesOrderLineResource extends JsonResource
             'discount_pct' => $this->discount_pct,
             'free_qty' => $this->free_qty,
             'subtotal' => $this->subtotal,
+            // Only on an invoice's lines: how many of this line's units can still be returned.
+            'returnable_qty' => $this->whenHas('returnable_qty'),
+            // On an order's or invoice's lines once the stock has left: the batches it was drawn from, and whether any is older
+            // than the newest stock. What a batch cost is for the administrator only, as everywhere else.
+            'from_old_batch' => $this->whenHas('batches_used', fn (array $batches) => in_array(true, array_column($batches, 'is_old_batch'), true)),
+            'batches' => $this->whenHas('batches_used', fn (array $batches) => $request->user()?->hasRole('Administrator') ? $batches : array_map(fn (array $batch) => Arr::except($batch, 'cost_per_carton'), $batches)),
         ];
     }
 }

@@ -64,12 +64,16 @@ Requires `customers.create`. Only `name` and `type` are required.
   "code": null, "sales_rep_id": null, "name": "Nile Valley Veterinary Clinic", "type": "Clinic",
   "classification": "B", "phone": null, "email": null,
   "governorate": null, "province": null, "city": null, "area": null, "address": null,
-  "credit_limit": 50000, "pay_terms": null, "status": "active"
+  "credit_limit": 50000, "pay_terms": null, "credit_days": null, "status": "active"
 }
 ```
 `type`: `Clinic`, `Farm`, `Poultry`, `Distributor`, `Retailer`, `Other`.
 🆕 `code` is the company's own customer code (`VP-32714`): optional, at most 40 characters, **422** if another customer of the
 company has it (also on `PUT`). It is returned as `code` on every customer.
+🔄 **Payment terms are `Cash` or `Credit`.** `pay_terms` is read down to one of the two however it is typed — `cash only`, `نقدي` → `Cash`;
+`Account`, `آجل`, `Net 45`, `30 days` → `Credit` — and anything else is **422** (`Pay terms must be Cash or Credit.`). `credit_days` (0–365) is how long a
+credit customer has to pay; when it is not sent, the days in the words (`Net 45` → 45) are used. A **cash** customer's sales are cash sales:
+their invoices are not debt (see [Sales](./sales.md#get-apiv1invoices-get-apiv1invoicesid)). Customers already in the database are normalized by the migration that adds `credit_days`.
 🆕 Every customer is returned with `balance` (what they owe) and `credit_balance` (what the company holds for them: money
 received beyond what they owed, booked on Customer Credits `2500`; read-only, `0.00` by default).
 `classification`: `A+`, `A`, `B`, `C` (defaults to `B`). `credit_limit`
@@ -106,16 +110,18 @@ Requires `customers.import`. Bulk-creates customers from a spreadsheet — see
 Multipart: `file` (.xlsx/.csv) and optional `update_existing` (`1` = update
 customers matched by **code** — or by **name** when the row has no code — otherwise they are skipped).
 
+🆕 `Pay Terms` is `Cash` or `Credit` however the sheet writes it (`cash only`, `نقدي`, `Account`, `Net 30` …); `Credit Days` is the days a credit customer has to pay (blank: the days in `Net 30`, else none). Terms that mean neither are an error on their row.
+
 Columns (headings are case-insensitive): `Code`, `Name`*, `Type`*, `Classification`,
 `Phone`, `Email`, `Governorate`, `Province`, `City`, `Area`, `Address`,
-`Credit Limit`, `Pay Terms`, `Status`, `Sales Rep Email` (an existing user's email **or name**;
+`Credit Limit`, `Pay Terms`, `Credit Days`, `Status`, `Sales Rep Email` (an existing user's email **or name**;
 a Sales Rep can only import customers under their own name — a blank
 value assigns them to the importer).
 
 🆕 **The company's *Customer Master Sheet*** is read too: `Customer Code` → `Code`, `acc.name` → `Name`,
 `Customer Category` → `Type` (blank → the customer's kind on the workbook's *Code Map* sheet: *Doctor* = `Clinic`,
 *Vet pharmacy* = `Retailer`, anything else `Other`), `District` → `Area`, `Full Address` → `Address`,
-`Payment Terms` → `Pay Terms` (blank → taken from `Customer Type`: `Cash` for a *Cash customer*, `Account` otherwise),
+`Payment Terms` → `Pay Terms` (blank → taken from `Customer Type`: `Cash` for a *Cash customer*, `Credit` otherwise),
 `Sales Representative` → the rep, `Active Status` → `Status` (`Active` = `active`; `Inactive` and
 `Collection-only` = `inactive`). Its other columns (branch, contact person, currency, receivable
 account, first/last sale date, notes) are not stored.

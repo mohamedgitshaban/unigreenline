@@ -11,6 +11,8 @@ use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
+use Modules\Sales\Exceptions\InvalidCollectionAmountException;
+use Modules\Sales\Http\Requests\CollectInvoiceRequest;
 use Modules\Sales\Http\Requests\StoreCollectionRequest;
 use Modules\Sales\Http\Requests\StoreCustomerCollectionRequest;
 use Modules\Sales\Http\Resources\CollectionResource;
@@ -65,7 +67,7 @@ class CollectionController extends Controller
 
         $query->with(self::RELATIONS);
 
-        $this->applyFilters($request, $query, ['id', 'number', 'reference', 'notes', 'invoice_id', 'customer.name']);
+        $this->applyFilters($request, $query, ['id', 'number', 'reference', 'notes', 'invoice_id', 'invoice.number', 'customer.name']);
 
         $this->applySorting($request, $query);
 
@@ -94,6 +96,41 @@ class CollectionController extends Controller
         $collection = $this->createCollection->create($data);
 
         return (new CollectionResource($collection))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Collects an invoice in one call (POST /invoices/{id}/collect): the whole remaining balance, in cash, dated today —
+     * unless the body names another amount, method, reference, date or note.
+     */
+    public function collectInvoice(CollectInvoiceRequest $request, string $id)
+    {
+        $invoice = Invoice::query()
+            ->where('tenant_id', $request->user()->tenant_id)
+            ->with('salesOrder')
+            ->findOrFail($id);
+
+        $this->authorize('view', $invoice);
+
+        $data = $request->validated();
+
+        if (! isset($data['amount'])) {
+            if ((float) $invoice->balance <= 0) {
+                throw new InvalidCollectionAmountException($invoice->status === 'void' ? 'A void invoice cannot be collected.' : 'This invoice is already fully paid.');
+            }
+
+            $data['amount'] = (float) $invoice->balance;
+        }
+
+        $collection = $this->createCollection->create($data + [
+            'invoice_id' => $invoice->id,
+            'method' => 'Cash',
+            'collected_by' => $request->user()->id,
+            'actor_id' => $request->user()->id,
+            'actor_name' => $request->user()->name,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return (new CollectionResource($collection->load(self::RELATIONS)))->response()->setStatusCode(201);
     }
 
     /**

@@ -72,6 +72,7 @@ class PurchaseOrderTotalsCalculator
 
         return [
             'product_id' => $line['product_id'],
+            'batch_no' => $line['batch_no'] ?? null,
             'unit_id' => $line['unit_id'],
             'unit_qty' => (int) $line['qty'],
             'cost_per_unit' => $line['cost_per_unit'] ?? null,

@@ -24,8 +24,9 @@ use Modules\Purchasing\Models\Supplier;
  * Opening Balance Equity (Dr Inventory / Cr Opening Balance Equity), the way opening stock is, since the sheet
  * says nothing about what was paid. The product's supplier is set to the order's when it has none.
  *
- * Purchase orders have no number of their own, so the company's order number is kept in the order's notes
- * and is what makes importing the same file again skip what is already there.
+ * The company's order number is the order's `po_number` (and is also kept in its notes, where earlier imports put it),
+ * and is what makes importing the same file again skip what is already there. The batch is named by the Batch Number
+ * column when the row has one, otherwise after the order.
  *
  * Also reads the company's production sheet (Po. Numer, supplier or manufacturer, Product Code, Cost Per Unit,
  * Total Quantity, Delivery date). A batch with no expiry date is given one {@see self::SHELF_LIFE_MONTHS} months
@@ -81,7 +82,7 @@ class PurchaseOrderImport extends ImportDefinition
 
     public function columns(): array
     {
-        return ['PO Number', 'Supplier', 'Product Code', 'Quantity', 'Cost Per Unit', 'Delivery Date', 'Warehouse', 'Expiry Date', 'Notes'];
+        return ['PO Number', 'Supplier', 'Product Code', 'Quantity', 'Cost Per Unit', 'Delivery Date', 'Warehouse', 'Expiry Date', 'Batch Number', 'Notes'];
     }
 
     public function requiredColumns(): array
@@ -91,7 +92,7 @@ class PurchaseOrderImport extends ImportDefinition
 
     public function exampleRow(): array
     {
-        return ['MO-0114-505', 'Interpharma', 'IP-110894', 300, 109.27, '2024-06-08', 'Main Warehouse', '2026-06-08', ''];
+        return ['MO-0114-505', 'Interpharma', 'IP-110894', 300, 109.27, '2024-06-08', 'Main Warehouse', '2026-06-08', 'MO-0114-505', ''];
     }
 
     public function rules(): array
@@ -105,6 +106,7 @@ class PurchaseOrderImport extends ImportDefinition
             'delivery_date' => ['required', 'date'],
             'warehouse' => ['nullable', 'string'],
             'expiry_date' => ['nullable', 'date', 'after:delivery_date'],
+            'batch_number' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
@@ -116,7 +118,7 @@ class PurchaseOrderImport extends ImportDefinition
 
         $alreadyImported = PurchaseOrder::query()
             ->where('tenant_id', $tenantId)
-            ->where(fn ($query) => $query->where('notes', $note)->orWhere('notes', 'like', "{$note}. %"))
+            ->where(fn ($query) => $query->where('po_number', $row['number'])->orWhere('notes', $note)->orWhere('notes', 'like', "{$note}. %"))
             ->exists();
 
         if ($alreadyImported) {
@@ -141,12 +143,16 @@ class PurchaseOrderImport extends ImportDefinition
         $delivered = Carbon::parse($row['delivery_date']);
         $expires = isset($row['expiry_date']) ? Carbon::parse($row['expiry_date']) : $delivered->copy()->addMonths(self::SHELF_LIFE_MONTHS);
 
-        if (InventoryBatch::query()->where('tenant_id', $tenantId)->where('warehouse_id', $warehouseId)->where('batch_no', $row['number'])->exists()) {
-            throw new ImportRowException('number', "A batch called \"{$row['number']}\" is already in that warehouse.");
+        // The batch is named by the sheet, else after the order, as before.
+        $batchNo = $row['batch_number'] ?? $row['number'];
+
+        if (InventoryBatch::query()->where('tenant_id', $tenantId)->where('warehouse_id', $warehouseId)->where('batch_no', $batchNo)->exists()) {
+            throw new ImportRowException(isset($row['batch_number']) ? 'batch_number' : 'number', "A batch called \"{$batchNo}\" is already in that warehouse.");
         }
 
         $order = PurchaseOrder::create([
             'tenant_id' => $tenantId,
+            'po_number' => $row['number'],
             'supplier_id' => $supplier->id,
             'warehouse_id' => $warehouseId,
             'created_by' => $this->user->id,
@@ -163,6 +169,7 @@ class PurchaseOrderImport extends ImportDefinition
 
         $order->lines()->create([
             'product_id' => $product->id,
+            'batch_no' => $batchNo,
             'unit_qty' => $quantity,
             'cost_per_unit' => $unitCost,
             'qty_cartons' => $quantity,
@@ -176,7 +183,7 @@ class PurchaseOrderImport extends ImportDefinition
                 'tenant_id' => $tenantId,
                 'product_id' => $product->id,
                 'warehouse_id' => $warehouseId,
-                'batch_no' => $row['number'],
+                'batch_no' => $batchNo,
                 'qty_cartons' => $quantity,
                 'cost_per_carton' => $cartonCost,
                 'exp_date' => $expires->toDateString(),

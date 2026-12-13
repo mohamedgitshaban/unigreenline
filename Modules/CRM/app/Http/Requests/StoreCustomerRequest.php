@@ -6,10 +6,14 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Modules\Core\Support\DataScope;
+use Modules\CRM\Http\Requests\Concerns\NormalizesPayTerms;
 use Modules\CRM\Models\Customer;
+use Modules\CRM\Support\PaymentTerms;
 
 class StoreCustomerRequest extends FormRequest
 {
+    use NormalizesPayTerms;
+
     public function authorize(): bool
     {
         return $this->user()->can('create', Customer::class);
@@ -33,7 +37,9 @@ class StoreCustomerRequest extends FormRequest
             'area' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:1000'],
             'credit_limit' => ['sometimes', 'numeric', 'min:0'],
-            'pay_terms' => ['nullable', 'string', 'max:255'],
+            // Cash or Credit, however it is typed (see NormalizesPayTerms); `credit_days` is how long a credit customer has to pay.
+            'pay_terms' => ['nullable', Rule::in([PaymentTerms::CASH, PaymentTerms::CREDIT])],
+            'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
             'allow_duplicate' => ['sometimes', 'boolean'],
         ];

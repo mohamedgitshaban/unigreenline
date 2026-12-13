@@ -30,6 +30,15 @@ class InvoiceFactory extends Factory
             'paid' => 0,
             'balance' => $total,
             'status' => 'outstanding',
+            'is_cash' => false,
         ];
+    }
+
+    /**
+     * A cash customer's invoice: open until collected, never overdue, not counted as debt.
+     */
+    public function cash(): static
+    {
+        return $this->state(['is_cash' => true]);
     }
 }

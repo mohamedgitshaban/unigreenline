@@ -28,6 +28,7 @@ class UpdatePurchaseOrderRequest extends FormRequest
         $tenantId = $this->user()->tenant_id;
 
         return [
+            'po_number' => ['sometimes', 'nullable', 'string', 'max:40', Rule::unique('purchase_orders', 'po_number')->where('tenant_id', $tenantId)->ignore($this->route('purchaseOrder')->id)],
             'supplier_id' => ['sometimes', 'string', Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'warehouse_id' => ['sometimes', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'expected_date' => ['nullable', 'date'],
@@ -44,6 +45,7 @@ class UpdatePurchaseOrderRequest extends FormRequest
             // `pending_pricing` and an administrator prices it (PUT /purchase-orders/{id}/pricing).
             'lines.*.qty_cartons' => ['required_without:lines.*.unit_id', 'integer', 'min:1'],
             'lines.*.cost_per_carton' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.batch_no' => ['nullable', 'string', 'max:255'],
             'lines.*.unit_id' => ['nullable', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'lines.*.qty' => ['required_with:lines.*.unit_id', 'integer', 'min:1'],
             'lines.*.cost_per_unit' => ['nullable', 'numeric', 'min:0'],
