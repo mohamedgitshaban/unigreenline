@@ -57,6 +57,14 @@ Legend: **MUST** = the screen is wrong or breaks without it · **SHOULD** = need
 `method`: `Cash | Bank Transfer | Cheque | Credit Card | Other`.
 422s come back as `{ "message": "…" }` (not per-field): invoice already paid → `This invoice is already fully paid.`; void → `A void invoice cannot be collected.`; `amount` above the balance → a message saying so. Show `message` in a toast/alert.
 
+### The collection form's "paid into" and method dropdowns
+`GET /api/v1/collections/payment-methods` (`collections.view`) → `{ "data": [ { "id", "code": "1110", "name": "Cash", "method": "Cash", "default": true }, { …"1120" "Bank"… }, …any till/bank/wallet the company added… ], "methods": ["Cash","Bank Transfer","Cheque","Credit Card","Other"] }`.
+- **Paid into** select ← `data` (show `name`, preselect `default: true`); send the chosen `id` as `account_id`.
+- **Method** select ← `methods`; preselect the chosen account's `method`; send it as `method` (it can be left out when `account_id` is sent — the account's usual method is used).
+- Do not hard-code either list: accounts come from the company's chart of accounts, so a new bank account appears without a release.
+- A collection (`GET /collections`, `/collections/{id}`, and the create responses) now carries `account: { id, code, name }`.
+- **Chart-of-accounts screen:** accounts now have `accepts_payments` (boolean) on read, create and update — a checkbox "Accepts payments (shows on the collection form)", only for asset accounts. Cash and Bank are on and cannot be switched off (**422** on `accepts_payments`).
+
 ### Changed endpoints
 - `POST /api/v1/collections` accepts optional **`customer_id`**. When sent, `invoice_id` must belong to that customer, otherwise **422 on `invoice_id`** ("This invoice does not belong to the chosen customer."). Send both from the new form.
 - `GET /collections?search=` now also matches the **invoice number**.

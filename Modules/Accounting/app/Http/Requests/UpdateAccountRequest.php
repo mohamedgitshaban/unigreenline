@@ -5,10 +5,13 @@ namespace Modules\Accounting\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Accounting\Http\Requests\Concerns\ChecksPaymentFlag;
 use Modules\Accounting\Models\Account;
 
 class UpdateAccountRequest extends FormRequest
 {
+    use ChecksPaymentFlag;
+
     public function authorize(): bool
     {
         return $this->user()->can('update', $this->route('account'));
@@ -25,6 +28,7 @@ class UpdateAccountRequest extends FormRequest
             'type' => ['sometimes', Rule::in(Account::TYPES)],
             'parent_id' => ['nullable', 'string', Rule::notIn([$account->id]), Rule::exists('chart_of_accounts', 'id')->where('tenant_id', $tenantId)],
             'active' => ['sometimes', 'boolean'],
+            'accepts_payments' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -42,6 +46,15 @@ class UpdateAccountRequest extends FormRequest
                     if ($this->has($field) && $this->input($field) !== $account->{$field} && $account->isLocked()) {
                         $validator->errors()->add($field, "The {$field} of a system account or one with journal lines cannot be changed.");
                     }
+                }
+
+                if ($validator->errors()->isEmpty()) {
+                    $this->checkPaymentFlag(
+                        $validator,
+                        $this->input('type', $account->type),
+                        $this->input('code', $account->code),
+                        $this->boolean('accepts_payments', $account->accepts_payments),
+                    );
                 }
             },
         ];

@@ -11,6 +11,7 @@ use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Core\Support\DataScope;
 use Modules\Sales\Http\Requests\DeliverDeliveryRequest;
 use Modules\Sales\Http\Requests\UploadDeliveryInvoiceRequest;
@@ -127,7 +128,7 @@ class DeliveryController extends Controller
             $delivery->update([
                 'status' => 'delivered',
                 'delivered_at' => now(),
-                'delivery_date' => $delivery->delivery_date ?? now()->toDateString(),
+                'delivery_date' => $delivery->delivery_date ?? BusinessDate::todayString(),
                 ...($request->has('invoice_data') ? ['invoice_data' => $request->validated('invoice_data')] : []),
             ]);
 

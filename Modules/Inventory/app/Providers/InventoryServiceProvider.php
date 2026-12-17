@@ -30,6 +30,7 @@ use Modules\Inventory\Policies\TransferPolicy;
 use Modules\Inventory\Policies\UnitPolicy;
 use Modules\Inventory\Policies\WarehousePolicy;
 use Modules\Inventory\Support\WarehouseAccess;
+use Modules\Purchasing\Models\Supplier;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class InventoryServiceProvider extends ModuleServiceProvider
@@ -85,6 +86,13 @@ class InventoryServiceProvider extends ModuleServiceProvider
         Gate::policy(Transfer::class, TransferPolicy::class);
 
         InventoryBatch::observe(InventoryBatchObserver::class);
+
+        // A product's brand is its supplier's name, so renaming the supplier renames the brand on its products.
+        Supplier::updated(function (Supplier $supplier) {
+            if ($supplier->wasChanged('name')) {
+                Product::query()->where('supplier_id', $supplier->id)->update(['brand' => $supplier->name]);
+            }
+        });
 
         $this->announceChanges(app(ChangeNotificationRegistry::class));
 

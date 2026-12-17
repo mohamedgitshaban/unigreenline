@@ -21,7 +21,7 @@ class ProductSeeder extends Seeder
     private const PRODUCTS = [
         [
             'category' => 'Antibiotics', 'name' => 'Oxytetracycline 20% Injectable', 'sku' => 'PRD-00001',
-            'brand' => 'EgyVet', 'pack_unit' => 'Vial 100ml', 'carton_qty' => 20,
+            'pack_unit' => 'Vial 100ml', 'carton_qty' => 20,
             'pack_cost_price' => 45.00, 'pack_selling_price' => 65.00,
             'batches' => [
                 ['warehouse' => 'Main Warehouse', 'qty' => 150, 'exp' => '+18 months', 'cost' => 900],
@@ -30,7 +30,7 @@ class ProductSeeder extends Seeder
         ],
         [
             'category' => 'Antiparasitics', 'name' => 'Ivermectin 1% Injection', 'sku' => 'PRD-00002',
-            'brand' => 'ArabiVet', 'pack_unit' => 'Bottle 50ml', 'carton_qty' => 24,
+            'pack_unit' => 'Bottle 50ml', 'carton_qty' => 24,
             'pack_cost_price' => 30.00, 'pack_selling_price' => 45.00,
             'batches' => [
                 ['warehouse' => 'Main Warehouse', 'qty' => 200, 'exp' => '+24 months', 'cost' => 720],
@@ -38,7 +38,7 @@ class ProductSeeder extends Seeder
         ],
         [
             'category' => 'Vaccines', 'name' => 'FMD Vaccine 20 Dose', 'sku' => 'PRD-00003',
-            'brand' => 'ImmunoVet Biologics', 'pack_unit' => 'Vial 20-dose', 'carton_qty' => 10,
+            'pack_unit' => 'Vial 20-dose', 'carton_qty' => 10,
             'pack_cost_price' => 120.00, 'pack_selling_price' => 170.00,
             'batches' => [
                 ['warehouse' => 'Cold Storage', 'qty' => 60, 'exp' => '+6 months', 'cost' => 1200],
@@ -47,7 +47,7 @@ class ProductSeeder extends Seeder
         ],
         [
             'category' => 'Vitamins & Supplements', 'name' => 'Multivitamin AD3E Injection', 'sku' => 'PRD-00004',
-            'brand' => 'EgyVet', 'pack_unit' => 'Bottle 100ml', 'carton_qty' => 20,
+            'pack_unit' => 'Bottle 100ml', 'carton_qty' => 20,
             'pack_cost_price' => 18.00, 'pack_selling_price' => 28.00,
             'batches' => [
                 ['warehouse' => 'Main Warehouse', 'qty' => 300, 'exp' => '+20 months', 'cost' => 360],
@@ -55,7 +55,7 @@ class ProductSeeder extends Seeder
         ],
         [
             'category' => 'Antibiotics', 'name' => 'Amoxicillin 15% LA Injection', 'sku' => 'PRD-00005',
-            'brand' => 'ArabiVet', 'pack_unit' => 'Vial 100ml', 'carton_qty' => 20,
+            'pack_unit' => 'Vial 100ml', 'carton_qty' => 20,
             'pack_cost_price' => 50.00, 'pack_selling_price' => 72.00,
             'batches' => [
                 ['warehouse' => 'Main Warehouse', 'qty' => 100, 'exp' => '+3 months', 'cost' => 1000],
@@ -64,7 +64,7 @@ class ProductSeeder extends Seeder
         ],
         [
             'category' => 'Disinfectants', 'name' => 'Glutaraldehyde Disinfectant 5L', 'sku' => 'PRD-00006',
-            'brand' => 'EgyVet', 'pack_unit' => 'Jerrycan 5L', 'carton_qty' => 4,
+            'pack_unit' => 'Jerrycan 5L', 'carton_qty' => 4,
             'pack_cost_price' => 80.00, 'pack_selling_price' => 110.00,
             'batches' => [
                 ['warehouse' => 'Main Warehouse', 'qty' => 120, 'exp' => '+30 months', 'cost' => 320],
@@ -85,7 +85,6 @@ class ProductSeeder extends Seeder
                 [
                     'category_id' => $category->id,
                     'name' => $data['name'],
-                    'brand' => $data['brand'],
                     'pack_unit' => $data['pack_unit'],
                     'carton_qty' => $data['carton_qty'],
                     'pack_cost_price' => $data['pack_cost_price'],

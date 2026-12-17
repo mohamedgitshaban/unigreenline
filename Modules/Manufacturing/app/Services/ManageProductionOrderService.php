@@ -4,6 +4,7 @@ namespace Modules\Manufacturing\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Core\Support\BusinessDate;
 use Modules\Manufacturing\Exceptions\ManufacturingRuleException;
 use Modules\Manufacturing\Exceptions\ProductionOrderNotDraftException;
 use Modules\Manufacturing\Models\Bom;
@@ -43,7 +44,7 @@ class ManageProductionOrderService
         return DB::transaction(function () use ($data, $bom, $actor) {
             $settings = ManufacturingSetting::forTenant($data['tenant_id']);
             $output = $this->outputQty($bom, $data);
-            $productionDate = $data['production_date'] ?? now()->toDateString();
+            $productionDate = $data['production_date'] ?? BusinessDate::todayString();
 
             $order = ProductionOrder::create([
                 ...$data,

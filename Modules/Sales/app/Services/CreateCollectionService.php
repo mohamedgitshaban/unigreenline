@@ -6,9 +6,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Sales\Exceptions\InvalidCollectionAmountException;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\Invoice;
+use Modules\Sales\Support\PaymentAccounts;
 
 /**
  * Records a payment against an invoice (spec §5.5): rejects if the amount
@@ -26,9 +28,11 @@ class CreateCollectionService
 
     /**
      * `debit_account_code` is for a settlement that brings in no money (a discount or free goods given against the
-     * invoice): the entry then debits that account instead of Cash or Bank.
+     * invoice): the entry then debits that account instead of Cash or Bank. `account_id` is the chart account the money
+     * is paid into; with none, Cash goes to the Cash account and every other method to the Bank account. A payment that
+     * names an account and no method is recorded with that account's usual method.
      *
-     * @param  array{invoice_id: string, amount: float, method: string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, debit_account_code?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
+     * @param  array{invoice_id: string, amount: float, method?: ?string, account_id?: ?string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, debit_account_code?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
      */
     public function create(array $data): Collection
     {
@@ -48,6 +52,8 @@ class CreateCollectionService
         }
 
         return DB::transaction(function () use ($invoice, $amount, $data) {
+            $account = PaymentAccounts::resolve($invoice->tenant_id, $data);
+
             $newPaid = round((float) $invoice->paid + $amount, 2);
             // What a return already took off the invoice stays off: the balance is what is billed less paid less returned.
             $newBalance = round((float) $invoice->total - $newPaid - (float) $invoice->returned_total, 2);
@@ -69,22 +75,23 @@ class CreateCollectionService
                 'tenant_id' => $invoice->tenant_id,
                 'invoice_id' => $invoice->id,
                 'customer_id' => $invoice->customer_id,
+                'account_id' => $account->id,
                 'collected_by' => $data['collected_by'] ?? null,
                 'amount' => $amount,
-                'method' => $data['method'],
+                'method' => $data['method'] ?? (empty($data['account_id']) ? Collection::DEFAULT_METHOD : PaymentAccounts::methodFor($account)),
                 'reference' => $data['reference'] ?? null,
-                'payment_date' => $data['payment_date'] ?? now()->toDateString(),
+                'payment_date' => $data['payment_date'] ?? BusinessDate::todayString(),
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $cashAccountCode = $data['debit_account_code'] ?? ($data['method'] === 'Cash' ? '1110' : '1120');
+            $collection->setRelation('account', $account);
 
             $this->journalPosting->post(
                 $invoice->tenant_id,
                 $collection->id,
                 "Collection for invoice {$invoice->id}",
                 [
-                    ['account_code' => $cashAccountCode, 'debit' => $amount],
+                    ['account_code' => $account->code, 'debit' => $amount],
                     ['account_code' => '1200', 'credit' => $amount],
                 ],
                 $data['actor_id'] ?? null,

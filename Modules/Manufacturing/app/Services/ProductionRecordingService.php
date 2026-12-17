@@ -3,6 +3,7 @@
 namespace Modules\Manufacturing\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
@@ -432,7 +433,7 @@ class ProductionRecordingService
                 'batch_no' => $batchNo,
                 'mfg_date' => $input['mfg_date'] ?? $order->mfg_date ?? $order->production_date,
                 'exp_date' => $exp,
-                'rcv_date' => now()->toDateString(),
+                'rcv_date' => BusinessDate::todayString(),
                 'qty_cartons' => $qty,
                 'qty_packs' => 0,
                 'cost_per_carton' => $unit,

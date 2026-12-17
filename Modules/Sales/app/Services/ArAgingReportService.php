@@ -2,6 +2,7 @@
 
 namespace Modules\Sales\Services;
 
+use Modules\Core\Support\BusinessDate;
 use Modules\Sales\Models\Invoice;
 
 /**
@@ -49,7 +50,7 @@ class ArAgingReportService
         })->values();
 
         return [
-            'as_of' => now()->toDateString(),
+            'as_of' => BusinessDate::todayString(),
             'customers' => $rows->all(),
             'grand_total' => $this->money($invoices->sum(fn (Invoice $i) => (float) $i->balance)),
             'awaiting_collection_total' => $this->money($cashInvoices->sum(fn (Invoice $i) => (float) $i->balance)),

@@ -5,6 +5,7 @@ namespace Modules\Sales\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Services\FefoStockService;
 use Modules\Sales\Exceptions\InvalidStatusTransitionException;
@@ -140,7 +141,7 @@ class UpdateSalesOrderStatusService
             'tenant_id' => $order->tenant_id,
             'so_id' => $order->id,
             'customer_id' => $order->customer_id,
-            'issued_date' => now()->toDateString(),
+            'issued_date' => BusinessDate::todayString(),
             'due_date' => $order->due_date,
             'subtotal' => $order->subtotal,
             'tax_amount' => $order->tax_amount,
@@ -205,7 +206,7 @@ class UpdateSalesOrderStatusService
                 'tenant_id' => $order->tenant_id,
                 'invoice_id' => $invoice?->id,
                 'customer_id' => $order->customer_id,
-                'delivery_date' => now()->toDateString(),
+                'delivery_date' => BusinessDate::todayString(),
                 'status' => 'delivered',
                 'delivered_at' => now(),
             ]

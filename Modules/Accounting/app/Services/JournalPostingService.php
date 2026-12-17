@@ -8,6 +8,7 @@ use Modules\Accounting\Exceptions\UnbalancedJournalEntryException;
 use Modules\Accounting\Exceptions\UnknownAccountCodeException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Core\Support\BusinessDate;
 
 /**
  * Auto-posts balanced double-entry journal entries (spec §5.3). Business
@@ -45,7 +46,7 @@ class JournalPostingService
                 'type' => $type,
                 'reversal_of' => $reversalOf,
                 'description' => $description,
-                'entry_date' => $entryDate ?? now(),
+                'entry_date' => $entryDate ?? BusinessDate::today(),
                 'posted' => true,
             ]);
 

@@ -39,8 +39,6 @@ use Modules\Sales\Services\RecordCustomerCreditService;
  */
 class CollectionImport extends ImportDefinition
 {
-    private const METHODS = ['Cash', 'Bank Transfer', 'Cheque', 'Credit Card', 'Other'];
-
     public function sheetNames(): array
     {
         return ['Collection cycle 24,25,26', 'Collection cycle', 'Collections'];
@@ -111,7 +109,7 @@ class CollectionImport extends ImportDefinition
             'customer' => ['required_without:customer_code', 'nullable', 'string'],
             'customer_type' => ['nullable', 'string', 'max:50'],
             'amount' => ['required', 'numeric', 'gt:0'],
-            'method' => ['nullable', Rule::in(self::METHODS)],
+            'method' => ['nullable', Rule::in(Collection::METHODS)],
             'reference' => ['nullable', 'string', 'max:255'],
             'invoices' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:2000'],

@@ -69,6 +69,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Business Timezone
+    |--------------------------------------------------------------------------
+    |
+    | The timezone the company works in. Timestamps stay in UTC (above), but the
+    | date a document carries (invoice, delivery, collection, return, journal
+    | entry) is the date it is in this timezone: see Modules\Core\Support\BusinessDate.
+    |
+    */
+
+    'business_timezone' => env('APP_BUSINESS_TIMEZONE', 'Africa/Cairo'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

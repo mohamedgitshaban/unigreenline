@@ -19,7 +19,7 @@ class CreateCustomerCollectionService
     public function __construct(private readonly CreateCollectionService $createCollection) {}
 
     /**
-     * @param  array{amount: float|int|string, method: string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
+     * @param  array{amount: float|int|string, method?: ?string, account_id?: ?string, reference?: ?string, payment_date?: ?string, notes?: ?string, collected_by?: ?string, actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $data
      * @return array<int, Collection> One per invoice paid, in the order they were paid.
      */
     public function create(Customer $customer, array $data): array
@@ -56,7 +56,8 @@ class CreateCustomerCollectionService
                 $collections[] = $this->createCollection->create([
                     'invoice_id' => $invoice->id,
                     'amount' => $take,
-                    'method' => $data['method'],
+                    'method' => $data['method'] ?? null,
+                    'account_id' => $data['account_id'] ?? null,
                     'reference' => $data['reference'] ?? null,
                     'payment_date' => $data['payment_date'] ?? null,
                     'notes' => $data['notes'] ?? null,

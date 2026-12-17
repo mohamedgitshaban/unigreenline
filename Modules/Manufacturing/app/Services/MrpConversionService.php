@@ -3,9 +3,11 @@
 namespace Modules\Manufacturing\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Support\BusinessDate;
 use Modules\Manufacturing\Exceptions\ManufacturingRuleException;
-use Modules\Manufacturing\Models\Bom;
 use Modules\Manufacturing\Models\MrpSuggestion;
+use Modules\Manufacturing\Models\ProductionOrder;
+use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Services\CreatePurchaseOrderService;
 
 /**
@@ -24,7 +26,7 @@ class MrpConversionService
     /**
      * @param  array{actor_id?: string, actor_name?: string, ip_address?: ?string}  $actor
      */
-    public function convertManufacture(MrpSuggestion $suggestion, array $actor): \Modules\Manufacturing\Models\ProductionOrder
+    public function convertManufacture(MrpSuggestion $suggestion, array $actor): ProductionOrder
     {
         return DB::transaction(function () use ($suggestion, $actor) {
             $locked = $this->lockProposed($suggestion, 'manufacture');
@@ -54,7 +56,7 @@ class MrpConversionService
      *
      * @param  array<int, string>  $suggestionIds
      * @param  array{actor_id?: string, actor_name?: string, ip_address?: ?string}  $actor
-     * @return array<int, \Modules\Purchasing\Models\PurchaseOrder>
+     * @return array<int, PurchaseOrder>
      */
     public function convertPurchases(string $tenantId, array $suggestionIds, array $actor): array
     {
@@ -89,7 +91,7 @@ class MrpConversionService
                     'supplier_id' => $first->supplier_id ?? $first->product->supplier_id,
                     'warehouse_id' => $first->warehouse_id,
                     'created_by' => $actor['actor_id'] ?? null,
-                    'order_date' => now()->toDateString(),
+                    'order_date' => BusinessDate::todayString(),
                     'expected_date' => $group->min(fn ($s) => $s->due_date->toDateString()),
                     'notes' => 'Raised from planning run suggestions: '.$group->pluck('id')->implode(', '),
                     // No costs: the order waits for an administrator to price it, like any buyer's order.

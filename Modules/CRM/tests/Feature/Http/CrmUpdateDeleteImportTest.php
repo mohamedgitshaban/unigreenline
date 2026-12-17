@@ -238,6 +238,19 @@ class CrmUpdateDeleteImportTest extends TestCase
         $this->assertDatabaseHas('customers', ['name' => 'Nile Vet Clinic', 'type' => 'Clinic', 'credit_limit' => '50000.00']);
     }
 
+    public function test_a_customer_imported_without_a_credit_limit_has_unlimited_credit(): void
+    {
+        $this->actingAsRole('Administrator');
+        $csv = "Name,Type,Credit Limit\nNo Limit Vet,Clinic,\nLimited Vet,Clinic,15000\n";
+
+        $this->postJson('/api/v1/customers/import', ['file' => UploadedFile::fake()->createWithContent('customers.csv', $csv)])
+            ->assertOk()
+            ->assertJsonPath('created', 2);
+
+        $this->assertNull(Customer::query()->where('name', 'No Limit Vet')->value('credit_limit'));
+        $this->assertDatabaseHas('customers', ['name' => 'Limited Vet', 'credit_limit' => '15000.00']);
+    }
+
     private function actingAsRole(string $role): User
     {
         $user = User::factory()->recycle($this->tenant)->create();

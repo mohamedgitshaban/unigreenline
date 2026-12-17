@@ -7,6 +7,7 @@ use Laravel\Sanctum\Sanctum;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
+use Modules\CRM\Models\Customer;
 use Tests\TestCase;
 
 class CustomerStoreTest extends TestCase
@@ -28,6 +29,28 @@ class CustomerStoreTest extends TestCase
 
         $response->assertCreated();
         $this->assertDatabaseHas('customers', ['name' => 'Nile Valley Vet Clinic', 'tenant_id' => $tenant->id]);
+    }
+
+    public function test_a_customer_created_without_a_credit_limit_has_unlimited_credit(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->recycle($tenant)->create();
+        $user->assignRole('Customer Service');
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/v1/customers', ['name' => 'No Limit Clinic', 'type' => 'Clinic'])
+            ->assertCreated()
+            ->assertJsonPath('data.credit_limit', null);
+        $this->postJson('/api/v1/customers', ['name' => 'Null Limit Clinic', 'type' => 'Clinic', 'credit_limit' => null])
+            ->assertCreated()
+            ->assertJsonPath('data.credit_limit', null);
+        $this->postJson('/api/v1/customers', ['name' => 'Limited Clinic', 'type' => 'Clinic', 'credit_limit' => 25000])
+            ->assertCreated()
+            ->assertJsonPath('data.credit_limit', '25000.00');
+
+        $this->assertNull(Customer::query()->where('name', 'No Limit Clinic')->value('credit_limit'));
+        $this->assertNull(Customer::query()->where('name', 'Null Limit Clinic')->value('credit_limit'));
     }
 
     public function test_sales_rep_creating_a_customer_defaults_to_themselves(): void

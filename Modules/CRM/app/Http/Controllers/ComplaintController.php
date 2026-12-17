@@ -8,6 +8,7 @@ use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ManagesRecords;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
+use Modules\Core\Support\BusinessDate;
 use Modules\CRM\Http\Requests\ResolveComplaintRequest;
 use Modules\CRM\Http\Requests\StoreComplaintRequest;
 use Modules\CRM\Http\Requests\UpdateComplaintRequest;
@@ -74,7 +75,7 @@ class ComplaintController extends Controller
     {
         $data = $request->validated();
         $data['tenant_id'] = $request->user()->tenant_id;
-        $data['complaint_date'] ??= now()->toDateString();
+        $data['complaint_date'] ??= BusinessDate::todayString();
 
         $complaint = Complaint::create($data);
 
@@ -90,7 +91,7 @@ class ComplaintController extends Controller
         $complaint->update([
             'resolution' => $request->validated('resolution'),
             'status' => 'resolved',
-            'resolved_date' => now()->toDateString(),
+            'resolved_date' => BusinessDate::todayString(),
         ]);
 
         $this->recordAudit($request, 'crm', 'Complaint', $complaint, 'UPDATE', ['status' => 'investigating'], ['status' => 'resolved']);

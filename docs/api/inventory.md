@@ -416,12 +416,13 @@ admin-only. The response also carries `min_selling_price_per_carton`.
 ```json
 {
   "category_id": "01m...", "supplier_id": null, "name": "Oxytetracycline 20% Injectable",
-  "sku": "PRD-00001", "brand": "EgyVet", "pack_unit": "Vial 100ml", "carton_qty": 20,
+  "sku": "PRD-00001", "pack_unit": "Vial 100ml", "carton_qty": 20,
   "pack_cost_price": 45.00, "pack_selling_price": 65.00,
   "discount_pct": 0, "tax_pct": 14, "min_stock_cartons": 10, "reorder_level": 20
 }
 ```
-`sku` is unique. `category_id` must be a real category.
+`sku` is unique. `category_id` must be a real category. 🔄 `brand` is **read-only**: it is the name of the product's supplier
+(`null` without one) and follows the supplier if it is renamed — anything sent as `brand` is ignored.
 
 **201/200 response fields** — (`pack_cost_price` / `cost_price` appear for Administrators only) `cost_price` and `selling_price` are computed
 server-side (`pack_price × carton_qty`), always present, always in sync:
@@ -448,8 +449,7 @@ Requires `products.update`. All fields optional. 🔄 Also accepts
 
 ## `GET /api/v1/brands` 🆕 NEW
 
-Requires `products.view`. The brand names already used on products, for a type-ahead on the product form so one brand is not typed three ways:
-`{ "data": [ { "name": "Acme" } ] }`. `?search=` narrows it.
+Requires `products.view`. The brand names in use on products — the names of their suppliers: `{ "data": [ { "name": "Acme" } ] }`. `?search=` narrows it.
 
 ## `DELETE /api/v1/products/{id}` 🆕 NEW
 
@@ -488,7 +488,7 @@ write-off or purchase return can take them. Another tenant's product is **404**.
 Requires `products.import`. Multipart `file` (+ optional `update_existing`) — see
 [Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new).
 Matched by **SKU**. Columns: `SKU`*, `Name`*, `Category`* (name **or** code, must
-exist), `Supplier` (name, must exist), `Brand`, `Pack Unit`*, `Carton Qty`*,
+exist), `Supplier` (name, must exist; it is also the product's brand), `Pack Unit`*, `Carton Qty`*,
 `Pack Cost Price`*, `Pack Selling Price`*, `Min Selling Price`, `Discount Pct`,
 `Tax Pct`, `Min Stock Cartons`, `Reorder Level`, `Active` (`yes`/`no`/`1`/`0`).
 Packaging ladders are not imported — set them with `PUT /products/{id}`.

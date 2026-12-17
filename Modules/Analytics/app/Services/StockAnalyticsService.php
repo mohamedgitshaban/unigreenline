@@ -80,7 +80,7 @@ class StockAnalyticsService
                 products.id as product_id, products.name as product_name, products.sku,
                 warehouses.id as warehouse_id, warehouses.name as warehouse_name,
                 SUM(inventory_batches.qty_cartons) as qty_cartons,
-                SUM(inventory_batches.qty_cartons * products.pack_cost_price * products.carton_qty) as stock_value
+                SUM(inventory_batches.qty_cartons * inventory_batches.cost_per_carton) as stock_value
             ')
             ->groupBy('products.id', 'products.name', 'products.sku', 'warehouses.id', 'warehouses.name')
             ->orderBy('products.id')

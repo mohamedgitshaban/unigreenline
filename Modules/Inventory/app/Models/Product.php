@@ -14,7 +14,7 @@ use Modules\Inventory\Database\Factories\ProductFactory;
 use Modules\Purchasing\Models\Supplier;
 
 #[Fillable([
-    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku', 'brand', 'pack_unit',
+    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku', 'pack_unit',
     'carton_qty', 'pack_cost_price', 'pack_selling_price', 'min_selling_price', 'discount_pct', 'tax_pct',
     'min_stock_cartons', 'reorder_level', 'lead_time_days', 'active',
 ])]
@@ -32,6 +32,20 @@ class Product extends Model
         'reorder_level' => 0,
         'active' => true,
     ];
+
+    /**
+     * A product's brand is its supplier's name, never typed in: it is copied onto the product whenever the product is
+     * saved with a new supplier (and onto its products when the supplier is renamed, see InventoryServiceProvider), so
+     * filters, searches and reports can keep reading it from the product's own row.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Product $product) {
+            if (! $product->exists || $product->isDirty('supplier_id')) {
+                $product->brand = $product->supplier_id === null ? null : Supplier::query()->whereKey($product->supplier_id)->value('name');
+            }
+        });
+    }
 
     protected function casts(): array
     {

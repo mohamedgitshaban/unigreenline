@@ -4,6 +4,7 @@ namespace Modules\Purchasing\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Purchasing\Models\PurchaseOrder;
 
 class CreatePurchaseOrderService
@@ -38,7 +39,7 @@ class CreatePurchaseOrderService
                 'created_by' => $data['created_by'],
                 'status' => $totals['priced'] ? 'draft' : 'pending_pricing',
                 'stock_added' => false,
-                'order_date' => $data['order_date'] ?? now()->toDateString(),
+                'order_date' => $data['order_date'] ?? BusinessDate::todayString(),
                 'expected_date' => $data['expected_date'] ?? null,
                 'subtotal' => $subtotal,
                 'tax_amount' => $taxAmount,

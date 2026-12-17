@@ -99,7 +99,7 @@ class ProductImport extends ImportDefinition
     public function columns(): array
     {
         return [
-            'SKU', 'Name', 'Category', 'Supplier', 'Brand', 'Pack Unit', 'Carton Qty', 'Pack Cost Price',
+            'SKU', 'Name', 'Category', 'Supplier', 'Pack Unit', 'Carton Qty', 'Pack Cost Price',
             'Pack Selling Price', 'Min Selling Price', 'Discount Pct', 'Tax Pct', 'Min Stock Cartons', 'Reorder Level', 'Active',
         ];
     }
@@ -111,7 +111,7 @@ class ProductImport extends ImportDefinition
 
     public function exampleRow(): array
     {
-        return ['AMX-100', 'Amoxicillin 100ml', 'Antibiotics', 'Acme Pharma', 'Acme', 'Bottle', 24, 40, 55, 50, 0, 14, 10, 20, 'yes'];
+        return ['AMX-100', 'Amoxicillin 100ml', 'Antibiotics', 'Acme Pharma', 'Bottle', 24, 40, 55, 50, 0, 14, 10, 20, 'yes'];
     }
 
     public function rules(): array
@@ -121,7 +121,6 @@ class ProductImport extends ImportDefinition
             'name' => ['required', 'string', 'max:255'],
             'category' => ['required', 'string'],
             'supplier' => ['nullable', 'string'],
-            'brand' => ['nullable', 'string', 'max:255'],
             'pack_unit' => ['required', 'string', 'max:255'],
             'carton_qty' => ['required', 'integer', 'min:1'],
             'pack_cost_price' => ['required', 'numeric', 'min:0'],
@@ -166,7 +165,6 @@ class ProductImport extends ImportDefinition
                 'category_id' => $category->id,
                 'supplier_id' => $supplierId,
                 'name' => $row['name'],
-                'brand' => $row['brand'] ?? null,
                 'pack_unit' => $row['pack_unit'],
                 'carton_qty' => $row['carton_qty'],
                 'pack_cost_price' => $row['pack_cost_price'],

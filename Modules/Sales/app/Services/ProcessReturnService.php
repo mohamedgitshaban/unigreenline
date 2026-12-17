@@ -4,8 +4,10 @@ namespace Modules\Sales\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\CRM\Models\Customer;
 use Modules\Inventory\Exceptions\InsufficientStockException;
 use Modules\Inventory\Models\InventoryBatch;
@@ -14,6 +16,7 @@ use Modules\Inventory\Models\Warehouse;
 use Modules\Inventory\Support\StockMovementContext;
 use Modules\Purchasing\Models\Supplier;
 use Modules\Sales\Exceptions\ReturnBatchNotFoundException;
+use Modules\Sales\Models\CustomerCredit;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Support\CartonCalculator;
@@ -33,6 +36,9 @@ use Modules\Sales\Support\CartonCalculator;
  */
 class ProcessReturnService
 {
+    /** A return's credit may overshoot what is left of the invoice by this much (per-line rounding). */
+    private const CREDIT_ROUNDING = 0.05;
+
     public function __construct(
         private readonly AuditLogService $auditLog,
         private readonly JournalPostingService $journalPosting,
@@ -54,6 +60,10 @@ class ProcessReturnService
         return DB::transaction(function () use ($data, $restocked) {
             $stockValue = 0.0;
             $data['return_id'] = (string) Str::ulid();
+
+            if ($data['type'] !== 'Purchase Return' && ($data['apply_to_invoice'] ?? false) && ($data['invoice_id'] ?? null) !== null) {
+                $data = $this->settleOnInvoice($data);
+            }
 
             if ($data['type'] === 'Purchase Return') {
                 $stockValue = $this->deductFromBatch($data);
@@ -80,11 +90,13 @@ class ProcessReturnService
                 'restocked' => $restocked,
                 'reason' => $data['reason'] ?? null,
                 'status' => 'completed',
-                'return_date' => $data['return_date'] ?? now()->toDateString(),
+                'return_date' => $data['return_date'] ?? BusinessDate::todayString(),
             ]);
             $return->save();
 
             $this->postToLedger($return, $data, $stockValue);
+
+            $this->recordCustomerCredit($return, $data);
 
             $this->auditLog->record([
                 'module' => 'sales',
@@ -106,8 +118,10 @@ class ProcessReturnService
     /**
      * The accounting side of a return (`amount` is the credit-note value, net of tax):
      *  - customer-facing: Dr Sales Revenue / Cr Accounts Receivable, and the customer's
-     *    balance drops by the same amount (floored at zero); if the goods went back
-     *    into stock, Dr Inventory / Cr Cost of Goods Sold for what they cost;
+     *    balance drops by the same amount (floored at zero) — but for a return applied to an
+     *    invoice only what the customer still owed on it comes off receivables, and the rest
+     *    is Cr Customer Credits (2500), money we now owe him (see settleOnInvoice());
+     *    if the goods went back into stock, Dr Inventory / Cr Cost of Goods Sold for what they cost;
      *  - purchase return: Dr Accounts Payable / Cr Inventory, and what we owe the
      *    supplier drops by the amount.
      *
@@ -131,11 +145,13 @@ class ProcessReturnService
             // A return made from an invoice also gives back the VAT that was charged on those units.
             $tax = round((float) ($data['tax_amount'] ?? 0), 2);
             $credit = round($amount + $tax, 2);
+            $receivable = round((float) ($data['receivable_credit'] ?? $credit), 2);
 
             $lines = [
                 ['account_code' => '4100', 'debit' => $amount],
                 ['account_code' => '2300', 'debit' => $tax],
-                ['account_code' => '1200', 'credit' => $credit],
+                ['account_code' => '1200', 'credit' => $receivable],
+                ['account_code' => '2500', 'credit' => round($credit - $receivable, 2)],
             ];
 
             if ($stockValue > 0) {
@@ -146,13 +162,9 @@ class ProcessReturnService
             // A cash invoice never raised the customer's balance, so goods returned against it must not lower what he owes on credit.
             $onCashInvoice = $return->invoice_id !== null && Invoice::query()->whereKey($return->invoice_id)->where('is_cash', true)->exists();
 
-            if ($credit > 0 && $return->customer_id !== null && ! $onCashInvoice) {
+            if ($receivable > 0 && $return->customer_id !== null && ! $onCashInvoice) {
                 $customer = Customer::query()->find($return->customer_id);
-                $customer?->forceFill(['balance' => max(0, (float) $customer->balance - $credit)])->save();
-            }
-
-            if ($credit > 0 && ($data['apply_to_invoice'] ?? false) && $return->invoice_id !== null) {
-                $this->applyToInvoice($return->invoice_id, $credit);
+                $customer?->forceFill(['balance' => max(0, (float) $customer->balance - $receivable)])->save();
             }
         }
 
@@ -253,22 +265,74 @@ class ProcessReturnService
     }
 
     /**
-     * A return made from an invoice lowers what is still owed on it and adds to what has been returned against it.
+     * A return applied to an invoice lowers what is still owed on it and adds to what has been returned against it.
+     * It can credit no more than the invoice billed less what was already returned, so goods that were never billed
+     * (a free-goods invoice) credit nothing. What the customer still owed on the invoice is taken off receivables;
+     * anything beyond it — he had paid already — is not a receivable any more but credit he has with us.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed> The data, with `receivable_credit` (the part that comes off receivables) and `customer_credit` (the part he is owed).
      */
-    private function applyToInvoice(string $invoiceId, float $credit): void
+    private function settleOnInvoice(array $data): array
     {
-        $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->first();
+        $invoice = Invoice::query()->where('tenant_id', $data['tenant_id'])->whereKey($data['invoice_id'])->lockForUpdate()->firstOrFail();
 
-        if ($invoice === null) {
-            return;
+        if ($invoice->status === 'void') {
+            throw ValidationException::withMessages(['invoice_id' => 'A void invoice cannot take returns.']);
         }
 
-        $balance = max(0, round((float) $invoice->balance - $credit, 2));
+        $data['customer_id'] ??= $invoice->customer_id;
+        $credit = round((float) $data['amount'] + (float) ($data['tax_amount'] ?? 0), 2);
+
+        if ($credit <= 0) {
+            return $data + ['receivable_credit' => 0.0, 'customer_credit' => 0.0];
+        }
+
+        $left = round((float) $invoice->total - (float) $invoice->returned_total, 2);
+
+        if ($credit - $left > self::CREDIT_ROUNDING) {
+            throw ValidationException::withMessages(['amount' => $left > 0
+                ? "This return credits {$credit}, more than the {$left} that is left of the invoice."
+                : 'Nothing is left of this invoice to credit: record the goods with an amount of 0.']);
+        }
+
+        $owed = max(0.0, round((float) $invoice->balance, 2));
+        $receivable = min($credit, $owed);
+        $balance = round($owed - $receivable, 2);
 
         $invoice->update([
             'returned_total' => round((float) $invoice->returned_total + $credit, 2),
             'balance' => $balance,
-            'status' => $balance <= 0 && $invoice->status !== 'void' ? 'paid' : $invoice->status,
+            'status' => $balance > 0 ? $invoice->status : ($invoice->paid > 0 ? 'paid' : 'returned'),
         ]);
+
+        return $data + ['receivable_credit' => $receivable, 'customer_credit' => round($credit - $receivable, 2)];
+    }
+
+    /**
+     * What the customer is owed for returned goods he had already paid for is listed on his statement like any other
+     * credit he has with us (its ledger side, Cr Customer Credits, is part of the return's own entry).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function recordCustomerCredit(ReturnRecord $return, array $data): void
+    {
+        $amount = round((float) ($data['customer_credit'] ?? 0), 2);
+
+        if ($amount <= 0 || $return->customer_id === null) {
+            return;
+        }
+
+        CustomerCredit::create([
+            'tenant_id' => $return->tenant_id,
+            'customer_id' => $return->customer_id,
+            'amount' => $amount,
+            'method' => 'Other',
+            'reference' => $return->number,
+            'payment_date' => $return->return_date,
+            'notes' => "Credit for goods returned ({$return->number}) on an invoice that was already paid.",
+        ]);
+
+        Customer::query()->whereKey($return->customer_id)->increment('credit_balance', $amount);
     }
 }

@@ -20,7 +20,7 @@ trait EnsuresLedgerAccounts
         foreach (AccountSeeder::ACCOUNTS as $account) {
             Account::query()->firstOrCreate(
                 ['tenant_id' => $tenant->id, 'code' => $account['code']],
-                ['name' => $account['name'], 'type' => $account['type'], 'level' => $account['level'], 'active' => true],
+                ['name' => $account['name'], 'type' => $account['type'], 'level' => $account['level'], 'active' => true, 'accepts_payments' => $account['accepts_payments'] ?? false],
             );
         }
     }

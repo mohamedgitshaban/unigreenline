@@ -492,7 +492,7 @@ Role columns: **Adm** = Administrator, **Own** = Owner, **SM** = Sales Manager, 
 | `collections.export` | `GET /collections` | ✓ | ✓ | ✓ |  |  |  | ✓ |  |  |  |  | ✓ |
 | `collections.import` | `POST /collections/import`<br>`GET /collections/import-template` | ✓ |  | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `collections.print` | `GET /collections/{id}/print` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  |  |  |  |
-| `collections.view` | `GET /invoices/{id}/collections`<br>`GET /collections`<br>`GET /collections/{id}` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  |  |  | ✓ |
+| `collections.view` | `GET /invoices/{id}/collections`<br>`GET /collections/payment-methods`<br>`GET /collections`<br>`GET /collections/{id}` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  |  |  | ✓ |
 | `customer-statement.view` | `GET /customers/{id}/statement` | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  |  |  | ✓ |
 | `deliveries.cancel` | `POST /deliveries/{delivery}/cancel` | ✓ |  |  |  | ✓ |  | ✓ |  |  |  |  |  |
 | `deliveries.deliver` | `PUT /deliveries/{delivery}/deliver` | ✓ |  | ✓ | ✓ |  |  |  |  |  |  |  |  |

@@ -63,8 +63,9 @@ class VoidInvoiceService
             );
 
             // Only invoices that raised the customer's balance (credit orders,
-            // imported invoices) give it back; collections floor at zero too.
-            if ($locked->salesOrder === null || $locked->salesOrder->pay_type === 'credit') {
+            // imported credit invoices) give it back; a cash invoice never did.
+            // Collections floor at zero too.
+            if (! $locked->is_cash) {
                 $customer = $locked->customer;
                 $customer->forceFill(['balance' => max(0, (float) $customer->balance - (float) $locked->balance)])->save();
             }

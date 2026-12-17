@@ -4,6 +4,7 @@ namespace Modules\Manufacturing\Services;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Support\BusinessDate;
 use Modules\Manufacturing\Events\MaterialShortageDetected;
 use Modules\Manufacturing\Events\MaterialsReserved;
 use Modules\Manufacturing\Events\ProductionOrderCancelled;
@@ -418,7 +419,7 @@ class ProductionOrderLifecycleService
                 'assigned_to' => $locked->assigned_to,
                 'runs' => max(1, (int) ceil($remaining / max(1, $bom->output_qty_cartons))),
                 'output_qty_cartons' => $remaining,
-                'production_date' => now()->toDateString(),
+                'production_date' => BusinessDate::todayString(),
                 'batch_no' => 'MO-'.now()->format('ymd').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 4)),
                 'exp_date' => $locked->exp_date,
                 'conversion_cost' => round((float) $locked->conversion_cost * $share, 2),

@@ -8,6 +8,7 @@ use Modules\Accounting\Exceptions\JournalEntryNotReversibleException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalEntry;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 
 /**
  * Entries typed by an accountant — opening balances, capital, fixed assets,
@@ -85,7 +86,7 @@ class ManualJournalEntryService
                 "Reversal of: {$locked->description}",
                 $lines,
                 $actor['actor_id'] ?? null,
-                Carbon::parse($entryDate ?? now()->toDateString()),
+                Carbon::parse($entryDate ?? BusinessDate::todayString()),
                 'reversal',
                 $locked->id,
             );
