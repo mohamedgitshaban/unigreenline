@@ -83,7 +83,7 @@ data with `?format=json`. See [Printing documents](./README.md#printing-document
 
 Requires `sales-orders.create`. Validates stock availability (FEFO, no deduction yet)
 and, for `pay_type: "credit"`, that the order wouldn't push the customer
-over their `credit_limit` — **before writing anything**.
+over their `credit_limit` — **before writing anything**. A customer without a `credit_limit` (`null`) has unlimited credit and is never refused.
 
 **Request**
 ```json
@@ -230,7 +230,12 @@ optional `delivery` block:
 
 `delivery.invoice_data` is the signed / delivered invoice copy, a path from
 `POST /deliveries/invoices` (**422** `delivery.invoice_data` otherwise). Every
-`delivery` field is optional; `delivery_date` defaults to today.
+`delivery` field is optional; `delivery_date` defaults to today and cannot be later than today (**422** `delivery.delivery_date`: this call
+records a delivery that has happened; to deliver on a later day, create the order and deliver it that day).
+
+🔄 **"Today" is the company's day, not the server's.** Document dates that default to today — the order, invoice, delivery, collection, return,
+journal entry, purchase and payment dates — are the date in `app.business_timezone` (`APP_BUSINESS_TIMEZONE`, default `Africa/Cairo`), so a sale
+made at 1 AM Cairo time on the 15th is dated the 15th, not the 14th. Timestamps (`created_at`, `delivered_at`) are still UTC.
 
 **What happens, in one transaction**
 
@@ -366,7 +371,7 @@ invoice-lines table) and `collections_count`.
 }
 ```
 `status`: `outstanding` (paid = 0) → `partial` (0 < paid < total) → `paid`
-(paid ≥ total), and `overdue` when a **credit** invoice's due date passes while it is unpaid (a scheduled command flips it). Invoices are never deleted, only voided — see
+(paid ≥ total), 🆕 `returned` (nothing was paid and everything billed was returned: a fully returned invoice is no longer called `paid`), and `overdue` when a **credit** invoice's due date passes while it is unpaid (a scheduled command flips it). Invoices are never deleted, only voided — see
 `POST /invoices/{id}/void` below (`void` is a status).
 
 🆕 **Cash invoices are not debt.** An invoice from a cash sale (`is_cash: true` — the order's `pay_type` was `cash`, or an imported invoice of a
@@ -667,7 +672,9 @@ Requires `returns.view`. Includes the nested `invoice`,
 
 - **Customer returns** (Sales Return / Damaged / Expired Return / Wrong Item): **Dr Sales Revenue (4100) / Cr Accounts Receivable (1200)** for `amount`, and the customer's `balance` drops by `amount` (floored at zero). If `restocked` is true and the goods go back into stock, also **Dr Inventory (1300) / Cr Cost of Goods Sold (5100)** for what that stock cost, reversing the cost charged at delivery.
 - **Purchase Return**: **Dr Accounts Payable (2100) / Cr Inventory (1300)** for `amount`, and what is owed the supplier drops by `amount`.
-- The credit applies to the customer's / supplier's balance, **not to a specific invoice** — an invoice's own `paid`/`balance` are untouched.
+- 🔄 **With an `invoice_id`, the return is applied to that invoice** (a Purchase Return never has one): `returned_total` rises by the credit and its `balance` falls by what the customer still owed. Without one, the credit applies to the customer's balance only and no invoice is touched.
+- 🆕 **Only what is owed comes off receivables.** If the customer had already paid (all or part of) the invoice, the credit beyond what was still owed is **customer credit**, not a negative receivable: **Cr Customer Credits (2500)** instead of Cr 1200 for that part, a row in the customer's credits (`method: "Other"`, `reference` = the return number) and `customer.credit_balance` rises by it, so the statement shows it as a credit. A credit sale returned in full before anything was paid becomes `returned`, not `paid`.
+- 🆕 **A return cannot credit more than its invoice billed** (everything already returned counts): **422** `amount` — `…more than the {left} that is left…`. An invoice with nothing left to credit (free goods, say) takes goods back only with `amount: 0`.
 
 Stock rules are unchanged: only a Purchase Return, or a restocked customer return, moves stock. 🔄 A Purchase Return cannot send back cartons that a manufacturing order has reserved (**422** with the free quantity).
 
@@ -737,8 +744,11 @@ Each line of `GET /invoices/{id}/lines` carries `returnable_qty`, so a form can 
 - **Limits:** no more than the line's billed quantity minus what was already returned (**422** `lines.N.qty`, "Only 1 of this line can
   still be returned."); a line from another invoice (**422** `lines.N.line_id`); a free-gift line cannot be returned; a void or imported invoice
   has nothing to return against (**422** `invoice`).
-- **The invoice is updated:** `returned_total` rises by the credit and `balance` falls by it (status becomes `paid` when nothing is left
-  owed), so AR aging and the customer balance agree. The customer's balance drops by the same amount.
+- **The invoice is updated:** `returned_total` rises by the credit and `balance` falls by what the customer still owed (status becomes `paid` when nothing is
+  left owed — or `returned` when nothing was ever paid and the whole invoice came back), so AR aging and the customer balance agree. The customer's balance drops by the same amount.
+- 🆕 **Goods returned after the customer paid** (all or part of the invoice) are **customer credit**: the part of the credit that is beyond what was still owed is booked
+  Cr Customer Credits (2500) instead of Cr Receivable, recorded as a customer credit (`method: "Other"`, `reference` = the return number) and added to the customer's
+  `credit_balance`; it shows on the customer statement as a credit row. Applying that credit to a later invoice, or refunding it, is not built yet.
 - **Stock:** with `restocked: true` the goods go back into the batch the order took them from (the first one, unless the line names a
   `batch_no`), with the cost reversed. With `false` (damaged, expired) nothing moves.
 

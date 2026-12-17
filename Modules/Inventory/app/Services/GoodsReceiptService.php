@@ -5,6 +5,7 @@ namespace Modules\Inventory\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\Exceptions\GiftBatchConflictException;
 use Modules\Inventory\Models\InventoryBatch;
+use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 
 /**
@@ -75,9 +76,41 @@ class GoodsReceiptService
                 ]);
             }
 
+            $batch = $batch->fresh();
+
+            if (! $isGift) {
+                $this->followProductCost($batch);
+            }
+
             Warehouse::find($data['warehouse_id'])?->recalculateStockValue();
 
-            return $batch->fresh();
+            return $batch;
         });
+    }
+
+    /**
+     * The product's own cost is the cost of one pack in the batch received most recently. A batch that arrives with an
+     * older date than one already in (history loaded after the fact) does not overwrite the newer cost, and a batch
+     * that cost nothing says nothing about what the product costs.
+     */
+    private function followProductCost(InventoryBatch $batch): void
+    {
+        if ((float) $batch->cost_per_carton <= 0) {
+            return;
+        }
+
+        $newerReceiptExists = InventoryBatch::query()
+            ->where('product_id', $batch->product_id)
+            ->where('is_free_gift', false)
+            ->whereDate('rcv_date', '>', $batch->rcv_date->toDateString())
+            ->exists();
+
+        if ($newerReceiptExists) {
+            return;
+        }
+
+        $product = Product::query()->find($batch->product_id);
+
+        $product?->forceFill(['pack_cost_price' => round((float) $batch->cost_per_carton / max(1, $product->carton_qty), 2)])->save();
     }
 }

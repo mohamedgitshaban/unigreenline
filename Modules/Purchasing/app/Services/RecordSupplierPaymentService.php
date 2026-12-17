@@ -5,6 +5,7 @@ namespace Modules\Purchasing\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Purchasing\Exceptions\InvalidSupplierPaymentException;
 use Modules\Purchasing\Models\Supplier;
 use Modules\Purchasing\Models\SupplierPayment;
@@ -47,7 +48,7 @@ class RecordSupplierPaymentService
                 'purchase_order_id' => $data['purchase_order_id'] ?? null,
                 'amount' => $amount,
                 'method' => $data['method'],
-                'payment_date' => $data['payment_date'] ?? now()->toDateString(),
+                'payment_date' => $data['payment_date'] ?? BusinessDate::todayString(),
                 'reference' => $data['reference'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $data['created_by'] ?? null,

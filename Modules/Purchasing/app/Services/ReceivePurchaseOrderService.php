@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Services\GoodsReceiptService;
 use Modules\Inventory\Services\UnitConverter;
@@ -99,7 +100,7 @@ class ReceivePurchaseOrderService
             $po->update([
                 'stock_added' => true,
                 'status' => 'received',
-                'received_date' => now()->toDateString(),
+                'received_date' => BusinessDate::todayString(),
                 'supplier_invoice_no' => $invoiceData['invoice_no'] ?? null,
                 'supplier_invoice_date' => $invoiceData['invoice_date'] ?? null,
                 'supplier_invoice_amount' => $invoiceData['amount'] ?? null,

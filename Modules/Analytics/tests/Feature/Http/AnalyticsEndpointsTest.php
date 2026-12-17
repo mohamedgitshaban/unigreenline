@@ -89,4 +89,22 @@ class AnalyticsEndpointsTest extends TestCase
         $response->assertJsonPath('data.0.total_qty_cartons', 50);
         $response->assertJsonCount(2, 'data.0.warehouses');
     }
+
+    public function test_stock_endpoint_values_stock_at_the_batch_cost_even_when_the_product_cost_is_zero(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->recycle($tenant)->create();
+        $user->assignRole('Administrator');
+        Sanctum::actingAs($user);
+
+        $product = Product::factory()->recycle($tenant)->create(['pack_cost_price' => 0, 'carton_qty' => 1]);
+        $warehouse = Warehouse::factory()->recycle($tenant)->create();
+        InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->create(['qty_cartons' => 10, 'cost_per_carton' => 165.85]);
+        InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->create(['qty_cartons' => 5, 'cost_per_carton' => 245.82]);
+
+        $this->getJson('/api/v1/analytics/stock')
+            ->assertOk()
+            ->assertJsonPath('data.0.total_stock_value', '2887.60');
+    }
 }

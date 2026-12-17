@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Sales\Exceptions\InvalidCollectionAmountException;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\Invoice;
@@ -79,7 +80,7 @@ class CreateCollectionService
                 'amount' => $amount,
                 'method' => $data['method'] ?? (empty($data['account_id']) ? Collection::DEFAULT_METHOD : PaymentAccounts::methodFor($account)),
                 'reference' => $data['reference'] ?? null,
-                'payment_date' => $data['payment_date'] ?? now()->toDateString(),
+                'payment_date' => $data['payment_date'] ?? BusinessDate::todayString(),
                 'notes' => $data['notes'] ?? null,
             ]);
 

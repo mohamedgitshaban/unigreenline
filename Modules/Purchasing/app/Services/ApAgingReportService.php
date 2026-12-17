@@ -2,6 +2,7 @@
 
 namespace Modules\Purchasing\Services;
 
+use Modules\Core\Support\BusinessDate;
 use Modules\Purchasing\Models\Supplier;
 
 /**
@@ -29,7 +30,7 @@ class ApAgingReportService
         ])->values();
 
         return [
-            'as_of' => now()->toDateString(),
+            'as_of' => BusinessDate::todayString(),
             'suppliers' => $rows->all(),
             'grand_total_owed' => number_format(abs((float) $suppliers->sum(fn (Supplier $s) => (float) $s->balance)), 2, '.', ''),
         ];

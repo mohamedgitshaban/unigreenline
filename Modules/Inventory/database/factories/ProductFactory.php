@@ -22,7 +22,6 @@ class ProductFactory extends Factory
             'supplier_id' => null,
             'name' => fake()->unique()->words(3, true),
             'sku' => fake()->unique()->bothify('PRD-#####'),
-            'brand' => fake()->company(),
             'pack_unit' => 'Vial 100ml',
             'carton_qty' => fake()->numberBetween(10, 100),
             'pack_cost_price' => fake()->randomFloat(2, 5, 50),

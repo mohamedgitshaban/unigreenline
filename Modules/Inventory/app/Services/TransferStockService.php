@@ -5,6 +5,7 @@ namespace Modules\Inventory\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Exceptions\InsufficientStockException;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Transfer;
@@ -109,7 +110,7 @@ class TransferStockService
                 'to_warehouse_id' => $data['to_warehouse_id'],
                 'batch_no' => $data['batch_no'],
                 'qty_cartons' => $data['qty_cartons'],
-                'transfer_date' => $data['transfer_date'] ?? now()->toDateString(),
+                'transfer_date' => $data['transfer_date'] ?? BusinessDate::todayString(),
                 'notes' => $data['notes'] ?? null,
                 'status' => 'completed',
                 'created_by' => $data['created_by'] ?? null,

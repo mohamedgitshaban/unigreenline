@@ -64,7 +64,7 @@ Requires `customers.create`. Only `name` and `type` are required.
   "code": null, "sales_rep_id": null, "name": "Nile Valley Veterinary Clinic", "type": "Clinic",
   "classification": "B", "phone": null, "email": null,
   "governorate": null, "province": null, "city": null, "area": null, "address": null,
-  "credit_limit": 50000, "pay_terms": null, "credit_days": null, "status": "active"
+  "credit_limit": null, "pay_terms": null, "credit_days": null, "status": "active"
 }
 ```
 `type`: `Clinic`, `Farm`, `Poultry`, `Distributor`, `Retailer`, `Other`.
@@ -76,8 +76,11 @@ credit customer has to pay; when it is not sent, the days in the words (`Net 45`
 their invoices are not debt (see [Sales](./sales.md#get-apiv1invoices-get-apiv1invoicesid)). Customers already in the database are normalized by the migration that adds `credit_days`.
 🆕 Every customer is returned with `balance` (what they owe) and `credit_balance` (what the company holds for them: money
 received beyond what they owed, booked on Customer Credits `2500`; read-only, `0.00` by default).
-`classification`: `A+`, `A`, `B`, `C` (defaults to `B`). `credit_limit`
-defaults to `50000`. 🔄 A team-scoped user (a Sales Rep by default) omitting `sales_rep_id` gets themselves;
+`classification`: `A+`, `A`, `B`, `C` (defaults to `B`). 🔄 `credit_limit`
+is **optional: a customer created without one — typed in, imported, or sent as `null` — has no limit, which means unlimited credit**
+(`credit_limit: null` on every response; a credit order is never refused and never warns for them). Send a number to cap
+the customer, or `null` on `PUT` to lift the cap. Customers that were still on the old default of exactly `50000` were set to
+unlimited by the migration that made the limit optional. 🔄 A team-scoped user (a Sales Rep by default) omitting `sales_rep_id` gets themselves;
 naming someone outside their team is `422`.
 
 🆕 **Duplicates.** If a customer like this already exists (same phone, e-mail, or name in the same city), the request is refused with **422** and says whose it is:

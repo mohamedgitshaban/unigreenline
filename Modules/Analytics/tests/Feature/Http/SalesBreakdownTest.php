@@ -55,8 +55,8 @@ class SalesBreakdownTest extends TestCase
         $antibiotics = ProductCategory::factory()->recycle($this->tenant)->create(['name' => 'Antibiotics']);
         $injectable = ProductCategory::factory()->recycle($this->tenant)->create(['name' => 'Injectable', 'parent_id' => $antibiotics->id]);
         $supplier = Supplier::factory()->recycle($this->tenant)->create(['name' => 'EgyVet']);
-        $this->injectable = Product::factory()->recycle([$this->tenant, $injectable])->create(['name' => 'Pen-Strep', 'sku' => 'PS-1', 'brand' => 'Acme', 'supplier_id' => $supplier->id]);
-        $this->oral = Product::factory()->recycle([$this->tenant, $antibiotics])->create(['name' => 'Oral Mix', 'sku' => 'OM-1', 'brand' => 'Zenith', 'supplier_id' => null]);
+        $this->injectable = Product::factory()->recycle([$this->tenant, $injectable])->create(['name' => 'Pen-Strep', 'sku' => 'PS-1', 'supplier_id' => $supplier->id]);
+        $this->oral = Product::factory()->recycle([$this->tenant, $antibiotics])->create(['name' => 'Oral Mix', 'sku' => 'OM-1', 'supplier_id' => null]);
 
         $this->order($this->nile, $this->repOne, 'delivered', '2026-11-05', [[$this->injectable, 600], [$this->oral, 200]]);
         $this->order($this->delta, $this->repTwo, 'invoiced', '2026-11-06', [[$this->injectable, 400]]);
@@ -95,7 +95,7 @@ class SalesBreakdownTest extends TestCase
 
     public function test_sales_are_grouped_by_brand_supplier_and_rep(): void
     {
-        $this->assertSame(['Acme' => '1000.00', 'Zenith' => '200.00'], $this->amounts('brand'));
+        $this->assertSame(['EgyVet' => '1000.00', '(no brand)' => '200.00'], $this->amounts('brand'));
         $this->assertSame(['EgyVet' => '1000.00', '(no supplier)' => '200.00'], $this->amounts('supplier'));
         $this->assertSame(['Rep One' => '800.00', 'Rep Two' => '400.00'], $this->amounts('rep'));
     }

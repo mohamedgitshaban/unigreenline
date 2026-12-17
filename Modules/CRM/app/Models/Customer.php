@@ -29,7 +29,6 @@ class Customer extends Model
      */
     protected $attributes = [
         'classification' => 'B',
-        'credit_limit' => 50000,
         'balance' => 0,
         'credit_balance' => 0,
         'status' => 'active',
@@ -69,10 +68,15 @@ class Customer extends Model
     /**
      * How much of the credit limit is already used once this amount is
      * added, as a fraction (0.85 = 85%). Used for the credit-warning
-     * threshold in sales order creation (spec §5.6).
+     * threshold in sales order creation (spec §5.6). A customer with no
+     * credit limit (null) has unlimited credit: none of it is ever used.
      */
     public function utilizationAfter(float $additionalAmount): float
     {
+        if ($this->credit_limit === null) {
+            return 0.0;
+        }
+
         if ((float) $this->credit_limit <= 0) {
             return 1.0;
         }

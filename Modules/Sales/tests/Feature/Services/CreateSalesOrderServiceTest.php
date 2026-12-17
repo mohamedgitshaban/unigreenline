@@ -110,6 +110,20 @@ class CreateSalesOrderServiceTest extends TestCase
         $this->assertDatabaseCount('sales_orders', 0);
     }
 
+    public function test_credit_order_for_a_customer_without_a_credit_limit_is_never_rejected(): void
+    {
+        [$tenant, $customer, $rep, $warehouse] = $this->arrange();
+        $customer->forceFill(['credit_limit' => null, 'balance' => 5000000])->save();
+        $product = Product::factory()->recycle($tenant)->create();
+        InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(100)->create();
+
+        $order = $this->service()->create($this->orderData($tenant, $customer, $rep, $warehouse, [
+            ['product_id' => $product->id, 'qty' => 10, 'unit' => 'Carton', 'unit_price' => 65],
+        ], payType: 'credit'));
+
+        $this->assertInstanceOf(SalesOrder::class, $order);
+    }
+
     public function test_cash_order_ignores_the_credit_limit(): void
     {
         [$tenant, $customer, $rep, $warehouse] = $this->arrange();

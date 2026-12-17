@@ -4,6 +4,7 @@ namespace Modules\Recap\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Recap\Models\Recap;
 
@@ -30,7 +31,7 @@ class CreateRecapService
                 'tenant_id' => $data['tenant_id'],
                 'warehouse_id' => $data['warehouse_id'],
                 'reason' => $data['reason'] ?? 'expired',
-                'recap_date' => $data['recap_date'] ?? now()->toDateString(),
+                'recap_date' => $data['recap_date'] ?? BusinessDate::todayString(),
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $data['created_by'] ?? null,
             ]);

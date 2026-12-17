@@ -13,12 +13,13 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
 use Modules\Inventory\Models\Warehouse;
+use Modules\Purchasing\Models\Supplier;
 use Spatie\Permission\Models\Role;
 use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 /**
- * Setting a product up: an automatic code, the brand type-ahead, lead time, and stock entered with the product.
+ * Setting a product up: an automatic code, the brand type-ahead (a product's brand is its supplier's name), lead time, and stock entered with the product.
  */
 class ProductSetupTest extends TestCase
 {
@@ -76,11 +77,12 @@ class ProductSetupTest extends TestCase
 
     public function test_brands_already_in_use_are_offered_for_the_form(): void
     {
-        Product::factory()->recycle([$this->tenant, $this->category])->create(['brand' => 'Acme']);
-        Product::factory()->recycle([$this->tenant, $this->category])->create(['brand' => 'Acme']);
-        Product::factory()->recycle([$this->tenant, $this->category])->create(['brand' => 'Zenith']);
-        Product::factory()->recycle([$this->tenant, $this->category])->create(['brand' => null]);
-        Product::factory()->create(['brand' => 'Someone else']);
+        $acme = Supplier::factory()->recycle($this->tenant)->create(['name' => 'Acme']);
+        $zenith = Supplier::factory()->recycle($this->tenant)->create(['name' => 'Zenith']);
+        Product::factory()->recycle([$this->tenant, $this->category])->count(2)->create(['supplier_id' => $acme->id]);
+        Product::factory()->recycle([$this->tenant, $this->category])->create(['supplier_id' => $zenith->id]);
+        Product::factory()->recycle([$this->tenant, $this->category])->create(['supplier_id' => null]);
+        Product::factory()->create(['supplier_id' => Supplier::factory()->create(['name' => 'Someone else'])->id]);
 
         $this->getJson('/api/v1/brands')->assertOk()->assertExactJson(['data' => [['name' => 'Acme'], ['name' => 'Zenith']]]);
         $this->getJson('/api/v1/brands?search=zen')->assertOk()->assertExactJson(['data' => [['name' => 'Zenith']]]);

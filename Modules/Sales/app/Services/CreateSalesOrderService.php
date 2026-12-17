@@ -7,6 +7,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\Notification;
 use Modules\Core\Models\TenantSetting;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\CRM\Models\Customer;
 use Modules\Inventory\Exceptions\InsufficientStockException;
 use Modules\Inventory\Models\Product;
@@ -80,7 +81,7 @@ class CreateSalesOrderService
                 // A grace period only means something on credit; a cash order is due at once.
                 'grace_period' => $isCredit ? ($data['grace_period'] ?? 0) : 0,
                 'due_date' => $isCredit && isset($data['grace_period'])
-                    ? now()->addDays($data['grace_period'])->toDateString()
+                    ? BusinessDate::today()->addDays($data['grace_period'])->toDateString()
                     : null,
                 'invoice_discount' => $invoiceDiscount,
                 'invoice_discount_pct' => $data['invoice_discount_pct'] ?? null,
@@ -91,7 +92,7 @@ class CreateSalesOrderService
                 'total' => $total,
                 'stock_deducted' => false,
                 'notes' => $data['notes'] ?? null,
-                'order_date' => $data['order_date'] ?? now()->toDateString(),
+                'order_date' => $data['order_date'] ?? BusinessDate::todayString(),
                 'delivery_date' => $data['delivery_date'] ?? null,
             ]);
 

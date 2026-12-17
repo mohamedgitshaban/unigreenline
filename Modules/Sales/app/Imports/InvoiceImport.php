@@ -558,7 +558,7 @@ class InvoiceImport extends ImportDefinition
             $invoice->update([
                 'returned_total' => round((float) $invoice->returned_total + $take, 2),
                 'balance' => $balance,
-                'status' => $balance <= 0 ? 'paid' : $invoice->status,
+                'status' => $balance > 0 ? $invoice->status : ($invoice->paid > 0 ? 'paid' : 'returned'),
             ]);
 
             $first ??= $invoice->id;

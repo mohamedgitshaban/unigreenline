@@ -4,6 +4,7 @@ namespace Modules\Accounting\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Models\Account;
+use Modules\Core\Support\BusinessDate;
 
 /**
  * Balance sheet and income statement (spec §10.7). Not in the spec's own
@@ -44,7 +45,7 @@ class FinancialStatementService
         $totalEquity = $capitalAndReserves + $currentEarnings;
 
         return [
-            'as_of' => now()->toDateString(),
+            'as_of' => BusinessDate::todayString(),
             'assets' => ['accounts' => $assets, 'total' => $this->money($totalAssets)],
             'liabilities' => ['accounts' => $liabilities, 'total' => $this->money($totalLiabilities)],
             'equity' => [

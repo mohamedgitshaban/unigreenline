@@ -151,10 +151,9 @@ class FefoStockServiceTest extends TestCase
     public function test_recalculates_warehouse_stock_value_after_deduction(): void
     {
         [$tenant, $product, $warehouse] = $this->arrange();
-        $product->forceFill(['pack_cost_price' => 10, 'carton_qty' => 2])->save(); // cost_price = 20/carton
 
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])
-            ->withQtyCartons(100)->create();
+            ->withQtyCartons(100)->create(['cost_per_carton' => 20]);
         $warehouse->recalculateStockValue();
         $this->assertSame('2000.00', $warehouse->fresh()->stock_value);
 

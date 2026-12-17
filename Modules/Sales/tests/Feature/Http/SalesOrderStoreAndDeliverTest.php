@@ -2,6 +2,7 @@
 
 namespace Modules\Sales\Tests\Feature\Http;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -69,6 +70,34 @@ class SalesOrderStoreAndDeliverTest extends TestCase
         $this->assertDatabaseHas('deliveries', ['customer_id' => $this->customer->id, 'status' => 'delivered', 'driver' => 'Hassan', 'notes' => 'Left at the gate', 'invoice_data' => $signed]);
         $this->assertSame('440.00', Account::query()->where('code', '1200')->first()->balance);
         $this->assertSame('400.00', Account::query()->where('code', '4100')->first()->balance);
+    }
+
+    public function test_a_sale_made_after_cairo_midnight_is_dated_that_day_even_though_the_server_is_still_on_the_day_before(): void
+    {
+        // 23:30 UTC on the 14th is 01:30 on the 15th in Cairo (UTC+2).
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 23:30:00', 'UTC'));
+        $this->actingAsRole('Sales Manager');
+
+        $orderId = $this->postJson('/api/v1/sales-orders/deliver', $this->payload())->assertCreated()->json('data.id');
+
+        $this->assertDatabaseHas('sales_orders', ['id' => $orderId, 'order_date' => '2026-12-15']);
+        $this->assertDatabaseHas('invoices', ['so_id' => $orderId, 'issued_date' => '2026-12-15']);
+        $this->assertDatabaseHas('deliveries', ['so_id' => $orderId, 'delivery_date' => '2026-12-15']);
+        $this->assertDatabaseHas('journal_entries', ['tenant_id' => $this->tenant->id, 'entry_date' => '2026-12-15']);
+        $this->assertDatabaseMissing('journal_entries', ['tenant_id' => $this->tenant->id, 'entry_date' => '2026-12-14']);
+    }
+
+    public function test_a_delivery_recorded_now_cannot_be_dated_in_the_future(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 23:30:00', 'UTC'));
+        $this->actingAsRole('Sales Manager');
+
+        $this->postJson('/api/v1/sales-orders/deliver', $this->payload(['delivery' => ['delivery_date' => '2026-12-20']]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['delivery.delivery_date']);
+        $this->postJson('/api/v1/sales-orders/deliver', $this->payload(['delivery' => ['delivery_date' => '2026-12-15']]))->assertCreated();
+
+        $this->assertDatabaseCount('sales_orders', 1);
     }
 
     public function test_the_delivery_block_is_optional(): void

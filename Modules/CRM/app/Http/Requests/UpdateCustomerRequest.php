@@ -33,7 +33,8 @@ class UpdateCustomerRequest extends FormRequest
             'city' => ['nullable', 'string', 'max:255'],
             'area' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:1000'],
-            'credit_limit' => ['sometimes', 'numeric', 'min:0'],
+            // Left out or null, the customer has no credit limit: unlimited credit.
+            'credit_limit' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             // Cash or Credit, however it is typed (see NormalizesPayTerms); `credit_days` is how long a credit customer has to pay.
             'pay_terms' => ['nullable', Rule::in([PaymentTerms::CASH, PaymentTerms::CREDIT])],
             'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],

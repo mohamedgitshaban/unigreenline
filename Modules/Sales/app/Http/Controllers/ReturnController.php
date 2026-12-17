@@ -99,6 +99,8 @@ class ReturnController extends Controller
         $data['actor_id'] = $request->user()->id;
         $data['actor_name'] = $request->user()->name;
         $data['ip_address'] = $request->ip();
+        // Goods noted against an invoice are credited on that invoice.
+        $data['apply_to_invoice'] = ($data['invoice_id'] ?? null) !== null;
 
         $return = $this->processReturn->process($data);
 

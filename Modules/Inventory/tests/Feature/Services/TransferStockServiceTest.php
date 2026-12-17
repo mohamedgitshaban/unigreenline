@@ -74,8 +74,7 @@ class TransferStockServiceTest extends TestCase
     public function test_recalculates_both_warehouses_stock_values(): void
     {
         [$tenant, $product, $from, $to] = $this->arrange();
-        $product->forceFill(['pack_cost_price' => 10, 'carton_qty' => 2])->save(); // cost_price = 20/carton
-        InventoryBatch::factory()->recycle([$tenant, $product, $from])->create(['batch_no' => 'BATCH-X', 'qty_cartons' => 50]);
+        InventoryBatch::factory()->recycle([$tenant, $product, $from])->create(['batch_no' => 'BATCH-X', 'qty_cartons' => 50, 'cost_per_carton' => 20]);
         $from->recalculateStockValue();
         $to->recalculateStockValue();
 
