@@ -180,7 +180,7 @@ class InvoiceReturnTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$firstLineId, $secondLineId], array_column($response->json('data'), 'so_line_id'));
         $this->assertNotContains($gift->id, array_column($response->json('data'), 'so_line_id'));
-        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00', 'status' => 'paid']);
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00', 'status' => 'returned']);
         $this->assertSame(10, $this->batch->fresh()->qty_cartons);
     }
 
