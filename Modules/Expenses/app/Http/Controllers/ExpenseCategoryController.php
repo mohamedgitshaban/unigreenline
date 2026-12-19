@@ -37,6 +37,15 @@ class ExpenseCategoryController extends Controller
         return ExpenseCategoryResource::collection($categories);
     }
 
+    public function show(Request $request, ExpenseCategory $expenseCategory)
+    {
+        abort_unless($expenseCategory->tenant_id === $request->user()->tenant_id, 404);
+
+        $this->authorize('view', $expenseCategory);
+
+        return new ExpenseCategoryResource($expenseCategory->load('account'));
+    }
+
     public function store(StoreExpenseCategoryRequest $request)
     {
         $data = $request->validated();

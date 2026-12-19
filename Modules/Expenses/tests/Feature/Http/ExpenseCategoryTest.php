@@ -69,6 +69,34 @@ class ExpenseCategoryTest extends TestCase
         $this->postJson('/api/v1/expense-categories', ['name' => 'Rent', 'account_id' => $account->id])->assertForbidden();
     }
 
+    public function test_shows_a_single_category_with_its_account(): void
+    {
+        $this->actingAsRole('Accountant');
+        $category = ExpenseCategory::factory()->recycle($this->tenant)->create();
+
+        $this->getJson("/api/v1/expense-categories/{$category->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $category->id)
+            ->assertJsonPath('data.name', $category->name)
+            ->assertJsonPath('data.account.code', $category->account->code);
+    }
+
+    public function test_cannot_show_another_tenants_category(): void
+    {
+        $this->actingAsRole('Administrator');
+        $category = ExpenseCategory::factory()->create();
+
+        $this->getJson("/api/v1/expense-categories/{$category->id}")->assertNotFound();
+    }
+
+    public function test_user_without_expense_categories_view_cannot_show_a_category(): void
+    {
+        $this->actingAsRole('Sales Rep');
+        $category = ExpenseCategory::factory()->recycle($this->tenant)->create();
+
+        $this->getJson("/api/v1/expense-categories/{$category->id}")->assertForbidden();
+    }
+
     public function test_updates_a_category(): void
     {
         $this->actingAsRole('Accountant');

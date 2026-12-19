@@ -9,6 +9,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::get('dashboards/expenses', [ExpensesDashboardController::class, 'show'])->defaults('module', 'expenses')->can('expenses-dashboard.view');
     Route::get('expense-categories', [ExpenseCategoryController::class, 'index'])->can('expense-categories.view');
     Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])->can('expense-categories.create');
+    Route::get('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'show'])->can('expense-categories.view');
     Route::put('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])->can('expense-categories.update');
     Route::delete('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'destroy'])->can('expense-categories.delete');
 
