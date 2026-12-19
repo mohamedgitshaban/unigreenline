@@ -157,7 +157,7 @@ class SalesOrderStoreAndDeliverTest extends TestCase
     {
         return $overrides + [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ];
     }

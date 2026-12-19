@@ -180,7 +180,7 @@ class InvoiceReturnTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$firstLineId, $secondLineId], array_column($response->json('data'), 'so_line_id'));
         $this->assertNotContains($gift->id, array_column($response->json('data'), 'so_line_id'));
-        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00', 'status' => 'paid']);
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '550.00', 'balance' => '0.00', 'status' => 'returned']);
         $this->assertSame(10, $this->batch->fresh()->qty_cartons);
     }
 
@@ -230,7 +230,7 @@ class InvoiceReturnTest extends TestCase
     {
         $order = $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'invoice_discount' => $discount,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertCreated()->json('data');
@@ -252,7 +252,7 @@ class InvoiceReturnTest extends TestCase
 
         $order = $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [
                 ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100],
                 ['product_id' => $second->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 2, 'unit' => 'Carton', 'unit_price' => 50],

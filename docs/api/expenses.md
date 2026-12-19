@@ -88,7 +88,7 @@ rejected expense returns:
   "supplier": null,
   "payee": "Landlord",
   "status": "draft",
-  "payment_method": "cash",
+  "payment_method": { "id": "01m...", "name": "Cash", "kind": "cash" },
   "expense_date": "2026-10-01",
   "amount": "1250.50",
   "reference": "INV-77",
@@ -164,14 +164,15 @@ Requires `expenses.create`. Always created as `draft`.
 ```json
 {
   "category_id": "01m...", "warehouse_id": null, "supplier_id": null, "payee": "Landlord",
-  "payment_method": "cash", "expense_date": "2026-10-01", "amount": "1250.50",
+  "payment_method_id": "01m...", "expense_date": "2026-10-01", "amount": "1250.50",
   "reference": "INV-77", "description": "Office rent — October", "receipt_path": null
 }
 ```
 
-Required: `category_id` (an **active** category), `payment_method`,
-`expense_date`, `amount` (≥ 0.01, max 2 decimals). `payment_method` is
-`cash` or `bank` — it decides which account approval credits.
+Required: `category_id` (an **active** category), `payment_method_id`,
+`expense_date`, `amount` (≥ 0.01, max 2 decimals). 🔄 `payment_method_id` is one of
+the company's active payment methods (`GET /collections/payment-methods`) — its
+account is the one approval credits. It replaces the old `cash` / `bank` string.
 `warehouse_id`/`supplier_id` must belong to the caller's tenant.
 
 **201** — the expense object.
@@ -199,7 +200,7 @@ No body.
 Posts a balanced journal entry dated on `expense_date`:
 
 - Dr the category's expense account
-- Cr Cash (`1110`) if `payment_method` is `cash`, Bank (`1120`) if `bank`
+- Cr the account of the expense's payment method (Cash `1110`, Bank `1120`, or the account of a method the company added)
 
 Sets `status: "approved"`, `approved_by`, `approved_at` and
 `journal_entry_id`. The expense then shows up on the income statement.

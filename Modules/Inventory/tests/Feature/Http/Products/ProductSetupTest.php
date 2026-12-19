@@ -12,6 +12,7 @@ use Modules\Core\Models\User;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
+use Modules\Inventory\Models\Unit;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Purchasing\Models\Supplier;
 use Spatie\Permission\Models\Role;
@@ -29,6 +30,8 @@ class ProductSetupTest extends TestCase
 
     private ProductCategory $category;
 
+    private Unit $vial;
+
     private Warehouse $warehouse;
 
     private User $user;
@@ -40,6 +43,7 @@ class ProductSetupTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->tenant = Tenant::factory()->create();
         $this->category = ProductCategory::factory()->recycle($this->tenant)->create();
+        $this->vial = Unit::factory()->recycle($this->tenant)->create(['name' => 'Vial']);
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
         $this->user = User::factory()->recycle($this->tenant)->create();
         $this->user->assignRole('Warehouse Manager');
@@ -141,7 +145,7 @@ class ProductSetupTest extends TestCase
         return $this->postJson('/api/v1/products', $overrides + [
             'category_id' => $this->category->id,
             'name' => 'Product',
-            'pack_unit' => 'Vial',
+            'pack_unit' => $this->vial->id,
             'carton_qty' => 10,
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,

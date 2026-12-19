@@ -4,6 +4,8 @@ namespace Modules\Sales\Imports;
 
 use Illuminate\Support\Collection as Rows;
 use Illuminate\Validation\Rule;
+use Modules\Accounting\Models\PaymentMethod;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Support\DataScope;
@@ -20,7 +22,7 @@ use Modules\Sales\Services\RecordCustomerCreditService;
  * invoices exactly as a live payment is, one collection per invoice touched (receipt, journal entry on the payment
  * date, invoice and customer balance). The invoices named in the `Invoices` cell are paid first, oldest first; what
  * is left goes to the customer's other open invoices, oldest first. What is still left — the customer paid more
- * than they owed, or owed nothing — is booked as customer credit (the customer's `credit_balance`, Dr Cash or Bank /
+ * than they owed, or owed nothing — is booked as customer credit (the customer's `credit_balance`, Dr the payment method's account /
  * Cr Customer Credits) and reported as a warning so it can be looked at. Something given instead of money (free
  * goods, a discount) is not money received, so what it cannot settle is left out, also with a warning.
  *
@@ -35,7 +37,7 @@ use Modules\Sales\Services\RecordCustomerCreditService;
  *    cheque. Nothing said means cash;
  *  - a statement about a return ("مرتجع") is skipped, because the invoice sheet already carries that credit;
  *  - a statement about something given instead of money (free goods, a bonus, a discount, a commission) settles
- *    the invoice without bringing money in: method "Other", debited to Sales Revenue instead of Cash or Bank.
+ *    the invoice without bringing money in: no payment method, debited to Sales Revenue instead of Cash or Bank.
  */
 class CollectionImport extends ImportDefinition
 {
@@ -109,7 +111,8 @@ class CollectionImport extends ImportDefinition
             'customer' => ['required_without:customer_code', 'nullable', 'string'],
             'customer_type' => ['nullable', 'string', 'max:50'],
             'amount' => ['required', 'numeric', 'gt:0'],
-            'method' => ['nullable', Rule::in(Collection::METHODS)],
+            // The name of one of the company's payment methods (GET /collections/payment-methods); left out, the cash method.
+            'method' => ['nullable', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:255'],
             'invoices' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:2000'],
@@ -138,6 +141,8 @@ class CollectionImport extends ImportDefinition
             return 'skipped';
         }
 
+        $isSettlement = ($row['kind'] ?? 'payment') === 'settlement';
+        $method = $isSettlement ? null : $this->paymentMethodNamed($row['method'] ?? null);
         $remaining = round((float) $row['amount'], 2);
         $created = 0;
 
@@ -151,12 +156,12 @@ class CollectionImport extends ImportDefinition
             app(CreateCollectionService::class)->create([
                 'invoice_id' => $invoice->id,
                 'amount' => $take,
-                'method' => $row['method'] ?? 'Cash',
+                'payment_method_id' => $method?->id,
                 'reference' => $reference,
                 'payment_date' => $row['payment_date'],
                 'notes' => $row['notes'] ?? null,
                 'collected_by' => $this->user->id,
-                'debit_account_code' => ($row['kind'] ?? 'payment') === 'settlement' ? '4100' : null,
+                'debit_account_code' => $isSettlement ? '4100' : null,
                 'actor_id' => $this->user->id,
                 'actor_name' => $this->user->name,
             ]);
@@ -165,10 +170,10 @@ class CollectionImport extends ImportDefinition
             $created++;
         }
 
-        if ($remaining > 0 && ($row['kind'] ?? 'payment') === 'payment') {
+        if ($remaining > 0 && ! $isSettlement && ($row['kind'] ?? 'payment') === 'payment') {
             app(RecordCustomerCreditService::class)->record($customer, [
                 'amount' => $remaining,
-                'method' => $row['method'] ?? 'Cash',
+                'payment_method_id' => $method->id,
                 'reference' => $reference,
                 'payment_date' => $row['payment_date'],
                 'notes' => $row['notes'] ?? null,
@@ -193,6 +198,21 @@ class CollectionImport extends ImportDefinition
     public function entity(): string
     {
         return 'Collection';
+    }
+
+    /**
+     * The company's payment method a row names; none named means its cash method.
+     */
+    private function paymentMethodNamed(?string $name): PaymentMethod
+    {
+        $tenantId = $this->user->tenant_id;
+
+        if (trim((string) $name) === '') {
+            return PaymentMethods::default($tenantId);
+        }
+
+        return PaymentMethods::named($tenantId, $name)
+            ?? throw new ImportRowException('method', "There is no payment method named \"{$name}\": use one from GET /collections/payment-methods.");
     }
 
     private function alreadyImported(string $reference): bool

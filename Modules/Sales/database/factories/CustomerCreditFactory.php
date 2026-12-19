@@ -3,6 +3,7 @@
 namespace Modules\Sales\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Models\CustomerCredit;
@@ -21,7 +22,7 @@ class CustomerCreditFactory extends Factory
             'customer_id' => Customer::factory(),
             'collected_by' => null,
             'amount' => 100,
-            'method' => 'Cash',
+            'payment_method_id' => PaymentMethod::factory()->cash(),
             'reference' => null,
             'payment_date' => now()->toDateString(),
             'notes' => null,

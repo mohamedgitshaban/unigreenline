@@ -36,7 +36,7 @@ class SupplierPaymentTest extends TestCase
     {
         $this->actingAsRole('Accountant');
 
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 400, 'method' => 'bank', 'reference' => 'TRF-9'])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 400, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'reference' => 'TRF-9'])
             ->assertCreated()
             ->assertJsonPath('data.amount', '400.00')
             ->assertJsonPath('data.supplier.id', $this->supplier->id);
@@ -51,7 +51,7 @@ class SupplierPaymentTest extends TestCase
     {
         $this->actingAsRole('Administrator');
 
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 100, 'method' => 'cash'])->assertCreated();
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 100, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertCreated();
 
         $this->assertSame('-100.00', $this->balance('1110'));
         $this->assertSame('0.00', $this->balance('1120'));
@@ -61,11 +61,11 @@ class SupplierPaymentTest extends TestCase
     {
         $this->actingAsRole('Administrator');
 
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 1000.01, 'method' => 'bank'])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 1000.01, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer')])
             ->assertUnprocessable()->assertJsonValidationErrors('amount');
 
         $settled = Supplier::factory()->recycle($this->tenant)->create(['balance' => 0]);
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $settled->id, 'amount' => 1, 'method' => 'bank'])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $settled->id, 'amount' => 1, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer')])
             ->assertUnprocessable()->assertJsonPath('message', "Nothing is owed to {$settled->name}.");
 
         $this->assertSame('-1000.00', $this->supplier->fresh()->balance);
@@ -80,11 +80,11 @@ class SupplierPaymentTest extends TestCase
         $unreceived = PurchaseOrder::factory()->recycle([$this->tenant, $this->supplier])->create(['stock_added' => false]);
         $received = PurchaseOrder::factory()->recycle([$this->tenant, $this->supplier])->create(['stock_added' => true]);
 
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'method' => 'bank', 'purchase_order_id' => $foreignOrder->id])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'purchase_order_id' => $foreignOrder->id])
             ->assertUnprocessable()->assertJsonValidationErrors('purchase_order_id');
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'method' => 'bank', 'purchase_order_id' => $unreceived->id])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'purchase_order_id' => $unreceived->id])
             ->assertUnprocessable()->assertJsonValidationErrors('purchase_order_id');
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'method' => 'bank', 'purchase_order_id' => $received->id])
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 10, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'purchase_order_id' => $received->id])
             ->assertCreated();
     }
 
@@ -106,7 +106,7 @@ class SupplierPaymentTest extends TestCase
 
         $this->actingAsRole('Sales Manager');
         $this->getJson('/api/v1/supplier-payments')->assertForbidden();
-        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 1, 'method' => 'cash'])->assertForbidden();
+        $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 1, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertForbidden();
 
         $this->actingAsRole('Administrator');
         $this->getJson("/api/v1/supplier-payments/{$payment->id}")->assertNotFound();

@@ -13,6 +13,7 @@ use Modules\Sales\Models\CustomerCredit;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Models\SalesOrder;
+use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 /**
@@ -20,7 +21,7 @@ use Tests\TestCase;
  */
 class CustomerStatementTest extends TestCase
 {
-    use RefreshDatabase;
+    use EnsuresLedgerAccounts, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -45,7 +46,7 @@ class CustomerStatementTest extends TestCase
         $older = $this->invoice(['issued_date' => '2026-09-01', 'total' => 300, 'paid' => 0, 'balance' => 300, 'status' => 'overdue']);
         $this->invoice(['issued_date' => '2026-11-10', 'total' => 200, 'balance' => 0, 'status' => 'void']);
 
-        $this->collection($invoiceA, ['amount' => 400, 'payment_date' => '2026-11-12', 'method' => 'Bank Transfer', 'reference' => 'TRX-1']);
+        $this->collection($invoiceA, ['amount' => 400, 'payment_date' => '2026-11-12', 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'reference' => 'TRX-1']);
         $this->collection($older, ['amount' => 50, 'payment_date' => '2026-11-10']);
         $this->collection($invoiceB, ['amount' => 10, 'payment_date' => '2026-12-02']);
 
@@ -85,7 +86,7 @@ class CustomerStatementTest extends TestCase
             ->assertJsonPath('data.transactions.0.status', 'partial')
             ->assertJsonPath('data.transactions.1.invoice_number', $older->number)
             ->assertJsonPath('data.transactions.2.credit', '400.00')
-            ->assertJsonPath('data.transactions.2.method', 'Bank Transfer')
+            ->assertJsonPath('data.transactions.2.payment_method.name', 'Bank Transfer')
             ->assertJsonPath('data.transactions.2.reference', 'TRX-1')
             ->assertJsonPath('data.transactions.3.credit', '100.00')
             ->assertJsonPath('data.transactions.3.return_type', 'Sales Return')

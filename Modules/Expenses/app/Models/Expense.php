@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Expenses\Database\Factories\ExpenseFactory;
@@ -16,19 +17,12 @@ use Modules\Purchasing\Models\Supplier;
 
 #[Fillable([
     'tenant_id', 'category_id', 'warehouse_id', 'supplier_id', 'payee', 'created_by', 'approved_by',
-    'journal_entry_id', 'status', 'payment_method', 'expense_date', 'amount', 'reference',
+    'journal_entry_id', 'status', 'payment_method_id', 'expense_date', 'amount', 'reference',
     'description', 'receipt_path', 'approved_at', 'rejection_reason',
 ])]
 class Expense extends Model
 {
     use HasFactory, HasUlids;
-
-    /**
-     * Chart-of-accounts code credited on approval, per payment method.
-     *
-     * @var array<string, string>
-     */
-    public const PAYMENT_ACCOUNT_CODES = ['cash' => '1110', 'bank' => '1120'];
 
     protected function casts(): array
     {
@@ -55,6 +49,12 @@ class Expense extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** How the expense is paid; approving it credits that method's account. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function category(): BelongsTo

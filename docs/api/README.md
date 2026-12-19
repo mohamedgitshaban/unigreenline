@@ -310,7 +310,7 @@ download (`Content-Disposition: attachment`), not JSON — a real `.xlsx`
 
 ```
 GET /api/v1/customers?export=csv
-GET /api/v1/sales-orders?export=xlsx&pay_type=credit   (any other filters the endpoint supports still apply)
+GET /api/v1/sales-orders?export=xlsx&filter[status]=delivered   (any other filters the endpoint supports still apply)
 ```
 
 **Requires `{module}.export` specifically — not just `{module}.view`.**

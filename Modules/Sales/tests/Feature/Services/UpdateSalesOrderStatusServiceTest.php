@@ -176,7 +176,7 @@ class UpdateSalesOrderStatusServiceTest extends TestCase
 
         $order = SalesOrder::factory()->recycle([$tenant, $customer, $warehouse])->create([
             'sales_rep_id' => $rep->id,
-            'pay_type' => $payType,
+            'payment_method_id' => $payType === 'cash' ? $this->paymentMethodId($tenant) : null,
             'status' => $status,
             'subtotal' => 650,
             'tax_amount' => 91,

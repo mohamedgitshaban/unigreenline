@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Concerns\HasDocumentNumber;
 use Modules\Core\Models\Tenant;
 use Modules\CRM\Models\Customer;
@@ -19,7 +20,7 @@ use Modules\Sales\Database\Factories\InvoiceFactory;
  * app-level guard; the DB-level grant revocation described in the spec is a
  * deployment concern, not something a migration can express.
  */
-#[Fillable(['tenant_id', 'so_id', 'customer_id', 'issued_date', 'due_date', 'subtotal', 'tax_amount', 'shipping_amount', 'total', 'paid', 'returned_total', 'balance', 'status', 'is_cash'])]
+#[Fillable(['tenant_id', 'so_id', 'customer_id', 'issued_date', 'due_date', 'subtotal', 'tax_amount', 'shipping_amount', 'total', 'paid', 'returned_total', 'balance', 'status', 'payment_method_id'])]
 class Invoice extends Model
 {
     use HasDocumentNumber, HasFactory, HasUlids;
@@ -44,7 +45,6 @@ class Invoice extends Model
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
             'balance' => 'decimal:2',
-            'is_cash' => 'boolean',
         ];
     }
 
@@ -61,6 +61,18 @@ class Invoice extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** The method a cash sale is to be paid by; none for a sale on credit. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
+    }
+
+    /** A cash sale is paid on delivery, so it is money still to be picked up, not debt the customer owes on credit. */
+    public function isCashSale(): bool
+    {
+        return $this->payment_method_id !== null;
     }
 
     public function collections(): HasMany

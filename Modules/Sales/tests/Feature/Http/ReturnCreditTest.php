@@ -62,7 +62,7 @@ class ReturnCreditTest extends TestCase
         $this->assertSame('0.00', $this->customer->fresh()->balance);
         $this->assertSame('0.00', $this->balanceOf('1200'));
         $this->assertSame('110.00', $this->balanceOf('2500'));
-        $this->assertDatabaseHas('customer_credits', ['customer_id' => $this->customer->id, 'amount' => '110.00', 'method' => 'Other', 'reference' => 'RET-000001']);
+        $this->assertDatabaseHas('customer_credits', ['customer_id' => $this->customer->id, 'amount' => '110.00', 'payment_method_id' => null, 'reference' => 'RET-000001']);
     }
 
     public function test_only_what_is_still_owed_comes_off_receivables_and_the_rest_is_customer_credit(): void
@@ -137,7 +137,7 @@ class ReturnCreditTest extends TestCase
     {
         $order = $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertCreated()->json('data');
 

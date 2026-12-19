@@ -4,6 +4,7 @@ namespace Modules\Expenses\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Services\AuditLogService;
 use Modules\Expenses\Exceptions\ExpenseNotDraftException;
 use Modules\Expenses\Models\Expense;
@@ -29,6 +30,7 @@ class ExpenseApprovalService
         return DB::transaction(function () use ($expense, $actor) {
             $locked = $this->lockDraft($expense);
             $amount = (float) $locked->amount;
+            $method = PaymentMethods::resolve($locked->tenant_id, $locked->payment_method_id);
 
             $entry = $this->journalPosting->post(
                 $locked->tenant_id,
@@ -36,7 +38,7 @@ class ExpenseApprovalService
                 "Expense {$locked->id}: {$locked->category->name}",
                 [
                     ['account_code' => $locked->category->account->code, 'debit' => $amount],
-                    ['account_code' => Expense::PAYMENT_ACCOUNT_CODES[$locked->payment_method], 'credit' => $amount],
+                    ['account_code' => $method->account->code, 'credit' => $amount],
                 ],
                 $actor['actor_id'] ?? null,
                 $locked->expense_date,

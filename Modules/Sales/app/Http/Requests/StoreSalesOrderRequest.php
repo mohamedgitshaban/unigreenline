@@ -5,6 +5,7 @@ namespace Modules\Sales\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Support\DataScope;
 use Modules\Sales\Models\SalesOrder;
 
@@ -22,7 +23,8 @@ class StoreSalesOrderRequest extends FormRequest
         return [
             'customer_id' => ['required', 'string', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)],
             'sales_rep_id' => ['nullable', 'string', Rule::exists('users', 'id')->where('tenant_id', $tenantId)],
-            'pay_type' => ['required', Rule::in(['cash', 'credit'])],
+            // How a cash sale is paid, from GET /collections/payment-methods (the invoice waits to be collected). Left out or null, the order is on credit.
+            'payment_method_id' => ['nullable', 'string', PaymentMethods::rule($tenantId)],
             'grace_period' => ['sometimes', 'integer', 'min:0'],
             'invoice_discount' => ['sometimes', 'numeric', 'min:0'],
             // The same discount as a percentage of the subtotal; send this or invoice_discount, not both.

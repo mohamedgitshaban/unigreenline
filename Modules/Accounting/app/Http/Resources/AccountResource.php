@@ -18,7 +18,6 @@ class AccountResource extends JsonResource
             'parent' => AccountResource::make($this->parent),
             'balance' => $this->balance,
             'active' => $this->active,
-            'accepts_payments' => $this->accepts_payments,
         ];
     }
 }

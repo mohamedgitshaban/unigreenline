@@ -3,6 +3,7 @@
 namespace Modules\Sales\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Models\Invoice;
@@ -30,7 +31,7 @@ class InvoiceFactory extends Factory
             'paid' => 0,
             'balance' => $total,
             'status' => 'outstanding',
-            'is_cash' => false,
+            'payment_method_id' => null,
         ];
     }
 
@@ -39,6 +40,6 @@ class InvoiceFactory extends Factory
      */
     public function cash(): static
     {
-        return $this->state(['is_cash' => true]);
+        return $this->state(['payment_method_id' => PaymentMethod::factory()->cash()]);
     }
 }

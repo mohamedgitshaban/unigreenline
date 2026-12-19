@@ -8,22 +8,20 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Purchasing\Database\Factories\SupplierPaymentFactory;
 
 /**
  * Money paid to a supplier against what we owe them. Posts Dr Accounts Payable
- * / Cr Cash or Bank and moves the supplier's balance toward zero. Payments are
+ * / Cr the payment method's account and moves the supplier's balance toward zero. Payments are
  * never edited or deleted — a wrong one is corrected with a manual journal entry.
  */
-#[Fillable(['tenant_id', 'supplier_id', 'purchase_order_id', 'amount', 'method', 'payment_date', 'reference', 'notes', 'created_by', 'journal_entry_id'])]
+#[Fillable(['tenant_id', 'supplier_id', 'purchase_order_id', 'amount', 'payment_method_id', 'payment_date', 'reference', 'notes', 'created_by', 'journal_entry_id'])]
 class SupplierPayment extends Model
 {
     use HasFactory, HasUlids;
-
-    /** Chart-of-accounts code credited, per payment method. */
-    public const PAYMENT_ACCOUNT_CODES = ['cash' => '1110', 'bank' => '1120'];
 
     protected function casts(): array
     {
@@ -36,6 +34,12 @@ class SupplierPayment extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** How we paid; the entry credits its account. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function supplier(): BelongsTo

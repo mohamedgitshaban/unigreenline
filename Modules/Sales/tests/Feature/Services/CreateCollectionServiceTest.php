@@ -4,6 +4,8 @@ namespace Modules\Sales\Tests\Feature\Services;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Accounting\Models\Account;
+use Modules\Accounting\Models\PaymentMethod;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Models\Tenant;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Exceptions\InvalidCollectionAmountException;
@@ -129,6 +131,7 @@ class CreateCollectionServiceTest extends TestCase
         Account::factory()->recycle($tenant)->create(['code' => '1110', 'type' => 'Asset', 'balance' => 0]);
         Account::factory()->recycle($tenant)->create(['code' => '1120', 'type' => 'Asset', 'balance' => 0]);
         Account::factory()->recycle($tenant)->create(['code' => '1200', 'type' => 'Asset', 'balance' => 0]);
+        PaymentMethods::seedDefaults($tenant->id);
 
         return [$tenant, $customer, $invoice];
     }
@@ -138,7 +141,7 @@ class CreateCollectionServiceTest extends TestCase
         return [
             'invoice_id' => $invoice->id,
             'amount' => $amount,
-            'method' => $method,
+            'payment_method_id' => PaymentMethod::query()->where('tenant_id', $invoice->tenant_id)->where('name', $method)->value('id'),
         ];
     }
 

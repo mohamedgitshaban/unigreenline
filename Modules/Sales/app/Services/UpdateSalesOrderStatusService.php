@@ -150,7 +150,7 @@ class UpdateSalesOrderStatusService
             'paid' => 0,
             'balance' => $order->total,
             'status' => 'outstanding',
-            'is_cash' => $order->pay_type === 'cash',
+            'payment_method_id' => $order->payment_method_id,
         ]);
 
         // Revenue is credited net of the order's invoice_discount — the
@@ -179,7 +179,7 @@ class UpdateSalesOrderStatusService
             );
         }
 
-        if ($order->pay_type === 'credit') {
+        if ($order->isOnCredit()) {
             $order->customer()->increment('balance', $invoice->total);
         }
 

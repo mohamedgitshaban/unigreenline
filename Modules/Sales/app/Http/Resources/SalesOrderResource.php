@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 use Modules\Core\Http\Resources\UserResource;
 use Modules\CRM\Http\Resources\CustomerResource;
 use Modules\Inventory\Http\Resources\WarehouseResource;
@@ -19,7 +20,8 @@ class SalesOrderResource extends JsonResource
             'sales_rep' => UserResource::make($this->salesRep),
             'warehouse' => WarehouseResource::make($this->warehouse),
             'status' => $this->status,
-            'pay_type' => $this->pay_type,
+            // The method a cash sale is paid by; null means the order is on credit.
+            'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'grace_period' => $this->grace_period,
             'due_date' => $this->due_date?->toDateString(),
             'invoice_discount' => $this->invoice_discount,

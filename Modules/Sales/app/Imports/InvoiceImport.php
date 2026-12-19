@@ -5,6 +5,7 @@ namespace Modules\Sales\Imports;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Support\DataScope;
@@ -272,7 +273,8 @@ class InvoiceImport extends ImportDefinition
                 $paid > 0 => 'partial',
                 default => 'outstanding',
             },
-            'is_cash' => $isCash,
+            // A cash customer's invoice is a cash sale: it names the company's cash payment method.
+            'payment_method_id' => $isCash ? PaymentMethods::default($this->user->tenant_id)->id : null,
         ]);
 
         if ($number !== null) {
@@ -347,7 +349,7 @@ class InvoiceImport extends ImportDefinition
             'sales_rep_id' => $this->user->id,
             'warehouse_id' => $warehouseId,
             'status' => 'delivered',
-            'pay_type' => $isCash ? 'cash' : 'credit',
+            'payment_method_id' => $isCash ? PaymentMethods::default($tenantId)->id : null,
             'grace_period' => $graceDays,
             'due_date' => $dueDate->toDateString(),
             'invoice_discount' => 0,
@@ -394,7 +396,7 @@ class InvoiceImport extends ImportDefinition
                 ! $isCash && $dueDate->lt(today()) => 'overdue',
                 default => 'outstanding',
             },
-            'is_cash' => $isCash,
+            'payment_method_id' => $order->payment_method_id,
         ]);
         $invoice->number = $row['number'];
         $invoice->save();

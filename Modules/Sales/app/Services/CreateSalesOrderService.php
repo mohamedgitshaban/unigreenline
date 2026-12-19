@@ -41,7 +41,7 @@ class CreateSalesOrderService
     /**
      * @param  array{
      *     tenant_id: string, customer_id: string, sales_rep_id: string,
-     *     pay_type: string, grace_period?: int, invoice_discount?: float, invoice_discount_pct?: float, shipping_cost?: float,
+     *     payment_method_id?: ?string, grace_period?: int, invoice_discount?: float, invoice_discount_pct?: float, shipping_cost?: float,
      *     warehouse_id?: ?string, notes?: ?string, order_date?: string, delivery_date?: ?string,
      *     actor_id?: ?string, actor_name?: ?string, ip_address?: ?string,
      *     lines: array<int, array{product_id: string, warehouse_id?: ?string, batch_no?: ?string, qty: int, unit: string, unit_price: float, discount_pct?: float, free_qty?: int}>,
@@ -50,7 +50,8 @@ class CreateSalesOrderService
     public function create(array $data): SalesOrder
     {
         $customer = Customer::findOrFail($data['customer_id']);
-        $isCredit = $data['pay_type'] === 'credit';
+        // A sale that names a payment method is a cash sale, paid on delivery; one that names none is on credit.
+        $isCredit = empty($data['payment_method_id']);
         $shippingCharged = $this->shippingIsCharged($data['tenant_id']);
         $shippingCost = round((float) ($data['shipping_cost'] ?? 0), 2);
 
@@ -68,7 +69,7 @@ class CreateSalesOrderService
         // The order's own warehouse is the first line's; every line carries its own.
         $warehouseId = $computedLines[0]['warehouse_id'];
 
-        $this->assertCanFulfil($customer, $data['pay_type'], $total, $computedLines, $warehouseId, $data['sales_rep_id'] ?? null);
+        $this->assertCanFulfil($customer, $isCredit, $total, $computedLines, $warehouseId, $data['sales_rep_id'] ?? null);
 
         return DB::transaction(function () use ($data, $customer, $computedLines, $warehouseId, $subtotal, $taxAmount, $invoiceDiscount, $total, $isCredit, $shippingCost, $shippingCharged) {
             $order = SalesOrder::create([
@@ -77,7 +78,7 @@ class CreateSalesOrderService
                 'sales_rep_id' => $data['sales_rep_id'],
                 'warehouse_id' => $warehouseId,
                 'status' => 'draft',
-                'pay_type' => $data['pay_type'],
+                'payment_method_id' => $data['payment_method_id'] ?? null,
                 // A grace period only means something on credit; a cash order is due at once.
                 'grace_period' => $isCredit ? ($data['grace_period'] ?? 0) : 0,
                 'due_date' => $isCredit && isset($data['grace_period'])
@@ -113,7 +114,7 @@ class CreateSalesOrderService
                 ]);
             }
 
-            if ($data['pay_type'] === 'credit' && $customer->utilizationAfter($total) >= self::CREDIT_WARNING_THRESHOLD) {
+            if ($isCredit && $customer->utilizationAfter($total) >= self::CREDIT_WARNING_THRESHOLD) {
                 Notification::create([
                     'tenant_id' => $data['tenant_id'],
                     'user_id' => $data['sales_rep_id'],
@@ -138,7 +139,7 @@ class CreateSalesOrderService
                 'new_values' => [
                     'customer_id' => $order->customer_id,
                     'total' => (string) $order->total,
-                    'pay_type' => $order->pay_type,
+                    'payment_method_id' => $order->payment_method_id,
                 ],
                 'ip_address' => $data['ip_address'] ?? null,
             ]);
@@ -226,9 +227,9 @@ class CreateSalesOrderService
      *
      * @param  array<int, array<string, mixed>>  $computedLines
      */
-    public function assertCanFulfil(Customer $customer, string $payType, float $total, array $computedLines, string $warehouseId, ?string $ownerId = null): void
+    public function assertCanFulfil(Customer $customer, bool $onCredit, float $total, array $computedLines, string $warehouseId, ?string $ownerId = null): void
     {
-        if ($payType === 'credit') {
+        if ($onCredit) {
             $this->enforceCreditLimit($customer, $total);
         }
 

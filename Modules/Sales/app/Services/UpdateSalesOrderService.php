@@ -44,7 +44,7 @@ class UpdateSalesOrderService
                 unset($data['warehouse_id']);
             }
 
-            $fields = $data + $locked->only(['customer_id', 'warehouse_id', 'pay_type', 'invoice_discount', 'invoice_discount_pct', 'shipping_cost']);
+            $fields = $data + $locked->only(['customer_id', 'warehouse_id', 'payment_method_id', 'invoice_discount', 'invoice_discount_pct', 'shipping_cost']);
             $discountPct = isset($fields['invoice_discount_pct']) ? (float) $fields['invoice_discount_pct'] : null;
             $discount = (float) $fields['invoice_discount'];
             // A flat discount sent now replaces a stored percentage, and the other way round.
@@ -71,7 +71,7 @@ class UpdateSalesOrderService
 
             $this->pricing->assertCanFulfil(
                 Customer::findOrFail($fields['customer_id']),
-                $fields['pay_type'],
+                $fields['payment_method_id'] === null,
                 $priced['total'],
                 $computedLines,
                 $computedLines[0]['warehouse_id'] ?? $fields['warehouse_id'],
@@ -83,7 +83,7 @@ class UpdateSalesOrderService
                 'invoice_discount' => $priced['discount'], 'invoice_discount_pct' => $discountPct,
             ]);
 
-            if ($fields['pay_type'] === 'cash') {
+            if ($fields['payment_method_id'] !== null) {
                 // A cash order is due at once, so a grace period has no meaning on it.
                 $changes['grace_period'] = 0;
                 $changes['due_date'] = null;

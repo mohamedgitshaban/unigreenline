@@ -71,11 +71,10 @@ class AccountController extends Controller
         $data = $request->validated();
         $data['tenant_id'] = $request->user()->tenant_id;
         $data['level'] = $this->levelFor($data['parent_id'] ?? null);
-        $data['accepts_payments'] ??= false;
 
         $account = Account::create($data);
 
-        $this->recordAudit($request, 'accounting', 'Account', $account, 'INSERT', null, $account->only(['code', 'name', 'type', 'parent_id', 'active', 'accepts_payments']));
+        $this->recordAudit($request, 'accounting', 'Account', $account, 'INSERT', null, $account->only(['code', 'name', 'type', 'parent_id', 'active']));
 
         return (new AccountResource($account->load(self::RELATIONS)))->response()->setStatusCode(201);
     }

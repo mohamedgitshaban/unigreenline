@@ -4,7 +4,7 @@ namespace Modules\Expenses\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Modules\Expenses\Models\Expense;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Expenses\Rules\ExpenseReceiptPath;
 
 class UpdateExpenseRequest extends FormRequest
@@ -35,7 +35,7 @@ class UpdateExpenseRequest extends FormRequest
             'warehouse_id' => ['nullable', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'supplier_id' => ['nullable', 'string', Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'payee' => ['nullable', 'string', 'max:255'],
-            'payment_method' => ['sometimes', Rule::in(array_keys(Expense::PAYMENT_ACCOUNT_CODES))],
+            'payment_method_id' => ['sometimes', 'string', PaymentMethods::rule($tenantId)],
             'expense_date' => ['sometimes', 'date'],
             'amount' => ['sometimes', 'decimal:0,2', 'min:0.01', 'max:999999999999.99'],
             'reference' => ['nullable', 'string', 'max:255'],

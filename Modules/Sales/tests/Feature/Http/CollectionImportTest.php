@@ -48,7 +48,8 @@ class CollectionImportTest extends TestCase
         $collection = Collection::query()->firstOrFail();
         $this->assertSame($invoice->id, $collection->invoice_id);
         $this->assertSame('1000.00', $collection->amount);
-        $this->assertSame('Bank Transfer', $collection->method);
+        $this->assertSame('Bank Transfer', $collection->paymentMethod->name);
+        $this->assertSame('1120', $collection->account->code);
         $this->assertSame('CL-0113-1', $collection->reference);
         $this->assertSame('partial', $invoice->fresh()->status);
         $this->assertSame('500.00', $invoice->fresh()->balance);
@@ -87,7 +88,7 @@ class CollectionImportTest extends TestCase
         $this->assertSame('300.00', Collection::query()->firstOrFail()->amount);
         $credit = CustomerCredit::query()->firstOrFail();
         $this->assertSame('700.00', $credit->amount);
-        $this->assertSame('Bank Transfer', $credit->method);
+        $this->assertSame('Bank Transfer', $credit->paymentMethod->name);
         $this->assertSame('CL-9', $credit->reference);
         $this->assertSame('700.00', $this->customer->fresh()->credit_balance);
         $this->assertSame('700.00', Account::query()->where('code', '2500')->firstOrFail()->balance);

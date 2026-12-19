@@ -11,8 +11,8 @@ Legend: **MUST** = the screen is wrong or breaks without it · **SHOULD** = need
 
 | | |
 |---|---|
-| Backend deploy | Three migrations run: `credit_days` on customers (also **rewrites every customer's `pay_terms` to `Cash`/`Credit`**), `po_number` / `batch_no` on purchase orders, and `is_cash` on invoices (flags existing cash invoices and **moves cash invoices that were `overdue` back to `outstanding`/`partial`**). The new permission `fixed-assets.import` needs the roles seeder/sync run. |
-| New permission | `fixed-assets.import` (Accountant/Owner/Administrator level — whoever can create assets). |
+| Backend deploy | Three migrations run: `credit_days` on customers (also **rewrites every customer's `pay_terms` to `Cash`/`Credit`**), `po_number` / `batch_no` on purchase orders, and `is_cash` on invoices (flags existing cash invoices and **moves cash invoices that were `overdue` back to `outstanding`/`partial`**), then **the payment-methods migrations** (§1a) which replace `is_cash` / `pay_type` / `method` / `accepts_payments`. The new permission `fixed-assets.import` needs the roles seeder/sync run. |
+| New permissions | `fixed-assets.import` (Accountant/Owner/Administrator level — whoever can create assets) and `payment-methods.view|create|update|delete` (run the roles sync). |
 | Changed permission | `collections.create` now also guards `POST /invoices/{id}/collect` and `GET /customers/{id}/open-invoices`. Anyone who could record a collection can use them; show the new buttons on `collections.create` (use `GET /api/v1/permissions` as today). |
 | Not changed yet | Removing the package unit / carton count (item 9) and the extra product-import columns (item 5b) are a separate piece of work. **Do not touch product/unit screens yet.** |
 
@@ -23,22 +23,50 @@ Legend: **MUST** = the screen is wrong or breaks without it · **SHOULD** = need
 **Why:** a cash customer showed a 4M "debt". Cash invoices were being summed as receivables and overdue.
 
 ### API changes
-- `Invoice` (list + show) gains `is_cash` (bool) and `awaiting_collection` (bool: cash, still owes, `outstanding`/`partial`).
+- `Invoice` (list + show) gains `awaiting_collection` (and, until §1a, `is_cash`) (bool: cash, still owes, `outstanding`/`partial`).
 - `status` of a cash invoice is **never `overdue`** (a nightly job used to flip it). Statuses stay `outstanding | partial | paid | overdue | void`.
-- `GET /invoices?filter[is_cash]=1` lists cash invoices (generic column filter; `filter[is_cash]=0` for credit).
+- 🔄 §1a: cash invoices are those with a payment method — `filter[payment_method_id][null]=0` lists them (`=1` for credit).
 - Customer statement `GET /customers/{id}/statement`: `summary.outstanding_total` **excludes cash**; new `summary.awaiting_collection_total`.
 - AR aging `GET /reports/ar-aging`: cash invoices are **no longer in `customers[]` or `grand_total`**; new top-level `awaiting_collection_total`.
-- Sales dashboard `GET /dashboards/sales`: `outstanding` and `overdue` KPIs exclude cash; **new KPI `key: "awaiting_collection"`** (label "Cash awaiting collection", currency, links to the invoices list with `filter[is_cash]=1&filter[status][in]=outstanding,partial`).
+- Sales dashboard `GET /dashboards/sales`: `outstanding` and `overdue` KPIs exclude cash; **new KPI `key: "awaiting_collection"`** (label "Cash awaiting collection", currency, links to the invoices list with `filter[payment_method_id][null]=0&filter[status][in]=outstanding,partial`).
 - Analytics dashboard: new `awaiting_collection` next to `outstanding_ar` / `overdue_amount` (both exclude cash now).
 - Customer `balance` is no longer moved by collecting, returning against, or voiding a cash invoice (a cash sale never raised it).
 
 ### Front-end to do
-- **MUST** Invoice status badge: if `is_cash && status` is `outstanding`/`partial` show **"Awaiting collection"** (neutral colour), not "Outstanding". Never show it red/"overdue".
+- **MUST** Invoice status badge: if the invoice has a payment method and `status` is `outstanding`/`partial` show **"Awaiting collection"** (neutral colour), not "Outstanding". Never show it red/"overdue".
 - **MUST** Anywhere you add up invoices yourself to show "customer owes", stop; use the API totals above. Cash invoices must not appear in a "debt"/"outstanding" number.
 - **MUST** Statement + AR aging screens: add an **"Awaiting collection (cash)"** figure from `awaiting_collection_total` beside outstanding. Do not add it into outstanding.
 - **SHOULD** Dashboard: render the new `awaiting_collection` card/KPI (cards are data-driven by `key`, so it may just need a label/icon mapping). Add the same card on the analytics dashboard.
-- **SHOULD** Invoices list: add a "Cash / Credit" filter (`filter[is_cash]`) and a cash chip on the row.
-- **SHOULD** Sales order form: backend does **not** yet force `pay_type` from the customer. When the chosen customer's `pay_terms` is `Cash`, preselect `pay_type = "cash"` (and ideally lock it). Without that a cash-only customer can still be sold on credit, which is the other way a "debt" appears.
+- **SHOULD** Invoices list: add a "Cash / Credit" filter (`filter[payment_method_id][null]`) and a cash chip on the row.
+- **SHOULD** Sales order form: backend does **not** yet force a payment method from the customer. When the chosen customer's `pay_terms` is `Cash`, preselect the default (cash) payment method (and ideally lock it). Without that a cash-only customer can still be sold on credit, which is the other way a "debt" appears.
+
+---
+
+## 1a. Payment methods replace every cash/credit/method field — **BREAKING**
+
+**Why:** payment was spelled five ways (`pay_type`, `is_cash`, `method`, `payment_method` strings, `accepts_payments` accounts). Now there is **one list** — `GET /api/v1/collections/payment-methods` — and every method is tied to a chart account, so the books always know where the money went.
+
+### What changed on the wire
+| Before | Now |
+|---|---|
+| Sales order `pay_type: "cash" \| "credit"` | `payment_method_id` — a method = **cash sale**; **omitted / `null` = on credit**. Responses carry `payment_method: { id, name, kind }` or `null`. |
+| Invoice `is_cash` | gone. A cash invoice is one whose `payment_method` is not `null`. `awaiting_collection` stays. `filter[is_cash]=1` → `filter[payment_method_id][null]=0` (credit: `=1`). |
+| Collection / `collect` / customer payment `method` + `account_id` | `payment_method_id` (**required** on `POST /collections` and `POST /customers/{id}/collections`; optional on `POST /invoices/{id}/collect`, default Cash). Responses: `payment_method` and `account`. |
+| Statement rows, customer credits `method` | `payment_method: { id, name, kind }` (`null` for credit created by goods returned, and for settlements given as goods). |
+| Supplier payment `method`: `cash\|bank` | `payment_method_id` (required); responses carry `payment_method`. |
+| Expense `payment_method: "cash"\|"bank"` | `payment_method_id` (required). |
+| Payroll run pay `payment_method: "cash"\|"bank"` | `payment_method_id` (required); the run's `payment_method` is an object. |
+| `GET /collections/payment-methods` → `{ data: [{id, code, name, method, default}], methods: [...] }` | `{ data: [{ id, name, kind, active, is_cash, default, account: {id, code, name} }] }`, paginated; users without `collections.view` get `{id, name}` only. |
+| Chart-of-accounts `accepts_payments` | removed. Methods are managed at `GET/POST/PUT/DELETE /payment-methods`. |
+| Collections import column `Method` | still there, but it is the **name of a payment method**; unknown names are a row error. |
+
+### Front-end to do
+- **MUST** Every payment form (collection, customer payment, order, supplier payment, expense, payroll pay): one **Payment method** select filled from `GET /collections/payment-methods`, sending `payment_method_id`. Preselect `default: true`; never hard-code the names.
+- **MUST** Sales order form: replace the cash/credit toggle. "On credit" = no method; picking a method makes it a cash sale (no credit-limit check, awaiting collection). Drop `pay_type` from the payload.
+- **MUST** Invoice list/detail: replace `is_cash` with `payment_method !== null`; the "Cash / Credit" filter uses `filter[payment_method_id][null]`.
+- **MUST** Show `payment_method.name` where `method` / `payment_method` strings were shown (receipts, statements, expense and supplier-payment lists).
+- **SHOULD** A **Payment methods** admin screen (list / create / edit / retire) on `/payment-methods` — name, kind, and the chart account it posts to; Cash must stay active (**422** on `kind` otherwise); delete is **409** while the method is in use, so offer "retire" (`active: false`).
+- **SHOULD** Chart-of-accounts: remove the "Accepts payments" checkbox; an account used by a method cannot be deactivated or retyped (**422** on `active` / `type`).
 
 ---
 
@@ -52,18 +80,13 @@ Legend: **MUST** = the screen is wrong or breaks without it · **SHOULD** = need
 
 `POST /invoices/{id}/collect` optional body (every field optional):
 ```json
-{ "amount": 120, "method": "Bank Transfer", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
+{ "amount": 120, "payment_method_id": "01m...", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
 ```
-`method`: `Cash | Bank Transfer | Cheque | Credit Card | Other`.
+🔄 §1a: `payment_method_id` replaces `method` / `account_id`.
 422s come back as `{ "message": "…" }` (not per-field): invoice already paid → `This invoice is already fully paid.`; void → `A void invoice cannot be collected.`; `amount` above the balance → a message saying so. Show `message` in a toast/alert.
 
-### The collection form's "paid into" and method dropdowns
-`GET /api/v1/collections/payment-methods` (`collections.view`) → `{ "data": [ { "id", "code": "1110", "name": "Cash", "method": "Cash", "default": true }, { …"1120" "Bank"… }, …any till/bank/wallet the company added… ], "methods": ["Cash","Bank Transfer","Cheque","Credit Card","Other"] }`.
-- **Paid into** select ← `data` (show `name`, preselect `default: true`); send the chosen `id` as `account_id`.
-- **Method** select ← `methods`; preselect the chosen account's `method`; send it as `method` (it can be left out when `account_id` is sent — the account's usual method is used).
-- Do not hard-code either list: accounts come from the company's chart of accounts, so a new bank account appears without a release.
-- A collection (`GET /collections`, `/collections/{id}`, and the create responses) now carries `account: { id, code, name }`.
-- **Chart-of-accounts screen:** accounts now have `accepts_payments` (boolean) on read, create and update — a checkbox "Accepts payments (shows on the collection form)", only for asset accounts. Cash and Bank are on and cannot be switched off (**422** on `accepts_payments`).
+### The collection form's payment-method dropdown
+🔄 Superseded by §1a: one **Payment method** select from `GET /api/v1/collections/payment-methods`, sending `payment_method_id`. The collection response carries `payment_method` and `account: { id, code, name }`. There is no separate "paid into" / "method" pair any more.
 
 ### Changed endpoints
 - `POST /api/v1/collections` accepts optional **`customer_id`**. When sent, `invoice_id` must belong to that customer, otherwise **422 on `invoice_id`** ("This invoice does not belong to the chosen customer."). Send both from the new form.
@@ -174,6 +197,6 @@ Response is the standard import shape — success: `{ created, updated, skipped,
 7. Fixed assets import (§7).
 
 ## 10. Open points for the product owner
-- Backend does not force `pay_type` from the customer's terms (§1, last bullet). A rule "cash customer ⇒ cash order only" would need a business decision.
+- Backend does not force a payment method from the customer's terms (§1, last bullet). A rule "cash customer ⇒ cash order only" would need a business decision.
 - Customers whose `balance` was inflated by imported cash invoices *before* this change keep that stored balance; it is not recalculated.
 - Product package-unit / carton removal and the extra product-import columns are still to be designed.

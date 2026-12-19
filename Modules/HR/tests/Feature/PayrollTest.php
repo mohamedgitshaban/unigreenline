@@ -277,12 +277,12 @@ class PayrollTest extends HrTestCase
         $this->putJson("/api/v1/payroll-runs/{$run->id}/recalculate")->assertUnprocessable();
         $this->deleteJson("/api/v1/payroll-runs/{$run->id}")->assertUnprocessable();
 
-        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method' => 'bank', 'payment_date' => '2026-10-01'])->assertOk()->assertJsonPath('data.status', 'paid');
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'payment_date' => '2026-10-01'])->assertOk()->assertJsonPath('data.status', 'paid');
 
         $this->assertSame('0.00', $this->balance('2200'));      // salaries payable cleared
         $this->assertSame('-2700.00', $this->balance('1120'));  // bank down by the net pay
         $this->assertSame('300.00', $this->balance('2210'));    // still owed to the authorities
-        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method' => 'cash'])->assertUnprocessable()->assertJsonPath('message', 'This payroll run has already been paid.');
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => $this->paymentMethodId($this->tenant)])->assertUnprocessable()->assertJsonPath('message', 'This payroll run has already been paid.');
     }
 
     public function test_a_run_cannot_be_paid_before_it_is_approved_and_a_draft_can_be_deleted(): void
@@ -291,8 +291,8 @@ class PayrollTest extends HrTestCase
         $run = $this->generate();
         $this->actingAsRole('HR Manager');
 
-        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method' => 'cash'])->assertUnprocessable()->assertJsonPath('message', 'Approve the payroll run before paying it.');
-        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method' => 'cheque'])->assertUnprocessable()->assertJsonValidationErrors('payment_method');
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => $this->paymentMethodId($this->tenant)])->assertUnprocessable()->assertJsonPath('message', 'Approve the payroll run before paying it.');
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => 'not-a-method'])->assertUnprocessable()->assertJsonValidationErrors('payment_method_id');
         $this->deleteJson("/api/v1/payroll-runs/{$run->id}")->assertNoContent();
         $this->assertSame(0, Payslip::query()->count());
     }

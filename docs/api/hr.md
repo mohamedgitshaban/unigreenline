@@ -413,7 +413,7 @@ The factors (30 days, ×1.5) are in `Modules/HR/config/config.php`.
   "id": "01m...", "period": "2026-09", "period_start": "2026-09-01", "period_end": "2026-09-30",
   "status": "draft", "employees_count": 12,
   "total_earned": "118400.00", "total_withheld": "21300.00", "total_net": "97100.00",
-  "journal_entry_id": null, "payment_journal_entry_id": null, "payment_method": null, "paid_at": null,
+  "journal_entry_id": null, "payment_journal_entry_id": null, "payment_method": null, "paid_at": null,  // once paid: { "id", "name", "kind" }
   "approved_by": null, "approved_at": null, "notes": null,
   "created_by": { "id": "01m...", "name": "Rana" }, "created_at": "..."
 }
@@ -467,11 +467,11 @@ dated the last day of the period. **422** "Only a draft payroll run can be appro
 Requires `payroll-runs.pay`.
 
 ```json
-{ "payment_method": "bank", "payment_date": "2026-10-01" }
+{ "payment_method_id": "01m...", "payment_date": "2026-10-01" }
 ```
 
-`payment_method`: `cash` (account 1110) or `bank` (1120); `payment_date` defaults to today.
-Posts **Dr 2200 Salaries Payable / Cr Cash or Bank** for `total_net`. **422**
+🔄 `payment_method_id` (required): one of the company's active payment methods, which replaces the old `cash` / `bank` string; `payment_date` defaults to today.
+Posts **Dr 2200 Salaries Payable / Cr the method's account** for `total_net`. **422**
 "Approve the payroll run before paying it." / "This payroll run has already been paid."
 
 > The tax and insurance sitting in `2210` are paid to the authorities with a

@@ -5,6 +5,7 @@ namespace Modules\HR\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Services\AuditLogService;
 use Modules\HR\Exceptions\HrRuleException;
 use Modules\HR\Models\PayrollRun;
@@ -77,10 +78,11 @@ class PayrollApprovalService
     /**
      * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
      */
-    public function pay(PayrollRun $run, string $method, ?string $paymentDate = null, array $actor = []): PayrollRun
+    public function pay(PayrollRun $run, string $paymentMethodId, ?string $paymentDate = null, array $actor = []): PayrollRun
     {
-        return DB::transaction(function () use ($run, $method, $paymentDate, $actor) {
+        return DB::transaction(function () use ($run, $paymentMethodId, $paymentDate, $actor) {
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+            $method = PaymentMethods::resolve($locked->tenant_id, $paymentMethodId);
 
             if ($locked->status === 'paid') {
                 throw new HrRuleException('This payroll run has already been paid.');
@@ -99,7 +101,7 @@ class PayrollApprovalService
                 "Payroll {$locked->period} paid",
                 [
                     ['account_code' => '2200', 'debit' => $net],
-                    ['account_code' => PayrollRun::PAYMENT_ACCOUNT_CODES[$method], 'credit' => $net],
+                    ['account_code' => $method->account->code, 'credit' => $net],
                 ],
                 $actor['actor_id'] ?? null,
                 $date,
@@ -107,12 +109,12 @@ class PayrollApprovalService
 
             $locked->update([
                 'status' => 'paid',
-                'payment_method' => $method,
+                'payment_method_id' => $method->id,
                 'paid_at' => $date,
                 'payment_journal_entry_id' => $entry?->id,
             ]);
 
-            $this->record($locked, 'UPDATE', ['approved'], ['status' => 'paid', 'payment_method' => $method], $actor);
+            $this->record($locked, 'UPDATE', ['approved'], ['status' => 'paid', 'payment_method_id' => $method->id], $actor);
 
             return $locked;
         });

@@ -4,7 +4,6 @@ namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\Models\Product;
-use Modules\Inventory\Models\Unit;
 
 /**
  * Writes a product's packaging ladder. The client sends it smallest unit
@@ -49,15 +48,5 @@ class ProductUnitService
     public function cartonQty(array $levels): int
     {
         return array_reduce(array_slice(array_values($levels), 1), fn (int $base, array $level) => $base * $level['contains'], 1);
-    }
-
-    /**
-     * Name of the smallest unit in a ladder, for defaulting `pack_unit`.
-     *
-     * @param  array<int, array{unit_id: string}>  $levels
-     */
-    public function smallestUnitName(array $levels): ?string
-    {
-        return Unit::query()->whereKey($levels[0]['unit_id'])->value('name');
     }
 }

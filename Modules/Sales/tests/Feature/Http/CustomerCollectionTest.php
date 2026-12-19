@@ -52,7 +52,7 @@ class CustomerCollectionTest extends TestCase
     {
         $this->travelTo('2026-11-10 09:00:00');
 
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 450, 'method' => 'Cash'])
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 450, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertCreated()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.invoice.id', $this->overdue->id)
@@ -70,7 +70,7 @@ class CustomerCollectionTest extends TestCase
 
     public function test_paying_exactly_what_is_owed_closes_every_invoice(): void
     {
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600, 'method' => 'Bank Transfer', 'reference' => 'TRX-9'])
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'reference' => 'TRX-9'])
             ->assertCreated()
             ->assertJsonCount(3, 'data');
 
@@ -80,14 +80,14 @@ class CustomerCollectionTest extends TestCase
 
     public function test_the_payment_date_can_be_set_to_an_earlier_day(): void
     {
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 50, 'method' => 'Cash', 'payment_date' => '2026-11-01'])
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 50, 'payment_method_id' => $this->paymentMethodId($this->tenant), 'payment_date' => '2026-11-01'])
             ->assertCreated()
             ->assertJsonPath('data.0.payment_date', '2026-11-01');
     }
 
     public function test_more_than_the_customer_owes_is_refused_and_nothing_changes(): void
     {
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600.01, 'method' => 'Cash'])
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600.01, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertUnprocessable()
             ->assertJsonPath('message', 'The amount is more than this customer owes (600.00).');
 
@@ -100,14 +100,14 @@ class CustomerCollectionTest extends TestCase
         $this->invoice(500, '2025-12-01', 'paid', balance: 0);
         $this->invoice(700, '2025-12-02', 'void', balance: 0);
 
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600, 'method' => 'Cash'])->assertCreated()->assertJsonCount(3, 'data');
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertCreated()->assertJsonCount(3, 'data');
     }
 
     public function test_the_amount_and_method_are_required(): void
     {
         $this->postJson("/api/v1/customers/{$this->customer->id}/collections", [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['amount', 'method']);
+            ->assertJsonValidationErrors(['amount', 'payment_method_id']);
     }
 
     public function test_a_role_without_collection_rights_is_forbidden(): void
@@ -116,14 +116,14 @@ class CustomerCollectionTest extends TestCase
         $user->assignRole('Customer Service');
         Sanctum::actingAs($user);
 
-        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 10, 'method' => 'Cash'])->assertForbidden();
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 10, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertForbidden();
     }
 
     public function test_another_companys_customer_is_not_found(): void
     {
         $stranger = Customer::factory()->create();
 
-        $this->postJson("/api/v1/customers/{$stranger->id}/collections", ['amount' => 10, 'method' => 'Cash'])->assertNotFound();
+        $this->postJson("/api/v1/customers/{$stranger->id}/collections", ['amount' => 10, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertNotFound();
     }
 
     private function invoice(float $total, ?string $dueDate, string $status, ?float $balance = null): Invoice

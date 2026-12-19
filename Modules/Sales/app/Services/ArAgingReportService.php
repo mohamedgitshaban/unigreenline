@@ -26,7 +26,7 @@ class ArAgingReportService
             ->get();
 
         // A cash customer's open invoice is money to pick up, not debt: it is reported on its own, outside the buckets.
-        [$cashInvoices, $invoices] = $invoices->partition(fn (Invoice $invoice) => $invoice->is_cash);
+        [$cashInvoices, $invoices] = $invoices->partition(fn (Invoice $invoice) => $invoice->isCashSale());
 
         $rows = $invoices->groupBy('customer_id')->map(function ($customerInvoices) {
             $buckets = ['current' => 0.0, 'days_1_30' => 0.0, 'days_31_60' => 0.0, 'days_61_90' => 0.0, 'days_90_plus' => 0.0];

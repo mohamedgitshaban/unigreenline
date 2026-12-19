@@ -33,6 +33,7 @@ class SalesOrderController extends Controller
 
     private const RELATIONS = [
         'customer',
+        'paymentMethod',
         'customer.salesRep',
         'customer.salesRep.roles.permissions',
         'customer.salesRep.permissions',
@@ -72,8 +73,8 @@ class SalesOrderController extends Controller
 
         if ($export = $this->exportIfRequested(
             $request, $query,
-            ['ID', 'Customer', 'Warehouse', 'Status', 'Pay Type', 'Subtotal', 'Tax', 'Total', 'Order Date'],
-            fn (SalesOrder $o) => [$o->id, $o->customer_id, $o->warehouse_id, $o->status, $o->pay_type, $o->subtotal, $o->tax_amount, $o->total, $o->order_date->toDateString()],
+            ['ID', 'Customer', 'Warehouse', 'Status', 'Payment Method', 'Subtotal', 'Tax', 'Total', 'Order Date'],
+            fn (SalesOrder $o) => [$o->id, $o->customer_id, $o->warehouse_id, $o->status, $o->paymentMethod?->name, $o->subtotal, $o->tax_amount, $o->total, $o->order_date->toDateString()],
             'sales-orders',
         )) {
             return $export;
@@ -293,7 +294,7 @@ class SalesOrderController extends Controller
             'tenant_id' => $source->tenant_id,
             'customer_id' => $source->customer_id,
             'sales_rep_id' => $this->defaultSalesRepId($request, $source->customer_id),
-            'pay_type' => $source->pay_type,
+            'payment_method_id' => $source->payment_method_id,
             'grace_period' => $source->grace_period,
             'shipping_cost' => (float) $source->shipping_cost,
             'notes' => $source->notes,

@@ -24,7 +24,7 @@ there are usually few enough accounts that one page covers it).
 ```json
 {
   "data": [
-    { "id": "01m...", "code": "1110", "name": "Cash", "type": "Asset", "level": 3, "parent_id": "01m...", "balance": "0.00", "active": true, "accepts_payments": true }
+    { "id": "01m...", "code": "1110", "name": "Cash", "type": "Asset", "level": 3, "parent_id": "01m...", "balance": "0.00", "active": true }
   ]
 }
 ```
@@ -38,10 +38,10 @@ A single account, same shape as a list row. **404** — the account belongs to a
 Requires `chart-of-accounts.create`. Adds an account to the chart.
 
 ```json
-{ "code": "6500", "name": "Fuel", "type": "Expense", "parent_id": "01m...", "active": true, "accepts_payments": false }
+{ "code": "6500", "name": "Fuel", "type": "Expense", "parent_id": "01m...", "active": true }
 ```
 
-🆕 `accepts_payments` (optional boolean, default `false`) marks an **asset** account money is received into — a till, bank or wallet. Those accounts, once active, are the choices on the collection form (`GET /collections/payment-methods`) and collections are booked to the one chosen. **422** on `accepts_payments` for a non-asset account or a system account other than Cash (1110) and Bank (1120); those two always accept payments and cannot be switched off.
+🔄 The `accepts_payments` flag is **gone**: which accounts take payments is now decided by [payment methods](#payment-methods), each tied to one account.
 
 `code` (unique per tenant, max 20 chars), `name` and `type`
 (`Asset`/`Liability`/`Equity`/`Revenue`/`Expense`) are required. `parent_id`
@@ -50,10 +50,10 @@ is level 1. **201** — the account. **422** on a duplicate code.
 
 ## `PUT /api/v1/chart-of-accounts/{id}` 🆕 NEW
 
-Requires `chart-of-accounts.update`. Partial update of `name`, `active`, 🆕 `accepts_payments`, `parent_id`
+Requires `chart-of-accounts.update`. Partial update of `name`, `active`, `parent_id`
 (cannot be itself), `code`, `type`. **`code` and `type` are frozen (422) for the
 system accounts below and for any account that already has journal lines** —
-postings and statements key on them. `balance` is never editable (only postings
+postings and statements key on them. 🆕 An account that a payment method uses cannot be deactivated or retyped away from Asset (**422** on `active` / `type`). `balance` is never editable (only postings
 move it). Audit-logged.
 
 ## `DELETE /api/v1/chart-of-accounts/{id}` 🆕 NEW
@@ -400,3 +400,30 @@ The schedule for terms typed in, without saving: `{ "data": [ {sequence, due_dat
 
 `GET /api/v1/invoices/{id}/print` and `GET /api/v1/collections/{id}/print` are available to the Accountant — see [Printing documents](./README.md#printing-documents--new).
 
+---
+
+## Payment methods
+
+🆕 **One list of ways to pay and be paid**, each tied to the chart account its money moves through. Collections, customer payments, sales orders (a method on the order means a cash sale), supplier payments, expenses and payroll runs all take a **`payment_method_id`** from here — the old `method`, `pay_type`, `is_cash`, `payment_method` strings and `accepts_payments` flag are gone.
+
+| Method | Permission |
+|---|---|
+| `GET /api/v1/payment-methods` | `payment-methods.view` — `filter[name]`, `filter[account.code]`, `sort_by`, `per_page` (default 50) |
+| `GET /api/v1/payment-methods/{id}` | `payment-methods.view` |
+| `POST /api/v1/payment-methods` | `payment-methods.create` |
+| `PUT /api/v1/payment-methods/{id}` | `payment-methods.update` |
+| `DELETE /api/v1/payment-methods/{id}` | `payment-methods.delete` |
+
+(The pick-list for forms is `GET /api/v1/collections/payment-methods` — see [sales.md](./sales.md#get-apiv1collectionspayment-methods--changed): active methods only, with `default`, and readable by anyone who may only look things up.)
+
+```json
+{ "id": "01m...", "name": "CIB transfer", "kind": "bank_transfer", "active": true, "is_cash": false,
+  "account": { "id": "01m...", "code": "1125", "name": "CIB Bank" } }
+```
+
+`POST` / `PUT` body: `name` (unique per company), `kind` (`cash`, `bank_transfer`, `cheque`, `credit_card`, `other`), `account_id` (an **active Asset** account of the company; system accounts other than Cash 1110 and Bank 1120 are refused), `active`.
+
+- Every company starts with **Cash** (1110) and **Bank Transfer, Cheque, Credit Card, Other** (all on Bank 1120). Accounts that had `accepts_payments` became methods when the migration ran.
+- The money side: a collection / customer payment debits the method's account (Cr Accounts Receivable); a supplier payment, an approved expense and a paid payroll run credit it. Several methods may share one account.
+- The **default** method (used when a call may omit it, e.g. `POST /invoices/{id}/collect`, imports) is the oldest active method of kind `cash`. The company must keep one: retiring or retyping the last active cash method is **422** on `kind`.
+- `DELETE` is **409** while any payment, order, invoice or expense still points at the method — set `active: false` to retire it instead.

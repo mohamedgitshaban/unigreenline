@@ -15,6 +15,7 @@ use Modules\Sales\Models\Delivery;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
+use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 /**
@@ -22,7 +23,7 @@ use Tests\TestCase;
  */
 class PrintDocumentsTest extends TestCase
 {
-    use RefreshDatabase;
+    use EnsuresLedgerAccounts, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -62,7 +63,7 @@ class PrintDocumentsTest extends TestCase
 
     public function test_an_invoice_prints_as_a_page_with_customer_lines_totals_and_payments(): void
     {
-        Collection::factory()->recycle([$this->tenant, $this->customer, $this->invoice])->create(['amount' => 400, 'method' => 'Cash', 'reference' => 'RCPT-9', 'payment_date' => '2026-10-02']);
+        Collection::factory()->recycle([$this->tenant, $this->customer, $this->invoice])->create(['amount' => 400, 'payment_method_id' => $this->paymentMethodId($this->tenant), 'reference' => 'RCPT-9', 'payment_date' => '2026-10-02']);
 
         $response = $this->get("/api/v1/invoices/{$this->invoice->id}/print")->assertOk();
 
@@ -121,7 +122,7 @@ class PrintDocumentsTest extends TestCase
 
     public function test_an_order_and_a_receipt_print_too(): void
     {
-        $collection = Collection::factory()->recycle([$this->tenant, $this->customer, $this->invoice])->create(['amount' => 400, 'method' => 'Bank Transfer', 'payment_date' => '2026-10-02']);
+        $collection = Collection::factory()->recycle([$this->tenant, $this->customer, $this->invoice])->create(['amount' => 400, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'payment_date' => '2026-10-02']);
 
         $this->get("/api/v1/sales-orders/{$this->order->id}/print")->assertOk()->assertSee('Sales order')->assertSee('Deliver before noon')->assertSee('Main Depot');
         $this->get("/api/v1/collections/{$collection->id}/print")->assertOk()->assertSee('Payment receipt')->assertSee('Bank Transfer')->assertSee('Amount received')->assertSee('400.00')->assertSee('Cashier');

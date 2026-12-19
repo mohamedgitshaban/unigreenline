@@ -31,7 +31,7 @@ class UpdateProductRequest extends FormRequest
                 'sometimes', 'string', 'max:100',
                 Rule::unique('products')->where('tenant_id', $tenantId)->ignore($product?->id),
             ],
-            'pack_unit' => ['sometimes', 'string', 'max:255'],
+            'pack_unit' => ['sometimes', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'carton_qty' => ['sometimes', 'integer', 'min:1'],
             'pack_cost_price' => ['sometimes', 'numeric', 'min:0'],
             'pack_selling_price' => ['sometimes', 'numeric', 'min:0'],

@@ -4,17 +4,17 @@ namespace Modules\Sales\Tests\Feature\Http;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
-use Modules\Accounting\Models\Account;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Models\Invoice;
+use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 class CollectionStoreTest extends TestCase
 {
-    use RefreshDatabase;
+    use EnsuresLedgerAccounts, RefreshDatabase;
 
     public function test_accountant_records_a_collection(): void
     {
@@ -24,8 +24,7 @@ class CollectionStoreTest extends TestCase
         $user->assignRole('Accountant');
         Sanctum::actingAs($user);
 
-        Account::factory()->recycle($tenant)->create(['code' => '1110', 'type' => 'Asset']);
-        Account::factory()->recycle($tenant)->create(['code' => '1200', 'type' => 'Asset']);
+        $this->ensureLedgerAccounts($tenant);
 
         $customer = Customer::factory()->recycle($tenant)->create();
         $invoice = Invoice::factory()->recycle([$tenant, $customer])->create(['total' => 500, 'balance' => 500, 'paid' => 0]);
@@ -33,7 +32,7 @@ class CollectionStoreTest extends TestCase
         $response = $this->postJson('/api/v1/collections', [
             'invoice_id' => $invoice->id,
             'amount' => 500,
-            'method' => 'Cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
         ]);
 
         $response->assertCreated();
@@ -55,7 +54,7 @@ class CollectionStoreTest extends TestCase
         $response = $this->postJson('/api/v1/collections', [
             'invoice_id' => $invoice->id,
             'amount' => 201,
-            'method' => 'Cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
         ]);
 
         $response->assertUnprocessable();
@@ -75,7 +74,7 @@ class CollectionStoreTest extends TestCase
         $response = $this->postJson('/api/v1/collections', [
             'invoice_id' => $invoice->id,
             'amount' => 100,
-            'method' => 'Cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
         ]);
 
         $response->assertForbidden();

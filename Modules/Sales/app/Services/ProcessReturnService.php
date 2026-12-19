@@ -160,7 +160,7 @@ class ProcessReturnService
             }
 
             // A cash invoice never raised the customer's balance, so goods returned against it must not lower what he owes on credit.
-            $onCashInvoice = $return->invoice_id !== null && Invoice::query()->whereKey($return->invoice_id)->where('is_cash', true)->exists();
+            $onCashInvoice = $return->invoice_id !== null && Invoice::query()->whereKey($return->invoice_id)->whereNotNull('payment_method_id')->exists();
 
             if ($receivable > 0 && $return->customer_id !== null && ! $onCashInvoice) {
                 $customer = Customer::query()->find($return->customer_id);
@@ -327,7 +327,6 @@ class ProcessReturnService
             'tenant_id' => $return->tenant_id,
             'customer_id' => $return->customer_id,
             'amount' => $amount,
-            'method' => 'Other',
             'reference' => $return->number,
             'payment_date' => $return->return_date,
             'notes' => "Credit for goods returned ({$return->number}) on an invoice that was already paid.",

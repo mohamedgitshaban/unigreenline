@@ -5,6 +5,7 @@ namespace Modules\Sales\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Support\DataScope;
 
 class UpdateSalesOrderRequest extends FormRequest
@@ -22,7 +23,8 @@ class UpdateSalesOrderRequest extends FormRequest
             'customer_id' => ['sometimes', 'string', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)],
             'sales_rep_id' => ['nullable', 'string', Rule::exists('users', 'id')->where('tenant_id', $tenantId)],
             'warehouse_id' => ['sometimes', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
-            'pay_type' => ['sometimes', Rule::in(['cash', 'credit'])],
+            // Null puts the order on credit; a method makes it a cash sale paid that way.
+            'payment_method_id' => ['sometimes', 'nullable', 'string', PaymentMethods::rule($tenantId)],
             'grace_period' => ['sometimes', 'integer', 'min:0'],
             'invoice_discount' => ['sometimes', 'numeric', 'min:0'],
             'invoice_discount_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],

@@ -23,7 +23,7 @@ class PayrollRunController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['createdBy', 'approvedBy'];
+    private const RELATIONS = ['createdBy', 'approvedBy', 'paymentMethod'];
 
     public function __construct(
         private readonly GeneratePayrollService $generate,
@@ -96,7 +96,7 @@ class PayrollRunController extends Controller
     {
         $this->assertTenant($request, $payrollRun);
 
-        $run = $this->approval->pay($payrollRun, $request->validated('payment_method'), $request->validated('payment_date'), $this->actor($request));
+        $run = $this->approval->pay($payrollRun, $request->validated('payment_method_id'), $request->validated('payment_date'), $this->actor($request));
 
         return new PayrollRunResource($run->load(self::RELATIONS));
     }

@@ -9,6 +9,7 @@ use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
+use Modules\Inventory\Models\Unit;
 use Modules\Purchasing\Models\Supplier;
 use Tests\TestCase;
 
@@ -21,6 +22,8 @@ class ProductBrandTest extends TestCase
 
     private Tenant $tenant;
 
+    private Unit $vial;
+
     private ProductCategory $category;
 
     protected function setUp(): void
@@ -30,6 +33,7 @@ class ProductBrandTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->tenant = Tenant::factory()->create();
         $this->category = ProductCategory::factory()->recycle($this->tenant)->create();
+        $this->vial = Unit::factory()->recycle($this->tenant)->create(['name' => 'Vial']);
         $user = User::factory()->recycle($this->tenant)->create();
         $user->assignRole('Warehouse Manager');
         Sanctum::actingAs($user);
@@ -82,7 +86,7 @@ class ProductBrandTest extends TestCase
         return $overrides + [
             'category_id' => $this->category->id,
             'name' => 'Product',
-            'pack_unit' => 'Vial',
+            'pack_unit' => $this->vial->id,
             'carton_qty' => 10,
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,

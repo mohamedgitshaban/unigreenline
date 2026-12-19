@@ -84,7 +84,7 @@ larger unit says how many of the previous one it holds:
   (**422** on `units.N.contains`); unit ids must be distinct and in your tenant;
   1–6 levels;
 - `carton_qty` is **derived** (here 10 × 3 = 30) — with `units` you no longer send
-  `carton_qty`/`pack_unit` (`pack_unit` defaults to the smallest unit's name);
+  `carton_qty`/`pack_unit` (`pack_unit` defaults to the smallest unit);
 - on update, `units` **replaces the whole ladder** and re-derives `carton_qty`.
 
 Product responses include (on show / index / store / update):
@@ -416,12 +416,12 @@ admin-only. The response also carries `min_selling_price_per_carton`.
 ```json
 {
   "category_id": "01m...", "supplier_id": null, "name": "Oxytetracycline 20% Injectable",
-  "sku": "PRD-00001", "pack_unit": "Vial 100ml", "carton_qty": 20,
+  "sku": "PRD-00001", "pack_unit": "01m...vial", "carton_qty": 20,
   "pack_cost_price": 45.00, "pack_selling_price": 65.00,
   "discount_pct": 0, "tax_pct": 14, "min_stock_cartons": 10, "reorder_level": 20
 }
 ```
-`sku` is unique. `category_id` must be a real category. 🔄 `brand` is **read-only**: it is the name of the product's supplier
+`sku` is unique. `category_id` must be a real category. 🔄 **`pack_unit` is the `id` of one of the company's units** (`GET /units`) — what the pack price is for; **422** on `pack_unit` for a name, an unknown id or another company's unit. It is required unless `units` is sent, in which case it defaults to the smallest unit. The product stores it, and every product response returns the whole unit (`pack_unit: { id, name, active }`), with or without a `units` ladder. Renaming the unit renames it everywhere; a unit that products are packed in cannot be deleted (**409**). 🔄 `brand` is **read-only**: it is the name of the product's supplier
 (`null` without one) and follows the supplier if it is renamed — anything sent as `brand` is ignored.
 
 **201/200 response fields** — (`pack_cost_price` / `cost_price` appear for Administrators only) `cost_price` and `selling_price` are computed
@@ -430,7 +430,7 @@ server-side (`pack_price × carton_qty`), always present, always in sync:
 {
   "id": "01m...", "category_id": "01m...", "supplier_id": null,
   "name": "Oxytetracycline 20% Injectable", "sku": "PRD-00001", "brand": "EgyVet",
-  "pack_unit": "Vial 100ml", "carton_qty": 20,
+  "pack_unit": { "id": "01m...vial", "name": "Vial 100ml", "active": true }, "carton_qty": 20,
   "pack_cost_price": "45.00", "pack_selling_price": "65.00", "min_selling_price": "50.00",
   "cost_price": "900.00", "selling_price": "1300.00", "min_selling_price_per_carton": "1000.00",
   "discount_pct": "0.00", "tax_pct": "14.00",
@@ -445,7 +445,7 @@ server-side (`pack_price × carton_qty`), always present, always in sync:
 ## `PUT /api/v1/products/{id}` 🔄 CHANGED
 
 Requires `products.update`. All fields optional. 🔄 Also accepts
-`min_selling_price` and `units` (replaces the whole ladder).
+`min_selling_price` and `units` (replaces the whole ladder). 🔄 `pack_unit` is a unit `id`, as on create; leave it out to keep the current one.
 
 ## `GET /api/v1/brands` 🆕 NEW
 

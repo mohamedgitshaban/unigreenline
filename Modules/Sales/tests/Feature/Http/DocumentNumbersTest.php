@@ -58,7 +58,7 @@ class DocumentNumbersTest extends TestCase
         $invoice = $this->getJson("/api/v1/sales-orders/{$second['id']}/invoices")->assertOk()->json('data.0');
         $this->assertSame('INV-000002', $invoice['number']);
 
-        $collection = $this->postJson('/api/v1/collections', ['invoice_id' => $invoice['id'], 'amount' => 100, 'method' => 'Cash'])
+        $collection = $this->postJson('/api/v1/collections', ['invoice_id' => $invoice['id'], 'amount' => 100, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertCreated()
             ->json('data');
         $this->assertSame('COL-000001', $collection['number']);
@@ -110,7 +110,7 @@ class DocumentNumbersTest extends TestCase
     {
         return $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertCreated()->json('data');
     }

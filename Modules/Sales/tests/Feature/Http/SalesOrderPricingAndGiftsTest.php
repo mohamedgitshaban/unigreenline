@@ -147,7 +147,7 @@ class SalesOrderPricingAndGiftsTest extends TestCase
 
         return $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($this->tenant),
             'lines' => $lines,
         ]);
     }

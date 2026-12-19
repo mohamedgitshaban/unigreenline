@@ -4,6 +4,7 @@ namespace Modules\HR\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 
 class PayrollRunResource extends JsonResource
 {
@@ -21,7 +22,7 @@ class PayrollRunResource extends JsonResource
             'total_net' => $this->total_net,
             'journal_entry_id' => $this->journal_entry_id,
             'payment_journal_entry_id' => $this->payment_journal_entry_id,
-            'payment_method' => $this->payment_method,
+            'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'paid_at' => $this->paid_at,
             'approved_by' => $this->approvedBy ? ['id' => $this->approvedBy->id, 'name' => $this->approvedBy->name] : null,
             'approved_at' => $this->approved_at,

@@ -28,7 +28,7 @@ class ProductController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, ManagesRecords, ServesLookups, Sortable;
 
-    private const RELATIONS = ['category', 'supplier', 'units.unit'];
+    private const RELATIONS = ['category', 'supplier', 'packUnit', 'units.unit'];
 
     private const BATCH_RELATIONS = [
         'warehouse',
@@ -117,11 +117,14 @@ class ProductController extends Controller
         $openingStock = $data['opening_stock'] ?? null;
         unset($data['units'], $data['opening_stock']);
 
+        // `pack_unit` is sent as the id of one of the company's units; the product keeps it as `pack_unit_id`.
+        $data['pack_unit_id'] = $data['pack_unit'] ?? $levels[0]['unit_id'] ?? null;
+        unset($data['pack_unit']);
+
         $data['sku'] = filled($data['sku'] ?? null) ? $data['sku'] : $this->codes->next($data['tenant_id']);
 
         if ($levels !== null) {
             $data['carton_qty'] = $this->productUnits->cartonQty($levels);
-            $data['pack_unit'] ??= $this->productUnits->smallestUnitName($levels);
         }
 
         $product = DB::transaction(function () use ($data, $levels, $openingStock, $request) {
@@ -162,6 +165,11 @@ class ProductController extends Controller
         $data = $request->validated();
         $levels = $data['units'] ?? null;
         unset($data['units']);
+
+        if (array_key_exists('pack_unit', $data)) {
+            $data['pack_unit_id'] = $data['pack_unit'];
+            unset($data['pack_unit']);
+        }
 
         $prevValues = $product->only(array_keys($data));
 

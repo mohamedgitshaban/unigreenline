@@ -13,11 +13,12 @@ use Modules\Expenses\Models\Expense;
 use Modules\Expenses\Models\ExpenseCategory;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Purchasing\Models\Supplier;
+use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 class ExpenseStoreTest extends TestCase
 {
-    use RefreshDatabase;
+    use EnsuresLedgerAccounts, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -49,7 +50,7 @@ class ExpenseStoreTest extends TestCase
             'category_id' => $category->id,
             'warehouse_id' => $warehouse->id,
             'supplier_id' => $supplier->id,
-            'payment_method' => 'bank',
+            'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'),
             'expense_date' => '2026-10-01',
             'amount' => '1250.50',
             'reference' => 'INV-77',
@@ -149,7 +150,7 @@ class ExpenseStoreTest extends TestCase
         $this->actingAsRole('Accountant');
 
         $this->postJson('/api/v1/expenses', [])
-            ->assertJsonValidationErrors(['category_id', 'payment_method', 'expense_date', 'amount']);
+            ->assertJsonValidationErrors(['category_id', 'payment_method_id', 'expense_date', 'amount']);
     }
 
     public function test_rejects_an_inactive_category(): void
@@ -196,7 +197,7 @@ class ExpenseStoreTest extends TestCase
     private function payload(array $overrides = []): array
     {
         return [
-            'payment_method' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($this->tenant),
             'expense_date' => '2026-10-01',
             'amount' => '100.00',
             ...$overrides,

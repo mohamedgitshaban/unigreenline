@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 use Modules\CRM\Http\Resources\CustomerResource;
 
 class InvoiceResource extends JsonResource
@@ -25,9 +26,10 @@ class InvoiceResource extends JsonResource
             'returned_total' => $this->returned_total,
             'balance' => $this->balance,
             'status' => $this->status,
-            // A cash customer's invoice: open until collected, never overdue, and not counted as debt.
-            'is_cash' => (bool) $this->is_cash,
-            'awaiting_collection' => (bool) $this->is_cash && in_array($this->status, ['outstanding', 'partial'], true) && (float) $this->balance > 0,
+            // A cash sale (it names a payment method) is open until collected, never overdue, and not counted as debt;
+            // a sale on credit has no payment method.
+            'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
+            'awaiting_collection' => $this->isCashSale() && in_array($this->status, ['outstanding', 'partial'], true) && (float) $this->balance > 0,
             // Invoices have no line items of their own — they mirror the
             // originating sales order's lines (spec has no invoice_lines table).
             // Paginated at GET /invoices/{id}/lines and /invoices/{id}/collections.
@@ -38,7 +40,7 @@ class InvoiceResource extends JsonResource
                 'id' => $collection->id,
                 'number' => $collection->number,
                 'amount' => $collection->amount,
-                'method' => $collection->method,
+                'payment_method' => $collection->relationLoaded('paymentMethod') ? PaymentMethodResource::summary($collection->paymentMethod) : null,
                 'reference' => $collection->reference,
                 'payment_date' => $collection->payment_date->toDateString(),
             ])),

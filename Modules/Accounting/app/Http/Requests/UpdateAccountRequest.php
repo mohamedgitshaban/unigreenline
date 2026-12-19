@@ -5,13 +5,11 @@ namespace Modules\Accounting\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
-use Modules\Accounting\Http\Requests\Concerns\ChecksPaymentFlag;
 use Modules\Accounting\Models\Account;
+use Modules\Accounting\Models\PaymentMethod;
 
 class UpdateAccountRequest extends FormRequest
 {
-    use ChecksPaymentFlag;
-
     public function authorize(): bool
     {
         return $this->user()->can('update', $this->route('account'));
@@ -28,7 +26,6 @@ class UpdateAccountRequest extends FormRequest
             'type' => ['sometimes', Rule::in(Account::TYPES)],
             'parent_id' => ['nullable', 'string', Rule::notIn([$account->id]), Rule::exists('chart_of_accounts', 'id')->where('tenant_id', $tenantId)],
             'active' => ['sometimes', 'boolean'],
-            'accepts_payments' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -48,13 +45,10 @@ class UpdateAccountRequest extends FormRequest
                     }
                 }
 
-                if ($validator->errors()->isEmpty()) {
-                    $this->checkPaymentFlag(
-                        $validator,
-                        $this->input('type', $account->type),
-                        $this->input('code', $account->code),
-                        $this->boolean('accepts_payments', $account->accepts_payments),
-                    );
+                $leavesPayments = ($this->has('type') && $this->input('type') !== 'Asset') || ($this->has('active') && ! $this->boolean('active'));
+
+                if ($validator->errors()->isEmpty() && $leavesPayments && PaymentMethod::query()->where('account_id', $account->id)->exists()) {
+                    $validator->errors()->add($this->has('type') ? 'type' : 'active', 'A payment method pays through this account: move the method to another account first.');
                 }
             },
         ];

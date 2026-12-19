@@ -28,7 +28,7 @@ class RepairReturnsTest extends TestCase
 
     public function test_it_only_lists_what_it_would_do_unless_told_to_apply(): void
     {
-        $invoice = $this->returnedAfterPayment(['is_cash' => true]);
+        $invoice = $this->returnedAfterPayment(['payment_method_id' => $this->paymentMethodId($this->tenant)]);
 
         $this->artisan('returns:repair')->assertSuccessful()->expectsOutputToContain('run again with --apply');
 
@@ -39,7 +39,7 @@ class RepairReturnsTest extends TestCase
 
     public function test_goods_returned_after_payment_move_from_receivables_to_customer_credit_once(): void
     {
-        $invoice = $this->returnedAfterPayment(['is_cash' => true]);
+        $invoice = $this->returnedAfterPayment(['payment_method_id' => $this->paymentMethodId($this->tenant)]);
 
         $this->artisan('returns:repair', ['--apply' => true])->assertSuccessful();
         $this->artisan('returns:repair', ['--apply' => true])->assertSuccessful()->expectsOutputToContain('nothing to repair');
@@ -71,7 +71,7 @@ class RepairReturnsTest extends TestCase
 
     public function test_a_return_that_already_became_customer_credit_is_left_alone(): void
     {
-        $invoice = $this->returnedAfterPayment(['is_cash' => true]);
+        $invoice = $this->returnedAfterPayment(['payment_method_id' => $this->paymentMethodId($this->tenant)]);
         CustomerCredit::factory()->recycle([$this->tenant, $invoice->customer])->create(['amount' => 750, 'reference' => ReturnRecord::query()->where('invoice_id', $invoice->id)->value('number')]);
 
         $this->artisan('returns:repair', ['--apply' => true])->assertSuccessful()->expectsOutputToContain('nothing to repair');
@@ -83,7 +83,7 @@ class RepairReturnsTest extends TestCase
     public function test_a_credit_customer_whose_balance_cannot_take_the_correction_back_is_left_for_a_person(): void
     {
         $customer = Customer::factory()->recycle($this->tenant)->create(['balance' => 0]);
-        $invoice = Invoice::factory()->recycle([$this->tenant, $customer])->create(['total' => 750, 'paid' => 750, 'balance' => 0, 'returned_total' => 750, 'status' => 'paid', 'is_cash' => false]);
+        $invoice = Invoice::factory()->recycle([$this->tenant, $customer])->create(['total' => 750, 'paid' => 750, 'balance' => 0, 'returned_total' => 750, 'status' => 'paid', 'payment_method_id' => null]);
         ReturnRecord::factory()->recycle($this->tenant)->create(['invoice_id' => $invoice->id, 'customer_id' => $customer->id, 'amount' => 750]);
 
         $this->artisan('returns:repair', ['--apply' => true])->assertSuccessful()->expectsOutputToContain('check by hand');

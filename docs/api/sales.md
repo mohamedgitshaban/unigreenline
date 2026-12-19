@@ -82,7 +82,7 @@ data with `?format=json`. See [Printing documents](./README.md#printing-document
 > the request example below.
 
 Requires `sales-orders.create`. Validates stock availability (FEFO, no deduction yet)
-and, for `pay_type: "credit"`, that the order wouldn't push the customer
+and, for an order **on credit** (no `payment_method_id`), that the order wouldn't push the customer
 over their `credit_limit` — **before writing anything**. A customer without a `credit_limit` (`null`) has unlimited credit and is never refused.
 
 **Request**
@@ -91,7 +91,7 @@ over their `credit_limit` — **before writing anything**. A customer without a 
   "customer_id": "01m...",
   "sales_rep_id": null,
   "warehouse_id": "01m...",
-  "pay_type": "credit",
+  "payment_method_id": null,
   "grace_period": 30,
   "invoice_discount": 0,
   "notes": null,
@@ -192,7 +192,7 @@ returns `warehouse_id` (its own or the order's), `unit_id`, `base_qty` and `is_g
   "order_total": 351.98
 }
 ```
-Only checked for `pay_type: "credit"` — cash orders never check this. When a
+Only checked for orders on credit (no `payment_method_id`) — cash orders never check this. When a
 credit order crosses **85%** utilization without exceeding it, a
 `credit_warning` notification is created for the order's sales rep (visible
 once the notifications endpoint ships).
@@ -218,7 +218,7 @@ optional `delivery` block:
 
 ```json
 {
-  "customer_id": "01m...", "warehouse_id": "01m...", "pay_type": "cash",
+  "customer_id": "01m...", "warehouse_id": "01m...", "payment_method_id": "01m...cash",
   "lines": [ { "product_id": "01m...", "qty": 4, "unit": "Carton", "unit_price": 100 } ],
   "delivery": {
     "driver": "Hassan", "delivery_date": "2026-10-12",
@@ -277,7 +277,7 @@ Partial update with the create fields. Header fields update in place; `lines`,
 if sent, **replace every line** and the order is re-priced and re-validated
 exactly as on create (credit limit, per-line-warehouse FEFO availability,
 minimum selling price, gift rules). If `lines` is omitted but the customer,
-warehouse, `pay_type` or `invoice_discount` change, totals and availability are
+warehouse, `payment_method_id` or `invoice_discount` change, totals and availability are
 re-checked against the existing lines. Audit-logged. **200** — the order. Another
 tenant's order is **404**.
 
@@ -327,7 +327,7 @@ repeats these):
    invoice total, Cr Sales Revenue (4100) for the subtotal, Cr VAT Payable
    (2300) for the tax (a zero-value side, e.g. tax-exempt, is simply
    omitted rather than posted as a $0 line).
-4. For `pay_type: "credit"` orders, the customer's AR `balance` increases by
+4. For orders on credit (no payment method), the customer's AR `balance` increases by
    the invoice total.
 5. 🔄 A second balanced entry books the **cost of goods sold**: Dr Cost of
    Goods Sold (5100) / Cr Inventory (1300) for the cost of the batches the
@@ -364,7 +364,7 @@ invoice-lines table) and `collections_count`.
     "issued_date": "2026-09-18", "due_date": null,
     "subtotal": "650.00", "tax_amount": "91.00", "total": "741.00",
     "paid": "300.00", "balance": "441.00", "status": "partial",
-    "is_cash": false, "awaiting_collection": false,
+    "payment_method": null, "awaiting_collection": false,
     "lines_count": 3,
     "collections_count": 1
   }
@@ -374,12 +374,12 @@ invoice-lines table) and `collections_count`.
 (paid ≥ total), 🆕 `returned` (nothing was paid and everything billed was returned: a fully returned invoice is no longer called `paid`), and `overdue` when a **credit** invoice's due date passes while it is unpaid (a scheduled command flips it). Invoices are never deleted, only voided — see
 `POST /invoices/{id}/void` below (`void` is a status).
 
-🆕 **Cash invoices are not debt.** An invoice from a cash sale (`is_cash: true` — the order's `pay_type` was `cash`, or an imported invoice of a
-customer whose `pay_terms` is `Cash`) stays open until it is collected, but it is **never `overdue`**, it is **left out of the customer's debt** (statement `outstanding_total`, the AR aging
+🆕 **Cash invoices are not debt.** An invoice from a cash sale (it carries a `payment_method` — the order named one, or it is an imported invoice of a
+customer whose `pay_terms` is `Cash`, which gets the company's cash method; a sale on credit has `payment_method: null`) stays open until it is collected, but it is **never `overdue`**, it is **left out of the customer's debt** (statement `outstanding_total`, the AR aging
 report, the dashboards' outstanding / overdue figures) and collecting it **does not touch the customer's credit `balance`**. It is reported separately as *awaiting
-collection* (`awaiting_collection: true` while it still owes something; `awaiting_collection_total` on the statement and AR aging, a "Cash awaiting collection" KPI on the sales dashboard). Existing invoices are flagged by the migration that adds `is_cash`; cash invoices that had been marked `overdue` go back to `outstanding` / `partial`.
+collection* (`awaiting_collection: true` while it still owes something; `awaiting_collection_total` on the statement and AR aging, a "Cash awaiting collection" KPI on the sales dashboard). There is no `is_cash` field any more: whether an invoice is a cash sale is whether it has a payment method. The migration gave every invoice that was flagged `is_cash` the company's Cash method.
 
-🆕 **`GET /invoices/{id}`** also lists the invoice's `collections` (`id`, `number`, `amount`, `method`, `reference`, `payment_date`, oldest first), so an invoice and its payments are seen together.
+🆕 **`GET /invoices/{id}`** also lists the invoice's `collections` (`id`, `number`, `amount`, `payment_method`, `reference`, `payment_date`, oldest first), so an invoice and its payments are seen together.
 
 ### `GET /api/v1/invoices/{id}/lines`, `/collections`
 
@@ -401,7 +401,7 @@ Invoices are never hard-deleted; this is their "delete". Requires `invoices.void
 - posts the **reversing journal entry**: Dr Sales Revenue (4100) + Dr VAT
   Payable (2300) / Cr Accounts Receivable (1200);
 - gives the receivable back off the customer's `balance` (for credit invoices, ordered or
-  imported; floored at 0). 🆕 A **cash** invoice (`is_cash`) never raised the balance, so voiding it leaves the balance alone.
+  imported; floored at 0). 🆕 A **cash** invoice (one with a payment method) never raised the balance, so voiding it leaves the balance alone.
 
 **422** if the invoice is already void, or if any money was collected against it
 (`paid > 0` / collections exist — deal with those first). 🔄 **422** too when the invoice's goods have already left the warehouse
@@ -431,7 +431,7 @@ given), `Issued Date`*, `Due Date`, `Subtotal`*, `Tax Amount`, `Paid`. Per row:
 A Sales Rep can only import invoices for their own customers. `paid` may not
 exceed the total.
 
-🆕 An invoice of a customer whose `pay_terms` is `Cash` is imported as a **cash invoice** (`is_cash`): it is never `overdue`, adds nothing to the customer's credit `balance`, and waits to be collected.
+🆕 An invoice of a customer whose `pay_terms` is `Cash` is imported as a **cash invoice** (it names the company's cash payment method): it is never `overdue`, adds nothing to the customer's credit `balance`, and waits to be collected.
 
 🆕 **The company's *Invoice Data* sheet** has one row per product line (`Invoice Number`, `Date`, `Customer Code`,
 `Product Code`, `Units`, `Price`, `Discount %`) and is read as whole documents, keeping the company's own numbers:
@@ -538,24 +538,24 @@ collections first); **goods were returned** against it. Another company's delive
 The collection form is **customer → invoice → collect**: pick the customer, list what he still owes with `GET /customers/{id}/open-invoices`, then either
 collect one invoice in one call (`POST /invoices/{id}/collect`) or record a payment on it (`POST /collections`).
 
-### `GET /api/v1/collections/payment-methods` 🆕 NEW
+### `GET /api/v1/collections/payment-methods` 🔄 CHANGED
 
-Requires `collections.view`. **Where a payment can be paid into** — fill the collection form from it. `data` is the company's chart-of-accounts asset accounts that accept payments (active ones, in code order); `methods` is the list of payment methods. Not paginated.
+**The one list of payment methods** — every form that takes or makes a payment (collections, customer payments, sales orders, supplier payments, expenses, payroll) fills its dropdown from here and sends the chosen **`payment_method_id`**. Requires `collections.view`; a signed-in user without it still gets the list, reduced to `id` and `name` (the same pick-list rule as `GET /warehouses`). Paginated (100 per page): only the company's **active** methods, by name.
 
 ```json
 {
   "data": [
-    { "id": "01m...", "code": "1110", "name": "Cash",     "method": "Cash",          "default": true  },
-    { "id": "01m...", "code": "1120", "name": "Bank",     "method": "Bank Transfer", "default": false },
-    { "id": "01m...", "code": "1125", "name": "CIB Bank", "method": "Bank Transfer", "default": false }
-  ],
-  "methods": ["Cash", "Bank Transfer", "Cheque", "Credit Card", "Other"]
+    { "id": "01m...", "name": "Bank Transfer", "kind": "bank_transfer", "active": true, "is_cash": false, "default": false,
+      "account": { "id": "01m...", "code": "1120", "name": "Bank" } },
+    { "id": "01m...", "name": "Cash", "kind": "cash", "active": true, "is_cash": true, "default": true,
+      "account": { "id": "01m...", "code": "1110", "name": "Cash" } }
+  ]
 }
 ```
 
-Every company starts with Cash (1110) and Bank (1120). An accountant adds a till, bank or wallet by creating an **asset** account in the chart with `accepts_payments: true` (see `POST /chart-of-accounts`); it appears here at once, and switching the flag off or deactivating the account removes it. `method` is the method a payment into that account is recorded as when none is sent (`Cash` for the Cash account, `Bank Transfer` for every other); `default` marks the account used when none is named.
+**Every method is tied to a chart account** (`account`): that is where its money goes — a collection debits it, a supplier payment, expense or payroll payment credits it. `kind` is `cash`, `bank_transfer`, `cheque`, `credit_card` or `other`; `default` marks the method used when a call may leave it out (the oldest active `cash` method). Every company starts with **Cash** (1110) and **Bank Transfer, Cheque, Credit Card, Other** (all on Bank 1120); the accounts that had been marked `accepts_payments` became methods of their own, and that flag is gone from the chart of accounts. Methods are managed with `GET/POST /payment-methods`, `GET/PUT/DELETE /payment-methods/{id}` — see [accounting.md](./accounting.md#payment-methods).
 
-Send the chosen account's `id` as **`account_id`** to `POST /collections`, `POST /invoices/{id}/collect` and `POST /customers/{id}/collections`; the money is booked there (Dr that account, Cr Accounts Receivable) and the collection says so in `account`. `method` is still sent as before (`Cheque`, `Credit Card`, …); with an `account_id` it can be left out. An `account_id` that is not on this list (another company's, inactive, not flagged, not an asset) is **422** on `account_id`.
+🔄 **Replaces** the `method` name (`Cash`, `Bank Transfer`, …) and `account_id` fields that the collection calls used to take: they are no longer read. A `payment_method_id` that is not on this list (another company's, retired, unknown) is **422** on `payment_method_id`.
 
 ### `GET /api/v1/customers/{id}/open-invoices` 🆕 NEW
 
@@ -565,14 +565,13 @@ their own orders. Another company's customer is **404**.
 
 ### `POST /api/v1/invoices/{id}/collect` 🆕 NEW
 
-Requires `collections.create`. **Collects an invoice without typing the payment out**: with no body it takes the whole remaining balance, in `Cash`, dated today.
+Requires `collections.create`. **Collects an invoice without typing the payment out**: with no body it takes the whole remaining balance, by the company's cash method, dated today.
 
 ```json
-{ "amount": 120, "method": "Bank Transfer", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
+{ "amount": 120, "payment_method_id": "01m...", "reference": "TRX-9", "payment_date": "2026-12-01", "notes": null }
 ```
 
-Every field is optional: `amount` (a partial payment; default the balance), `method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`, or the usual method of the `account_id` when one is sent),
-🆕 `account_id` (the chart account to pay into, from `GET /collections/payment-methods`; default Cash 1110 for `Cash`, otherwise Bank 1120), `reference`, `payment_date`, `notes`. It does exactly what `POST /collections` does (journal entry, invoice `paid` / `balance` / `status`, customer balance for credit invoices).
+Every field is optional: `amount` (a partial payment; default the balance), 🔄 `payment_method_id` (from `GET /collections/payment-methods`; default the `default` method — Cash — and the money goes to that method's account), `reference`, `payment_date`, `notes`. It does exactly what `POST /collections` does (journal entry, invoice `paid` / `balance` / `status`, customer balance for credit invoices).
 **201** — the collection. **422** — the invoice is already paid (`This invoice is already fully paid.`) or void (`A void invoice cannot be collected.`), or an `amount` above the balance. Another company's invoice is **404**.
 
 ### `POST /api/v1/customers/{id}/collections` 🆕 NEW
@@ -582,10 +581,10 @@ Requires `collections.create`. **One payment from a customer**, spread over his 
 journal entry and the aging report work as for a single-invoice payment.
 
 ```json
-{ "amount": 450, "method": "Cash", "account_id": null, "reference": null, "payment_date": null, "notes": null }
+{ "amount": 450, "payment_method_id": "01m...", "reference": null, "payment_date": null, "notes": null }
 ```
 
-🆕 `account_id` (optional) is the chart account the money is paid into, as on `POST /collections`; every collection created books to it. `method` may be left out when it is sent. `payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
+🔄 `payment_method_id` (**required**, from `GET /collections/payment-methods`) is how the customer paid; every collection created books to that method's account. `payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
 in the order they were paid. **422** — an `amount` larger than what the customer owes (`The amount is more than this customer owes
 (600.00).`) and nothing changes; a payment is never kept as credit on account. Another company's customer is **404**.
 
@@ -605,13 +604,13 @@ another rep's order. **404** — the collection belongs to another account.
 Requires `collections.import`. Multipart `file` — see
 [Importing from a spreadsheet](./README.md#importing-from-a-spreadsheet--new). Brings in payments received.
 Columns: `Date`*, `Customer Code` or `Customer` (name; **422** when two customers share it — give the code), `Amount`*,
-`Method` (`Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other`; default `Cash`), `Reference`, `Invoices`, `Notes`.
+`Method` (🔄 the **name of one of the company's payment methods** — `Cash`, `Bank Transfer`, … or one it added; default the cash method; an unknown name is a row error), `Reference`, `Invoices`, `Notes`.
 A row is **one payment from one customer**, spread over that customer's open invoices exactly as
 `POST /customers/{id}/collections` does — the invoices listed in `Invoices` (numbers separated by spaces or
 commas) first, then the others, each oldest first — with one collection per invoice, dated on the payment date
 (receipt, journal entry, invoice and customer balance). **A payment can exceed what the customer owes** (or the
 customer may owe nothing): the part with no invoice to settle is booked as **customer credit** — a
-`customer_credits` record, added to the customer's `credit_balance`, posted Dr Cash (1110) or Bank (1120) / Cr
+`customer_credits` record, added to the customer's `credit_balance`, posted Dr the payment method's account / Cr
 **Customer Credits (2500)** on the payment date — and listed in `warnings` so it can be looked at. (Something given
 instead of money — free goods, a discount — is not money received, so what it cannot settle is only left out, with a
 warning.) `Reference` is kept on every collection and credit of the payment; a row whose reference already exists
@@ -620,9 +619,9 @@ is skipped.
 The company's *Collection cycle* ledger is read as is (Arabic headings): only rows with something in *المحصل*
 (collected) are payments; the customer is found by name, told apart by *نوع العميل* (credit `آجل` / cash `نقدي`)
 when two share a name; *بيان* (statement) gives the method — `insta…`/bank = Bank Transfer, `voda…` = Other,
-`cheque` = Cheque, nothing or `cash` = Cash. A statement about a **return** (`مرتجع`) is skipped (the invoice
+`cheque` = Cheque, nothing or `cash` = Cash (each looked up among the company's payment methods). A statement about a **return** (`مرتجع`) is skipped (the invoice
 sheet's return documents already carry that credit); one about **something given instead of money** (free goods,
-bonus, discount, commission) settles the invoice as method `Other`, debited to Sales Revenue instead of Cash or
+bonus, discount, commission) settles the invoice with no payment method, debited to Sales Revenue instead of Cash or
 Bank. The journal entry of any collection is now dated on its `payment_date` (it used to be dated when it was typed
 in), and an invoice's balance after a payment keeps what returns already took off it.
 
@@ -637,15 +636,14 @@ invoice.
 
 **Request**
 ```json
-{ "invoice_id": "01m...", "amount": 300, "method": "Bank Transfer", "reference": null, "payment_date": "2026-09-18", "notes": null }
+{ "invoice_id": "01m...", "amount": 300, "payment_method_id": "01m...", "reference": null, "payment_date": "2026-09-18", "notes": null }
 ```
-`method`: `Cash`, `Bank Transfer`, `Cheque`, `Credit Card`, `Other` — required unless 🆕 `account_id` is sent (a chart account from `GET /collections/payment-methods`; then `method` defaults to that account's usual one). 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
+🔄 `payment_method_id` is **required** (a method from `GET /collections/payment-methods`); it replaces `method` and `account_id`. 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
 
 On success: the invoice's `paid`/`balance`/`status` update, the customer's
 AR `balance` decreases by `amount` (floored at 0 — never goes negative even
 if it's already less than the payment for some other reason; 🆕 **not** for a cash invoice, which never added to it), and a
-balanced journal entry posts: Dr the chosen 🆕 `account_id` account; with none, Dr Cash (1110) if `method` is `"Cash"`,
-otherwise Dr Bank (1120); Cr Accounts Receivable (1200). 🆕 The collection (and `GET /collections`, `/collections/{id}`) carries `account: { id, code, name }`.
+balanced journal entry posts: Dr the payment method's account (Cash 1110 for Cash, Bank 1120 for Bank Transfer, …); Cr Accounts Receivable (1200). 🔄 The collection (and `GET /collections`, `/collections/{id}`) carries `payment_method: { id, name, kind }` and `account: { id, code, name }`.
 
 **201** — the created collection.
 **422** — `amount` ≤ 0, `amount` exceeds the invoice's remaining balance,
@@ -747,7 +745,7 @@ Each line of `GET /invoices/{id}/lines` carries `returnable_qty`, so a form can 
 - **The invoice is updated:** `returned_total` rises by the credit and `balance` falls by what the customer still owed (status becomes `paid` when nothing is
   left owed — or `returned` when nothing was ever paid and the whole invoice came back), so AR aging and the customer balance agree. The customer's balance drops by the same amount.
 - 🆕 **Goods returned after the customer paid** (all or part of the invoice) are **customer credit**: the part of the credit that is beyond what was still owed is booked
-  Cr Customer Credits (2500) instead of Cr Receivable, recorded as a customer credit (`method: "Other"`, `reference` = the return number) and added to the customer's
+  Cr Customer Credits (2500) instead of Cr Receivable, recorded as a customer credit (no `payment_method` — it was never a payment —, `reference` = the return number) and added to the customer's
   `credit_balance`; it shows on the customer statement as a credit row. Applying that credit to a later invoice, or refunding it, is not built yet.
 - **Stock:** with `restocked: true` the goods go back into the batch the order took them from (the first one, unless the line names a
   `batch_no`), with the cost reversed. With `false` (damaged, expired) nothing moves.
@@ -802,9 +800,9 @@ two dates, with the totals.
     },
     "transactions": [
       { "type": "invoice", "id": "01m...", "number": "INV-000123", "date": "2026-11-05", "debit": "1000.00", "credit": "0.00",
-        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": "partial", "method": null, "reference": null, "return_type": null },
+        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": "partial", "payment_method": null, "reference": null, "return_type": null },
       { "type": "collection", "id": "01m...", "number": "COL-000045", "date": "2026-11-12", "debit": "0.00", "credit": "400.00",
-        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": null, "method": "Bank Transfer", "reference": "TRX-1", "return_type": null }
+        "invoice_id": "01m...", "invoice_number": "INV-000123", "status": null, "payment_method": { "id": "01m...", "name": "Bank Transfer", "kind": "bank_transfer" }, "reference": "TRX-1", "return_type": null }
     ]
   }
 }
@@ -815,9 +813,9 @@ two dates, with the totals.
 | `type` | What it is | Dated by | Column |
 |---|---|---|---|
 | `invoice` | an invoice issued (void invoices are left out) | `issued_date` | `debit` = the invoice total |
-| `collection` | a payment against an invoice | `payment_date` | `credit` = the amount; `method`, `reference`, and the invoice it paid |
+| `collection` | a payment against an invoice | `payment_date` | `credit` = the amount; `payment_method`, `reference`, and the invoice it paid |
 | `return` | goods the customer sent back (`return_type` says which kind) | `return_date` | `credit` = the credit note **including VAT** |
-| `credit` | money received that settles no invoice (an overpayment, an advance) | `payment_date` | `credit` = the amount; `method`, `reference` |
+| `credit` | money received that settles no invoice (an overpayment, an advance) | `payment_date` | `credit` = the amount; `payment_method` (none for a credit from goods returned), `reference` |
 
 A collection or a return is listed when **it** falls in the range, whichever invoice it belongs to — paying an old invoice this month shows up this month.
 

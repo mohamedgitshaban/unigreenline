@@ -20,7 +20,7 @@ class SupplierPaymentController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['supplier', 'createdBy'];
+    private const RELATIONS = ['supplier', 'createdBy', 'paymentMethod'];
 
     public function index(Request $request)
     {
@@ -35,7 +35,7 @@ class SupplierPaymentController extends Controller
         if ($export = $this->exportIfRequested(
             $request, $query,
             ['ID', 'Date', 'Supplier', 'Amount', 'Method', 'Reference', 'Purchase Order'],
-            fn (SupplierPayment $p) => [$p->id, $p->payment_date->toDateString(), $p->supplier?->name, $p->amount, $p->method, $p->reference, $p->purchase_order_id],
+            fn (SupplierPayment $p) => [$p->id, $p->payment_date->toDateString(), $p->supplier?->name, $p->amount, $p->paymentMethod?->name, $p->reference, $p->purchase_order_id],
             'supplier-payments',
         )) {
             return $export;

@@ -24,7 +24,7 @@ class FlipOverdueInvoices extends Command
     {
         $invoices = Invoice::query()
             ->whereIn('status', ['outstanding', 'partial'])
-            ->where('is_cash', false)
+            ->whereNull('payment_method_id')
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<', now())
             ->get();

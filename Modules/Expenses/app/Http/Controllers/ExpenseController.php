@@ -25,7 +25,7 @@ class ExpenseController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
-    private const RELATIONS = ['category.account', 'warehouse', 'supplier', 'createdBy', 'approvedBy'];
+    private const RELATIONS = ['category.account', 'paymentMethod', 'warehouse', 'supplier', 'createdBy', 'approvedBy'];
 
     public function __construct(
         private readonly CreateExpenseService $createExpense,
@@ -51,7 +51,7 @@ class ExpenseController extends Controller
             ['ID', 'Date', 'Category', 'Account', 'Amount', 'Payment Method', 'Status', 'Payee', 'Supplier', 'Warehouse', 'Reference', 'Description'],
             fn (Expense $e) => [
                 $e->id, $e->expense_date->toDateString(), $e->category->name, $e->category->account->code, $e->amount,
-                $e->payment_method, $e->status, $e->payee, $e->supplier?->name, $e->warehouse?->name, $e->reference, $e->description,
+                $e->paymentMethod?->name, $e->status, $e->payee, $e->supplier?->name, $e->warehouse?->name, $e->reference, $e->description,
             ],
             'expenses',
         )) {

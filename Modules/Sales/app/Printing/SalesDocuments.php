@@ -17,7 +17,7 @@ class SalesDocuments
 {
     public function invoice(Invoice $invoice): PrintableDocument
     {
-        $invoice->loadMissing(['tenant', 'customer', 'collections', 'salesOrder.salesRep', 'salesOrder.lines.product']);
+        $invoice->loadMissing(['tenant', 'customer', 'paymentMethod', 'collections.paymentMethod', 'salesOrder.salesRep', 'salesOrder.lines.product']);
         $order = $invoice->salesOrder;
         $money = PrintableDocument::money(...);
 
@@ -44,7 +44,7 @@ class SalesDocuments
                 'Due' => $invoice->due_date?->toDateString(),
                 'Order' => $order?->id,
                 'Sales rep' => $order?->salesRep?->name,
-                'Payment' => $order?->pay_type,
+                'Payment' => $invoice->paymentMethod?->name ?? 'Credit',
             ],
             parties: [$this->customerParty('Bill to', $invoice->customer)],
             tables: array_values(array_filter([
@@ -52,7 +52,7 @@ class SalesDocuments
                 $invoice->collections->isEmpty() ? null : [
                     'title' => 'Payments received',
                     'columns' => [['key' => 'date', 'label' => 'Date'], ['key' => 'method', 'label' => 'Method'], ['key' => 'reference', 'label' => 'Reference'], ['key' => 'amount', 'label' => 'Amount', 'align' => 'right']],
-                    'rows' => $invoice->collections->sortBy('payment_date')->map(fn (Collection $c) => ['date' => $c->payment_date->toDateString(), 'method' => $c->method, 'reference' => $c->reference, 'amount' => $money($c->amount)])->values()->all(),
+                    'rows' => $invoice->collections->sortBy('payment_date')->map(fn (Collection $c) => ['date' => $c->payment_date->toDateString(), 'method' => $c->paymentMethod?->name, 'reference' => $c->reference, 'amount' => $money($c->amount)])->values()->all(),
                 ],
             ])),
             totals: $totals,
@@ -64,14 +64,14 @@ class SalesDocuments
 
     public function salesOrder(SalesOrder $order): PrintableDocument
     {
-        $order->loadMissing(['tenant', 'customer', 'salesRep', 'warehouse', 'lines.product', 'lines.warehouse']);
+        $order->loadMissing(['tenant', 'customer', 'paymentMethod', 'salesRep', 'warehouse', 'lines.product', 'lines.warehouse']);
         $money = PrintableDocument::money(...);
 
         return new PrintableDocument(
             type: 'Sales order',
             number: $order->number ?? $order->id,
             company: $order->tenant->name,
-            meta: ['Ordered' => $order->order_date?->toDateString(), 'Sales rep' => $order->salesRep?->name, 'Payment' => $order->pay_type, 'Due' => $order->due_date?->toDateString()],
+            meta: ['Ordered' => $order->order_date?->toDateString(), 'Sales rep' => $order->salesRep?->name, 'Payment' => $order->paymentMethod?->name ?? 'Credit', 'Due' => $order->due_date?->toDateString()],
             parties: [$this->customerParty('Customer', $order->customer), ['title' => 'Ships from', 'lines' => [$order->warehouse?->name, $order->warehouse?->city]]],
             tables: [$this->orderLines($order, true)],
             totals: [
@@ -107,14 +107,14 @@ class SalesDocuments
 
     public function collection(Collection $collection): PrintableDocument
     {
-        $collection->loadMissing(['tenant', 'customer', 'invoice', 'collectedBy']);
+        $collection->loadMissing(['tenant', 'customer', 'invoice', 'collectedBy', 'paymentMethod']);
         $money = PrintableDocument::money(...);
 
         return new PrintableDocument(
             type: 'Payment receipt',
             number: $collection->number ?? $collection->id,
             company: $collection->tenant->name,
-            meta: ['Date' => $collection->payment_date->toDateString(), 'Method' => $collection->method, 'Reference' => $collection->reference, 'Invoice' => $collection->invoice_id, 'Received by' => $collection->collectedBy?->name],
+            meta: ['Date' => $collection->payment_date->toDateString(), 'Method' => $collection->paymentMethod?->name, 'Reference' => $collection->reference, 'Invoice' => $collection->invoice_id, 'Received by' => $collection->collectedBy?->name],
             parties: [$this->customerParty('Received from', $collection->customer)],
             tables: [[
                 'title' => null,

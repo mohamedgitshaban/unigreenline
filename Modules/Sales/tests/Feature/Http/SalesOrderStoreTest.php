@@ -11,11 +11,12 @@ use Modules\CRM\Models\Customer;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
+use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
 class SalesOrderStoreTest extends TestCase
 {
-    use RefreshDatabase;
+    use EnsuresLedgerAccounts, RefreshDatabase;
 
     public function test_sales_rep_creates_an_order_under_their_own_name(): void
     {
@@ -33,7 +34,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -60,7 +61,7 @@ class SalesOrderStoreTest extends TestCase
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
             'sales_rep_id' => $otherRep->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -86,7 +87,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -118,7 +119,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -140,7 +141,7 @@ class SalesOrderStoreTest extends TestCase
 
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -164,7 +165,7 @@ class SalesOrderStoreTest extends TestCase
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
             'warehouse_id' => $other->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $first->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],
@@ -185,7 +186,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
-            'pay_type' => 'cash',
+            'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
             ],

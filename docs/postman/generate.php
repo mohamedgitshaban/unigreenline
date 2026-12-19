@@ -492,10 +492,10 @@ $inventory = folder('Inventory', [
             'description' => "Requires `inventory.view`. The product's batches as a paginated list (default 10 per page) — use this instead of the nested `batches` on Get product when a product has many batches. Follow `links.next` for the next page. Supports the usual `search` (batch_no, warehouse name), `filter[...]` and `sort_by`; `sort_by=exp_date&sort_dir=asc` gives FEFO order. 404 for another tenant's product.",
         ]),
         chg(req('POST', 'Create product', '/products', [
-            'description' => "Requires `inventory.add`. `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
+            'description' => "Requires `inventory.add`. `pack_unit` is the id of one of the company's units (Units > Create unit saves one into `{{unit_id_packet}}`). `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
             // SKU is not one of the 6 seeded products' (PRD-00001..6) — a
             // real collision here is a 422 (unique per tenant).
-            'body' => ['category_id' => '{{category_id}}', 'supplier_id' => null, 'name' => 'Oxytetracycline 20% Injectable (Postman Demo)', 'sku' => 'POSTMAN-DEMO-0001', 'brand' => 'EgyVet', 'pack_unit' => 'Vial 100ml', 'carton_qty' => 20, 'pack_cost_price' => 45.00, 'pack_selling_price' => 65.00, 'min_selling_price' => 1.00, 'discount_pct' => 0, 'tax_pct' => 14, 'min_stock_cartons' => 10, 'reorder_level' => 20],
+            'body' => ['category_id' => '{{category_id}}', 'supplier_id' => null, 'name' => 'Oxytetracycline 20% Injectable (Postman Demo)', 'sku' => 'POSTMAN-DEMO-0001', 'brand' => 'EgyVet', 'pack_unit' => '{{unit_id_packet}}', 'carton_qty' => 20, 'pack_cost_price' => 45.00, 'pack_selling_price' => 65.00, 'min_selling_price' => 1.00, 'discount_pct' => 0, 'tax_pct' => 14, 'min_stock_cartons' => 10, 'reorder_level' => 20],
             'tests' => saveId('product_id'),
         ]), 'takes `min_selling_price` (per smallest unit, never above `pack_selling_price`; sales-order lines may not be priced below it) and an optional `units` packaging ladder (see Units). Cost fields (`pack_cost_price`, `cost_price`) are only returned to Administrators.'),
         chg(req('PUT', 'Update product', '/products/{{product_id}}', [
@@ -518,7 +518,7 @@ $inventory = folder('Inventory', [
         nw(req('GET', 'Download products import template', '/products/import-template', [
             'description' => 'Requires `inventory.add`. An .xlsx with the exact column headings and one example row.',
         ])),
-        ...deleteFlow('product', '/products', ['category_id' => '{{category_id}}', 'name' => 'Postman Delete Me Product', 'sku' => 'POSTMAN-DEL-0001', 'pack_unit' => 'Vial', 'carton_qty' => 10, 'pack_cost_price' => 1, 'pack_selling_price' => 2], 'deletable_product_id', '/products/{id}', 'Requires `inventory.delete`. 204. **409** if the product still has batches, order lines or transfers — set `active: false` instead.'),
+        ...deleteFlow('product', '/products', ['category_id' => '{{category_id}}', 'name' => 'Postman Delete Me Product', 'sku' => 'POSTMAN-DEL-0001', 'pack_unit' => '{{unit_id_packet}}', 'carton_qty' => 10, 'pack_cost_price' => 1, 'pack_selling_price' => 2], 'deletable_product_id', '/products/{id}', 'Requires `inventory.delete`. 204. **409** if the product still has batches, order lines or transfers — set `active: false` instead.'),
     ]),
     req('POST', 'Goods receipt (manual GRN)', '/inventory/grn', [
         'description' => 'Requires `inventory.add` + destination warehouse visibility. `exp_date` is required — never fabricated. Re-receiving the same `batch_no` for the same product+warehouse tops up quantity instead of duplicating the row.',
@@ -587,8 +587,8 @@ $sales = folder('Sales', [
             'description' => 'Same access as Get sales order. Paginated (10 per page by default) — follow `links.next`.',
         ]),
         req('POST', 'Create sales order', '/sales-orders', [
-            'description' => "Requires `sales.add`. Validates FEFO stock availability and (for `pay_type: credit`) the customer's credit limit **before writing anything** — 422 with a `shortfalls` or credit-limit-exceeded body otherwise. `unit: Pack` rounds a line's stock need up to whole cartons.",
-            'body' => ['customer_id' => '{{customer_id}}', 'sales_rep_id' => null, 'warehouse_id' => '{{warehouse_id}}', 'pay_type' => 'credit', 'grace_period' => 30, 'invoice_discount' => 0, 'notes' => null, 'order_date' => '2026-09-17', 'lines' => [['product_id' => '{{product_id}}', 'batch_no' => null, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65, 'discount_pct' => 5, 'free_qty' => 0]]],
+            'description' => "Requires `sales.add`. Validates FEFO stock availability and (for an order on credit — no `payment_method_id`) the customer's credit limit **before writing anything** — 422 with a `shortfalls` or credit-limit-exceeded body otherwise. `unit: Pack` rounds a line's stock need up to whole cartons.",
+            'body' => ['customer_id' => '{{customer_id}}', 'sales_rep_id' => null, 'warehouse_id' => '{{warehouse_id}}', 'payment_method_id' => null, 'grace_period' => 30, 'invoice_discount' => 0, 'notes' => null, 'order_date' => '2026-09-17', 'lines' => [['product_id' => '{{product_id}}', 'batch_no' => null, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65, 'discount_pct' => 5, 'free_qty' => 0]]],
             'tests' => saveId('sales_order_id'),
         ]),
         req('PUT', 'Update sales order status', '/sales-orders/{{sales_order_id}}/status', [
@@ -608,11 +608,11 @@ $sales = folder('Sales', [
         ]),
         nw(req('POST', 'Create sales order and deliver it (one call)', '/sales-orders/deliver', [
             'description' => 'Requires `sales.add` **and** `sales.edit`. Creates the order and delivers it in the same request — for a counter / van sale where the goods leave with the customer. Takes everything Create sales order takes (same stock, credit-limit, minimum-price, gift and per-line-warehouse rules) plus an optional `delivery` block (`driver`, `delivery_date`, `notes`, `invoice_data` = a file path from Sales > Deliveries > Upload delivery invoice). Atomic: stock is deducted (FEFO), the invoice and its journal entry are created, and the delivery is created already `delivered`; if anything fails nothing is saved. 201 with the order (`status: delivered`, `invoices_count`, `delivery`).',
-            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'pay_type' => 'cash', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]], 'delivery' => ['driver' => 'Postman Driver', 'delivery_date' => '2026-10-12', 'notes' => 'Delivered on the spot']],
+            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'payment_method_id' => '{{payment_method_id}}', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]], 'delivery' => ['driver' => 'Postman Driver', 'delivery_date' => '2026-10-12', 'notes' => 'Delivered on the spot']],
         ])),
         chg(req('POST', 'Create sales order (per-line warehouse + free gift)', '/sales-orders', [
             'description' => "Requires `sales.add`. Shows the new line options: `warehouse_id` per line (draw each line from a different warehouse — get the choices from Inventory > Product availability by warehouse), `is_gift: true` (sold at 0, no `unit_price` needed, draws only from free-gift stock received via Receive purchase order > free_gifts), and `unit_id` (order in any packaging unit of the product instead of `unit`). A non-gift line priced below the product's `min_selling_price` (per smallest unit, after discount) is a 422 on `lines.N.unit_price`. Saves the id into `{{gift_sales_order_id}}`.",
-            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'pay_type' => 'cash', 'lines' => [['product_id' => '{{product_id}}', 'warehouse_id' => '{{warehouse_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65], ['product_id' => '{{product_id}}', 'warehouse_id' => '{{warehouse_id}}', 'qty' => 1, 'unit' => 'Carton', 'is_gift' => true]]],
+            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'payment_method_id' => '{{payment_method_id}}', 'lines' => [['product_id' => '{{product_id}}', 'warehouse_id' => '{{warehouse_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65], ['product_id' => '{{product_id}}', 'warehouse_id' => '{{warehouse_id}}', 'qty' => 1, 'unit' => 'Carton', 'is_gift' => true]]],
             'tests' => saveId('gift_sales_order_id'),
         ]), 'lines accept `warehouse_id`, `unit_id` and `is_gift`; `unit` and `unit_price` are optional when `unit_id` / `is_gift` are used; minimum selling price is enforced.'),
         nw(req('GET', 'Next sales order number (preview)', '/sales-orders/next-number', [
@@ -623,7 +623,7 @@ $sales = folder('Sales', [
         ])),
         nw(req('POST', 'Quick sale (from invoices)', '/invoices/quick-sale', [
             'description' => 'Requires `sales-orders.quick-deliver`. The same call as Create sales order and deliver it, offered on the invoices screen: order, stock, invoice, journal entry and a delivered delivery in one step.',
-            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'pay_type' => 'cash', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]]],
+            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'payment_method_id' => '{{payment_method_id}}', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]]],
         ])),
         nw(req('PUT', 'Update sales order', '/sales-orders/{{gift_sales_order_id}}', [
             'description' => 'Requires `sales.edit` (+ ownership if Sales Rep). **Draft orders only** (else 422 "Only draft sales orders can be changed or deleted."). Header fields update in place; `lines`, if sent, **replace every line** and the order is re-priced and re-validated (credit limit, per-warehouse FEFO availability, minimum price). Audit-logged.',
@@ -659,7 +659,7 @@ $sales = folder('Sales', [
         ])),
         req('POST', 'Create sales order (to void its invoice)', '/sales-orders', [
             'description' => 'A throwaway cash order whose invoice the Void request below voids (the main invoice has collections against it, so it cannot be voided).',
-            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'pay_type' => 'cash', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]]],
+            'body' => ['customer_id' => '{{customer_id}}', 'warehouse_id' => '{{warehouse_id}}', 'payment_method_id' => '{{payment_method_id}}', 'lines' => [['product_id' => '{{product_id}}', 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 65]]],
             'tests' => saveId('voidable_sales_order_id'),
         ]),
         req('PUT', 'Invoice that order', '/sales-orders/{{voidable_sales_order_id}}/status', [
@@ -698,6 +698,18 @@ $sales = folder('Sales', [
         ]),
     ]),
     folder('Collections', [
+        req('GET', 'List payment methods', '/collections/payment-methods', [
+            'description' => 'Requires `collections.view` (anyone else gets `{id, name}` only). The one list of payment methods every payment form uses; each is tied to a chart account. Saves the default (cash) method into `{{payment_method_id}}` and the first non-cash one into `{{bank_payment_method_id}}`.',
+            'tests' => [
+                'if (pm.response.code === 200) {',
+                '    const methods = pm.response.json().data || [];',
+                '    const cash = methods.find(m => m.default) || methods[0];',
+                '    const other = methods.find(m => m.kind !== \'cash\');',
+                "    if (cash) { pm.collectionVariables.set('payment_method_id', cash.id); }",
+                "    if (other) { pm.collectionVariables.set('bank_payment_method_id', other.id); }",
+                '}',
+            ],
+        ]),
         req('GET', 'List collections', '/collections', [
             'query' => ['page' => 1, 'per_page' => 15, 'sort_by' => 'id', 'sort_dir' => 'desc', 'export' => 'csv'],
             'description' => 'Requires `sales.view` or `accounting.view` (+ ownership if Sales Rep).',
@@ -712,12 +724,12 @@ $sales = folder('Sales', [
         ])),
         req('POST', 'Record collection', '/collections', [
             'description' => "Requires `sales.add` or `accounting.add`. Records a payment against an invoice: updates the invoice's paid/balance/status, decreases the customer's AR balance, posts a balanced journal entry. 422 if amount ≤ 0, exceeds the remaining balance, or the invoice is already paid.",
-            'body' => ['invoice_id' => '{{invoice_id}}', 'amount' => 300, 'method' => 'Bank Transfer', 'reference' => null, 'payment_date' => '2026-09-18', 'notes' => null],
+            'body' => ['invoice_id' => '{{invoice_id}}', 'amount' => 300, 'payment_method_id' => '{{payment_method_id}}', 'reference' => null, 'payment_date' => '2026-09-18', 'notes' => null],
             'tests' => saveId('collection_id'),
         ]),
         nw(req('POST', 'Record collection by customer', '/customers/{{customer_id}}/collections', [
             'description' => 'Requires `collections.create`. One payment from a customer, spread over his open invoices oldest due date first; one collection per invoice paid. `payment_date` left out is today. 422 if the amount is more than he owes.',
-            'body' => ['amount' => 450, 'method' => 'Cash', 'reference' => null, 'payment_date' => null, 'notes' => null],
+            'body' => ['amount' => 450, 'payment_method_id' => '{{payment_method_id}}', 'reference' => null, 'payment_date' => null, 'notes' => null],
         ])),
         req('GET', 'Get collection', '/collections/{{collection_id}}', [
             'description' => 'Requires `sales.view` or `accounting.view` (+ ownership if Sales Rep).',
@@ -866,8 +878,8 @@ $purchasing = folder('Purchasing', [
     ]),
     nw(folder('Supplier payments', [
         nw(req('POST', 'Pay supplier', '/supplier-payments', [
-            'description' => 'Pays down what we owe a supplier: **Dr Accounts Payable (2100) / Cr Cash (1110) or Bank (1120)** and the supplier\'s balance moves toward zero. `method` is `cash` or `bank`; `purchase_order_id` is optional and informational (must be a received order of that supplier). 422 if nothing is owed or the amount exceeds what is owed — run after Receive purchase order so the supplier has a balance. Saves the id into `{{supplier_payment_id}}`.',
-            'body' => ['supplier_id' => '{{supplier_id}}', 'amount' => 10, 'method' => 'bank', 'payment_date' => '2026-10-18', 'reference' => 'TRF-POSTMAN', 'purchase_order_id' => null],
+            'description' => 'Pays down what we owe a supplier: **Dr Accounts Payable (2100) / Cr the account of the payment method** and the supplier\'s balance moves toward zero. `payment_method_id` comes from List payment methods; `purchase_order_id` is optional and informational (must be a received order of that supplier). 422 if nothing is owed or the amount exceeds what is owed — run after Receive purchase order so the supplier has a balance. Saves the id into `{{supplier_payment_id}}`.',
+            'body' => ['supplier_id' => '{{supplier_id}}', 'amount' => 10, 'payment_method_id' => '{{bank_payment_method_id}}', 'payment_date' => '2026-10-18', 'reference' => 'TRF-POSTMAN', 'purchase_order_id' => null],
             'tests' => saveId('supplier_payment_id'),
         ])),
         nw(req('GET', 'List supplier payments', '/supplier-payments', [
@@ -1120,8 +1132,8 @@ $expenses = folder('Expenses', [
             'description' => 'Requires `expenses.add`. An .xlsx with the exact column headings and one example row.',
         ])),
         req('POST', 'Create expense', '/expenses', [
-            'description' => 'Requires `expenses.add` (Accountant, Purchasing). Always starts as `draft` — nothing is posted to the journal until approval. `payment_method` is `cash` or `bank` (decides whether approval credits 1110 Cash or 1120 Bank). `warehouse_id`, `supplier_id`, `payee`, `reference`, `description` and `receipt_path` are optional; `receipt_path` must come from Upload receipt (same tenant, not already attached to another expense).',
-            'body' => ['category_id' => '{{expense_category_id}}', 'warehouse_id' => '{{warehouse_id}}', 'supplier_id' => '{{supplier_id}}', 'payee' => null, 'payment_method' => 'cash', 'expense_date' => '2026-10-01', 'amount' => '1250.50', 'reference' => 'INV-77', 'description' => 'Office rent — October', 'receipt_path' => '{{expense_receipt_path}}'],
+            'description' => 'Requires `expenses.add` (Accountant, Purchasing). Always starts as `draft` — nothing is posted to the journal until approval. `payment_method_id` comes from Collections > List payment methods (its account is the one approval credits). `warehouse_id`, `supplier_id`, `payee`, `reference`, `description` and `receipt_path` are optional; `receipt_path` must come from Upload receipt (same tenant, not already attached to another expense).',
+            'body' => ['category_id' => '{{expense_category_id}}', 'warehouse_id' => '{{warehouse_id}}', 'supplier_id' => '{{supplier_id}}', 'payee' => null, 'payment_method_id' => '{{payment_method_id}}', 'expense_date' => '2026-10-01', 'amount' => '1250.50', 'reference' => 'INV-77', 'description' => 'Office rent — October', 'receipt_path' => '{{expense_receipt_path}}'],
             'tests' => saveId('expense_id'),
         ]),
         req('GET', 'List expenses', '/expenses', [
@@ -1143,7 +1155,7 @@ $expenses = folder('Expenses', [
         ]),
         req('POST', 'Create expense (to reject)', '/expenses', [
             'description' => 'A second draft for Reject expense below — the one above is approved by now.',
-            'body' => ['category_id' => '{{expense_category_id}}', 'payment_method' => 'bank', 'expense_date' => '2026-10-02', 'amount' => '80.00', 'payee' => 'Taxi', 'description' => 'Postman demo — rejected by the next request'],
+            'body' => ['category_id' => '{{expense_category_id}}', 'payment_method_id' => '{{bank_payment_method_id}}', 'expense_date' => '2026-10-02', 'amount' => '80.00', 'payee' => 'Taxi', 'description' => 'Postman demo — rejected by the next request'],
             'tests' => saveId('rejectable_expense_id'),
         ]),
         req('POST', 'Reject expense', '/expenses/{{rejectable_expense_id}}/reject', [
@@ -1152,7 +1164,7 @@ $expenses = folder('Expenses', [
         ]),
         req('POST', 'Create expense (to delete)', '/expenses', [
             'description' => 'A throwaway draft for Delete expense below.',
-            'body' => ['category_id' => '{{expense_category_id}}', 'payment_method' => 'cash', 'expense_date' => '2026-10-03', 'amount' => '15.00', 'description' => 'Postman demo — deleted by the next request'],
+            'body' => ['category_id' => '{{expense_category_id}}', 'payment_method_id' => '{{payment_method_id}}', 'expense_date' => '2026-10-03', 'amount' => '15.00', 'description' => 'Postman demo — deleted by the next request'],
             'tests' => saveId('deletable_expense_id'),
         ]),
         req('DELETE', 'Delete expense', '/expenses/{{deletable_expense_id}}', [
@@ -1282,7 +1294,7 @@ $manufacturing = nw(folder('Manufacturing', [
     folder('Bills of materials', [
         req('POST', 'Create finished product', '/products', [
             'description' => 'Existing endpoint — the finished good the BOM below makes. Saves the id into `{{finished_product_id}}`.',
-            'body' => ['category_id' => '{{category_id}}', 'name' => 'Postman Finished Good', 'sku' => 'POSTMAN-FG-0001', 'pack_unit' => 'Bottle', 'carton_qty' => 10, 'pack_cost_price' => 10, 'pack_selling_price' => 20],
+            'body' => ['category_id' => '{{category_id}}', 'name' => 'Postman Finished Good', 'sku' => 'POSTMAN-FG-0001', 'pack_unit' => '{{unit_id_packet}}', 'carton_qty' => 10, 'pack_cost_price' => 10, 'pack_selling_price' => 20],
             'tests' => saveId('finished_product_id'),
         ]),
         chg(req('POST', 'Create BOM', '/boms', [
@@ -1716,8 +1728,8 @@ $hr = nw(folder('HR', [
             'description' => 'Locks the run and **posts to the chart of accounts**: Dr 6100 Salaries Expense / Cr 2210 Payroll Taxes & Insurance Payable / Cr 2200 Salaries Payable, dated the last day of the period. Draft only (422). Needs accounts 6100, 2200 and 2210 (run AccountSeeder).',
         ])),
         nw(req('POST', 'Pay payroll run', '/payroll-runs/{{payroll_run_id}}/pay', [
-            'description' => 'Posts Dr 2200 Salaries Payable / Cr 1110 Cash (`payment_method: cash`) or 1120 Bank (`bank`) for the net pay. Approved runs only (422 otherwise, or if already paid). Tax and insurance in 2210 are paid to the authorities with a manual journal entry.',
-            'body' => ['payment_method' => 'bank', 'payment_date' => '2026-10-18'],
+            'description' => 'Posts Dr 2200 Salaries Payable / Cr the account of the payment method for the net pay. Approved runs only (422 otherwise, or if already paid). Tax and insurance in 2210 are paid to the authorities with a manual journal entry.',
+            'body' => ['payment_method_id' => '{{bank_payment_method_id}}', 'payment_date' => '2026-10-18'],
         ])),
         req('POST', 'Generate payroll (to delete)', '/payroll-runs', [
             'description' => 'A throwaway draft for the Delete request below (August).',
@@ -1984,6 +1996,8 @@ $collection = [
             'complaint_id' => '',
             'campaign_id' => '',
             'expense_account_id' => '',
+            'payment_method_id' => '',
+            'bank_payment_method_id' => '',
             'expense_category_id' => '',
             'expense_receipt_path' => '',
             'supplier_contract_data' => '',

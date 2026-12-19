@@ -46,19 +46,19 @@ class DashboardService
         // A cash customer's open invoice is money to pick up, not debt: counted apart from receivables.
         $outstandingAr = Invoice::query()
             ->where('tenant_id', $tenantId)
-            ->where('is_cash', false)
+            ->whereNull('payment_method_id')
             ->whereIn('status', ['outstanding', 'partial', 'overdue'])
             ->sum('balance');
 
         $awaitingCollection = Invoice::query()
             ->where('tenant_id', $tenantId)
-            ->where('is_cash', true)
+            ->whereNotNull('payment_method_id')
             ->whereIn('status', ['outstanding', 'partial'])
             ->sum('balance');
 
         $overdueAmount = Invoice::query()
             ->where('tenant_id', $tenantId)
-            ->where('is_cash', false)
+            ->whereNull('payment_method_id')
             ->where('status', 'overdue')
             ->sum('balance');
 

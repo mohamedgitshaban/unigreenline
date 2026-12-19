@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Concerns\HasDocumentNumber;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
@@ -20,7 +21,7 @@ use Modules\Inventory\Models\Warehouse;
 use Modules\Sales\Database\Factories\SalesOrderFactory;
 
 #[Fillable([
-    'tenant_id', 'customer_id', 'sales_rep_id', 'warehouse_id', 'status', 'pay_type',
+    'tenant_id', 'customer_id', 'sales_rep_id', 'warehouse_id', 'status', 'payment_method_id',
     'grace_period', 'due_date', 'invoice_discount', 'invoice_discount_pct', 'shipping_cost', 'shipping_charged',
     'subtotal', 'tax_amount', 'total', 'stock_deducted', 'notes', 'order_date', 'delivery_date',
 ])]
@@ -57,6 +58,17 @@ class SalesOrder extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** The method a cash sale is paid by; none means the order is on credit. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
+    }
+
+    public function isOnCredit(): bool
+    {
+        return $this->payment_method_id === null;
     }
 
     public function customer(): BelongsTo

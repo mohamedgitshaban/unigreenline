@@ -69,7 +69,9 @@ class UnitsAndPackagingTest extends TestCase
         $this->postJson('/api/v1/products', $this->productPayload())
             ->assertCreated()
             ->assertJsonPath('data.carton_qty', 30)
-            ->assertJsonPath('data.pack_unit', 'Packet')
+            ->assertJsonPath('data.pack_unit.id', $this->packet->id)
+            ->assertJsonPath('data.pack_unit.name', 'Packet')
+            ->assertJsonPath('data.pack_unit.active', true)
             ->assertJsonPath('data.units.0.name', 'Packet')
             ->assertJsonPath('data.units.0.base_qty', 1)
             ->assertJsonPath('data.units.1.name', 'Package')
@@ -147,7 +149,8 @@ class UnitsAndPackagingTest extends TestCase
         $this->seed(UnitSeeder::class);
         $this->seed(ProductUnitSeeder::class);
 
-        $this->assertSame(['Bottle', 'Carton', 'Package', 'Packet'], Unit::query()->orderBy('name')->pluck('name')->all());
+        // The two products' own pack unit is a unit of the company too.
+        $this->assertSame(['Bottle', 'Carton', 'Package', 'Packet', 'Vial 100ml'], Unit::query()->orderBy('name')->pluck('name')->all());
         $levels = $product->units()->with('unit')->get();
         $this->assertSame(['Packet', 'Carton'], $levels->pluck('unit.name')->all());
         $this->assertSame([1, 24], $levels->pluck('base_qty')->all());

@@ -14,7 +14,7 @@ use Modules\Inventory\Database\Factories\ProductFactory;
 use Modules\Purchasing\Models\Supplier;
 
 #[Fillable([
-    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku', 'pack_unit',
+    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku', 'pack_unit', 'pack_unit_id',
     'carton_qty', 'pack_cost_price', 'pack_selling_price', 'min_selling_price', 'discount_pct', 'tax_pct',
     'min_stock_cartons', 'reorder_level', 'lead_time_days', 'active',
 ])]
@@ -44,7 +44,23 @@ class Product extends Model
             if (! $product->exists || $product->isDirty('supplier_id')) {
                 $product->brand = $product->supplier_id === null ? null : Supplier::query()->whereKey($product->supplier_id)->value('name');
             }
+
+            $product->syncPackUnit();
         });
+    }
+
+    /**
+     * The pack unit is one of the company's units, and `pack_unit` keeps its name beside it. Whichever of the two was
+     * just set wins: a unit id copies its name onto the product; a bare name (imports, seeders) finds the company's
+     * unit of that name, or adds it.
+     */
+    private function syncPackUnit(): void
+    {
+        if ($this->pack_unit_id !== null && ($this->isDirty('pack_unit_id') || ! $this->exists)) {
+            $this->pack_unit = Unit::query()->whereKey($this->pack_unit_id)->value('name') ?? $this->pack_unit;
+        } elseif (filled($this->pack_unit) && ($this->pack_unit_id === null || $this->isDirty('pack_unit'))) {
+            $this->pack_unit_id = Unit::query()->firstOrCreate(['tenant_id' => $this->tenant_id, 'name' => $this->pack_unit])->id;
+        }
     }
 
     protected function casts(): array
@@ -78,6 +94,14 @@ class Product extends Model
     protected function sellingPrice(): Attribute
     {
         return Attribute::get(fn () => number_format($this->pack_selling_price * $this->carton_qty, 2, '.', ''));
+    }
+
+    /**
+     * The unit the product's pack price is for — the smallest unit a customer can buy.
+     */
+    public function packUnit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'pack_unit_id');
     }
 
     /**

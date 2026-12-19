@@ -3,6 +3,7 @@
 namespace Modules\Sales\Tests\Feature\Services;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Notification;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
@@ -204,7 +205,7 @@ class CreateSalesOrderServiceTest extends TestCase
             'tenant_id' => $tenant->id,
             'customer_id' => $customer->id,
             'sales_rep_id' => $rep->id,
-            'pay_type' => $payType,
+            'payment_method_id' => $payType === 'cash' ? PaymentMethod::factory()->cash()->recycle($tenant)->create()->id : null,
             'lines' => array_map(fn (array $line) => ['warehouse_id' => $warehouse->id] + $line, $lines),
         ];
     }

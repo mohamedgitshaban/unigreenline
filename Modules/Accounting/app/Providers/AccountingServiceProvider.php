@@ -15,6 +15,7 @@ use Modules\Accounting\Models\AssetCategory;
 use Modules\Accounting\Models\FixedAsset;
 use Modules\Accounting\Models\JournalEntry;
 use Modules\Accounting\Models\Loan;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Accounting\Policies\AccountPolicy;
 use Modules\Accounting\Policies\JournalEntryPolicy;
 use Modules\Core\Dashboards\Dashboard;
@@ -80,6 +81,7 @@ class AccountingServiceProvider extends ModuleServiceProvider
         $dashboards->section('accounting', app(LoansSection::class));
 
         Gate::policy(AssetCategory::class, RoutePermissionPolicy::class);
+        Gate::policy(PaymentMethod::class, RoutePermissionPolicy::class);
 
         $registry = app(ChangeNotificationRegistry::class);
         $registry->watch(new WatchedEntity(

@@ -433,3 +433,15 @@ negative `balance` (i.e. money we owe them), sorted by amount owed —
 - 🔄 Supplier payments now exist (below), but AP aging is still a balance
   listing, not date-bucketed — payments are against the supplier, not against a
   specific purchase order.
+
+---
+
+## Supplier payments
+
+`GET/POST /api/v1/supplier-payments`, `GET /api/v1/supplier-payments/{id}` (`supplier-payments.view|create|export`). A payment is **Dr 2100 Accounts Payable / Cr the payment method's account**, and lowers the supplier's balance.
+
+```json
+{ "supplier_id": "01m...", "amount": 400, "payment_method_id": "01m...", "payment_date": "2026-10-18", "reference": "TRF-9", "purchase_order_id": null, "notes": null }
+```
+
+🔄 `payment_method_id` (**required**) is one of the company's active payment methods (`GET /collections/payment-methods`); it replaces the old `method` (`cash` / `bank`) string, and responses carry `payment_method: { id, name, kind }`. `purchase_order_id` is optional (a received order of that supplier). **422** — an amount above what is owed to the supplier, or an unknown / retired method.

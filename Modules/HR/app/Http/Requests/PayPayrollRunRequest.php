@@ -3,7 +3,7 @@
 namespace Modules\HR\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use Modules\Accounting\Support\PaymentMethods;
 
 class PayPayrollRunRequest extends FormRequest
 {
@@ -19,7 +19,8 @@ class PayPayrollRunRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'payment_method' => ['required', Rule::in(['cash', 'bank'])],
+            // How the net pay is handed over, from GET /collections/payment-methods; the payment is credited to that method's account.
+            'payment_method_id' => ['required', 'string', PaymentMethods::rule($this->user()->tenant_id)],
             'payment_date' => ['sometimes', 'date'],
         ];
     }

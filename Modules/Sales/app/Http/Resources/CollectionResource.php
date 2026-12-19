@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 use Modules\Core\Http\Resources\UserResource;
 use Modules\CRM\Http\Resources\CustomerResource;
 
@@ -18,7 +19,7 @@ class CollectionResource extends JsonResource
             'customer' => CustomerResource::make($this->customer),
             'collected_by' => UserResource::make($this->collectedBy),
             'amount' => $this->amount,
-            'method' => $this->method,
+            'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'account' => $this->whenLoaded('account', fn () => $this->account ? [
                 'id' => $this->account->id,
                 'code' => $this->account->code,

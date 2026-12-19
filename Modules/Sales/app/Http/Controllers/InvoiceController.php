@@ -30,6 +30,7 @@ class InvoiceController extends Controller
 
     private const RELATIONS = [
         'salesOrder',
+        'paymentMethod',
         'salesOrder.customer',
         'salesOrder.customer.salesRep',
         'salesOrder.customer.salesRep.roles.permissions',
@@ -82,7 +83,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::query()
             ->where('tenant_id', $request->user()->tenant_id)
-            ->with([...self::RELATIONS, 'collections'])
+            ->with([...self::RELATIONS, 'collections.paymentMethod'])
             ->withCount('collections')
             ->addSelect(['lines_count' => self::linesCount()])
             ->findOrFail($id);

@@ -8,13 +8,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Accounting\Models\Account;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Concerns\HasDocumentNumber;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Database\Factories\CollectionFactory;
 
-#[Fillable(['tenant_id', 'invoice_id', 'customer_id', 'account_id', 'collected_by', 'amount', 'method', 'reference', 'payment_date', 'notes'])]
+#[Fillable(['tenant_id', 'invoice_id', 'customer_id', 'account_id', 'payment_method_id', 'collected_by', 'amount', 'reference', 'payment_date', 'notes'])]
 class Collection extends Model
 {
     use HasDocumentNumber, HasFactory, HasUlids;
@@ -28,12 +29,6 @@ class Collection extends Model
     }
 
     public const UPDATED_AT = null;
-
-    /** How a payment can be made, in the order a form lists them. Cash is booked to the till, the rest to the bank. */
-    public const METHODS = ['Cash', 'Bank Transfer', 'Cheque', 'Credit Card', 'Other'];
-
-    /** The method a collection takes when none is given. */
-    public const DEFAULT_METHOD = 'Cash';
 
     protected function casts(): array
     {
@@ -58,7 +53,13 @@ class Collection extends Model
         return $this->belongsTo(Customer::class);
     }
 
-    /** The chart account the money was paid into. */
+    /** How the customer paid. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
+    }
+
+    /** The chart account the money was paid into: the method's account when it was taken. */
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);

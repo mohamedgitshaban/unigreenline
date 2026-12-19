@@ -5,6 +5,7 @@ namespace Modules\Purchasing\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Purchasing\Models\PurchaseOrder;
 
 class StoreSupplierPaymentRequest extends FormRequest
@@ -23,7 +24,8 @@ class StoreSupplierPaymentRequest extends FormRequest
             // Optional: which received order this payment is for (informational — the payment always reduces the supplier's balance).
             'purchase_order_id' => ['nullable', 'string', Rule::exists('purchase_orders', 'id')->where('tenant_id', $tenantId)],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
-            'method' => ['required', Rule::in(['cash', 'bank'])],
+            // How we paid, from GET /collections/payment-methods; the payment is credited to that method's account.
+            'payment_method_id' => ['required', 'string', PaymentMethods::rule($tenantId)],
             'payment_date' => ['sometimes', 'date'],
             'reference' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],

@@ -3,8 +3,9 @@
 namespace Modules\Expenses\Imports;
 
 use Illuminate\Support\Carbon;
-use Illuminate\Validation\Rule;
 use Modules\Accounting\Models\Account;
+use Modules\Accounting\Models\PaymentMethod;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Core\Models\User;
@@ -112,9 +113,21 @@ class ExpenseImport extends ImportDefinition
             'category' => [$this->workbookFormat ? 'nullable' : 'required', 'string', 'max:255'],
             'derived_category' => ['nullable', 'boolean'],
             'payee' => ['nullable', 'string', 'max:255'],
-            'payment_method' => ['nullable', Rule::in(['cash', 'bank'])],
+            // The name of one of the company's payment methods (or the older cash / bank); left out, Bank Transfer.
+            'payment_method' => ['nullable', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /**
+     * The payment method a row names: by name, or `cash` / `bank`; none named means Bank Transfer, as before.
+     */
+    private function paymentMethodFor(?string $name): PaymentMethod
+    {
+        $tenantId = $this->user->tenant_id;
+
+        return PaymentMethods::named($tenantId, trim((string) $name) === '' ? 'bank' : $name)
+            ?? throw new ImportRowException('payment_method', "There is no payment method named \"{$name}\": use one from GET /collections/payment-methods.");
     }
 
     public function persist(array $row, bool $updateExisting): string
@@ -143,7 +156,7 @@ class ExpenseImport extends ImportDefinition
             'category_id' => $category->id,
             'payee' => $row['payee'] ?? null,
             'created_by' => $this->user->id,
-            'payment_method' => $row['payment_method'] ?? 'bank',
+            'payment_method_id' => $this->paymentMethodFor($row['payment_method'] ?? null)->id,
             'expense_date' => $row['expense_date'],
             'amount' => $amount,
             'reference' => $row['reference'] ?? null,

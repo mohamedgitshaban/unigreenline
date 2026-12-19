@@ -8,6 +8,7 @@ use Modules\Accounting\Http\Controllers\FinancialStatementController;
 use Modules\Accounting\Http\Controllers\FixedAssetController;
 use Modules\Accounting\Http\Controllers\JournalEntryController;
 use Modules\Accounting\Http\Controllers\LoanController;
+use Modules\Accounting\Http\Controllers\PaymentMethodController;
 
 Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::get('dashboards/accounting', [AccountingDashboardController::class, 'show'])->defaults('module', 'accounting')->can('accounting-dashboard.view');
@@ -17,6 +18,11 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::get('chart-of-accounts/{id}', [AccountController::class, 'show'])->can('chart-of-accounts.view');
     Route::put('chart-of-accounts/{account}', [AccountController::class, 'update'])->can('chart-of-accounts.update');
     Route::delete('chart-of-accounts/{account}', [AccountController::class, 'destroy'])->can('chart-of-accounts.delete');
+    Route::get('payment-methods', [PaymentMethodController::class, 'index'])->can('payment-methods.view');
+    Route::post('payment-methods', [PaymentMethodController::class, 'store'])->can('payment-methods.create');
+    Route::get('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'show'])->can('payment-methods.view');
+    Route::put('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->can('payment-methods.update');
+    Route::delete('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'destroy'])->can('payment-methods.delete');
     Route::get('journal-entries', [JournalEntryController::class, 'index'])->can('journal-entries.view')->exportable('journal-entries.export');
     Route::post('journal-entries', [JournalEntryController::class, 'store'])->can('journal-entries.create');
     Route::get('journal-entries/{id}', [JournalEntryController::class, 'show'])->can('journal-entries.view');

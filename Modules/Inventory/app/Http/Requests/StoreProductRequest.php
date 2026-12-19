@@ -33,7 +33,8 @@ class StoreProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             // Left out, the next free code (PRD-00001 …) is assigned.
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('products')->where('tenant_id', $tenantId)],
-            'pack_unit' => ['required_without:units', 'nullable', 'string', 'max:255'],
+            // One of the company's units (GET /units): what the pack price is for. Left out with `units`, the smallest unit is it.
+            'pack_unit' => ['required_without:units', 'nullable', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'carton_qty' => ['required_without:units', 'integer', 'min:1'],
             'pack_cost_price' => ['required', 'numeric', 'min:0'],
             'pack_selling_price' => ['required', 'numeric', 'min:0'],

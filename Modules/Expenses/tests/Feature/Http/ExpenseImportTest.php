@@ -42,7 +42,7 @@ class ExpenseImportTest extends TestCase
         $expense = Expense::query()->firstOrFail();
         $this->assertSame($category->id, $expense->category_id);
         $this->assertSame('approved', $expense->status);
-        $this->assertSame('bank', $expense->payment_method);
+        $this->assertSame('Bank Transfer', $expense->paymentMethod->name);
         $this->assertSame('5000.00', $expense->amount);
         $this->assertSame('Landlord', $expense->payee);
         $this->assertNotNull($expense->journal_entry_id);

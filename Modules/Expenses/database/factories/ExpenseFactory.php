@@ -3,6 +3,7 @@
 namespace Modules\Expenses\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Expenses\Models\Expense;
@@ -25,7 +26,7 @@ class ExpenseFactory extends Factory
             'payee' => fake()->company(),
             'created_by' => User::factory(),
             'status' => 'draft',
-            'payment_method' => 'cash',
+            'payment_method_id' => PaymentMethod::factory()->cash(),
             'expense_date' => now()->toDateString(),
             'amount' => fake()->randomFloat(2, 10, 5000),
             'reference' => null,

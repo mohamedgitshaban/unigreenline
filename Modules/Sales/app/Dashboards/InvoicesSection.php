@@ -45,10 +45,10 @@ class InvoicesSection implements DashboardSection
         $collectedBefore = (float) $between($collections(), $previous, 'payment_date')->sum('amount');
 
         // A cash customer's open invoice is money to pick up, not debt: it is shown on its own, outside the debt figures.
-        $open = fn () => $invoices()->where('invoices.is_cash', false)->whereIn('invoices.status', ['outstanding', 'partial', 'overdue']);
+        $open = fn () => $invoices()->whereNull('invoices.payment_method_id')->whereIn('invoices.status', ['outstanding', 'partial', 'overdue']);
         $outstanding = (float) $open()->sum('balance');
-        $overdue = (float) $invoices()->where('invoices.is_cash', false)->where('invoices.status', 'overdue')->sum('balance');
-        $awaitingCollection = (float) $invoices()->where('invoices.is_cash', true)->whereIn('invoices.status', ['outstanding', 'partial'])->sum('balance');
+        $overdue = (float) $invoices()->whereNull('invoices.payment_method_id')->where('invoices.status', 'overdue')->sum('balance');
+        $awaitingCollection = (float) $invoices()->whereNotNull('invoices.payment_method_id')->whereIn('invoices.status', ['outstanding', 'partial'])->sum('balance');
 
         $today = now()->toDateString();
         $aging = $open()->selectRaw(
@@ -61,7 +61,7 @@ class InvoicesSection implements DashboardSection
 
         $collectedByDay = $between($collections(), $period, 'payment_date')->selectRaw('payment_date as day, sum(amount) as value')->groupBy('payment_date')->pluck('value', 'day')->map(fn ($v) => (float) $v);
 
-        $overdueList = $invoices()->where('invoices.is_cash', false)->where('invoices.status', 'overdue')
+        $overdueList = $invoices()->whereNull('invoices.payment_method_id')->where('invoices.status', 'overdue')
             ->join('customers', 'customers.id', '=', 'invoices.customer_id')
             ->orderBy('invoices.due_date')->limit(5)
             ->get(['invoices.id', 'customers.name as customer', 'invoices.due_date', 'invoices.balance']);
@@ -72,7 +72,7 @@ class InvoicesSection implements DashboardSection
                 Widgets::kpi('collected', 'Collected', $collected, $collectedBefore, 'currency', null, Widgets::link('collections', ['filter[payment_date][gte]' => $period->from->toDateString(), 'filter[payment_date][lte]' => $period->to->toDateString()])),
                 Widgets::kpi('outstanding', 'Outstanding receivables', $outstanding, null, 'currency', null, Widgets::link('invoices', ['filter[status][in]' => 'outstanding,partial,overdue'])),
                 Widgets::kpi('overdue', 'Overdue', $overdue, null, 'currency', null, Widgets::link('invoices', ['filter[status]' => 'overdue'])),
-                Widgets::kpi('awaiting_collection', 'Cash awaiting collection', $awaitingCollection, null, 'currency', null, Widgets::link('invoices', ['filter[is_cash]' => '1', 'filter[status][in]' => 'outstanding,partial'])),
+                Widgets::kpi('awaiting_collection', 'Cash awaiting collection', $awaitingCollection, null, 'currency', null, Widgets::link('invoices', ['filter[payment_method_id][null]' => '0', 'filter[status][in]' => 'outstanding,partial'])),
                 Widgets::kpi('collection_rate', 'Collected vs invoiced', $billed > 0 ? round($collected / $billed * 100, 1) : 0.0, null, 'percent'),
             ],
             'charts' => [

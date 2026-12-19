@@ -5,6 +5,8 @@ namespace Modules\Expenses\Tests\Feature\Http;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Modules\Accounting\Models\Account;
+use Modules\Accounting\Models\PaymentMethod;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
@@ -30,12 +32,13 @@ class ExpenseApprovalTest extends TestCase
         $this->expenseAccount = Account::factory()->recycle($this->tenant)->create(['code' => '6200', 'type' => 'Expense', 'balance' => 0]);
         Account::factory()->recycle($this->tenant)->create(['code' => '1110', 'type' => 'Asset', 'balance' => 5000]);
         Account::factory()->recycle($this->tenant)->create(['code' => '1120', 'type' => 'Asset', 'balance' => 5000]);
+        PaymentMethods::seedDefaults($this->tenant->id);
     }
 
     public function test_approving_posts_a_journal_entry_crediting_the_payment_account(): void
     {
         $accountant = $this->actingAsRole('Accountant');
-        $expense = $this->expense(['payment_method' => 'bank', 'amount' => '300.00', 'expense_date' => '2026-09-15']);
+        $expense = $this->expense(['payment_method_id' => PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('name', 'Bank Transfer')->value('id'), 'amount' => '300.00', 'expense_date' => '2026-09-15']);
 
         $response = $this->postJson("/api/v1/expenses/{$expense->id}/approve");
 
@@ -115,7 +118,11 @@ class ExpenseApprovalTest extends TestCase
     {
         $category = ExpenseCategory::factory()->recycle($this->tenant)->create(['account_id' => $this->expenseAccount->id]);
 
-        return Expense::factory()->recycle($this->tenant)->create(['category_id' => $category->id, ...$attributes]);
+        return Expense::factory()->recycle($this->tenant)->create([
+            'category_id' => $category->id,
+            'payment_method_id' => PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('name', 'Cash')->value('id'),
+            ...$attributes,
+        ]);
     }
 
     private function actingAsRole(string $role): User

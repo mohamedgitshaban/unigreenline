@@ -4,6 +4,7 @@ namespace Modules\Sales\Services;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection as SupportCollection;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 use Modules\Core\Models\User;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
@@ -46,7 +47,7 @@ class CustomerStatementService
 
         $collections = $this->collections($customer, $viewer)
             ->whereBetween('payment_date', [$from, $to])
-            ->with('invoice:id,number')
+            ->with(['invoice:id,number', 'paymentMethod'])
             ->get();
 
         $returns = $this->returns($customer, $viewer)
@@ -58,11 +59,12 @@ class CustomerStatementService
             ->where('tenant_id', $customer->tenant_id)
             ->where('customer_id', $customer->id)
             ->whereBetween('payment_date', [$from, $to])
+            ->with('paymentMethod')
             ->get();
 
         $open = fn () => $this->invoices($customer, $viewer)->whereIn('status', self::OPEN_STATUSES);
-        $outstanding = $open()->where('is_cash', false)->sum('balance');
-        $awaitingCollection = $open()->where('is_cash', true)->sum('balance');
+        $outstanding = $open()->whereNull('payment_method_id')->sum('balance');
+        $awaitingCollection = $open()->whereNotNull('payment_method_id')->sum('balance');
 
         return [
             'customer' => [
@@ -104,7 +106,7 @@ class CustomerStatementService
             ->concat($collections->map(fn (Collection $collection) => $this->row('collection', $collection->id, $collection->number, $collection->payment_date->toDateString(), 0, $collection->amount, [
                 'invoice_id' => $collection->invoice_id,
                 'invoice_number' => $collection->invoice?->number,
-                'method' => $collection->method,
+                'payment_method' => PaymentMethodResource::summary($collection->paymentMethod),
                 'reference' => $collection->reference,
             ])))
             ->concat($returns->map(fn (ReturnRecord $return) => $this->row('return', $return->id, $return->number, $return->return_date->toDateString(), 0, (float) $return->amount + (float) $return->tax_amount, [
@@ -113,7 +115,7 @@ class CustomerStatementService
                 'return_type' => $return->type,
             ])))
             ->concat($credits->map(fn (CustomerCredit $credit) => $this->row('credit', $credit->id, null, $credit->payment_date->toDateString(), 0, $credit->amount, [
-                'method' => $credit->method,
+                'payment_method' => PaymentMethodResource::summary($credit->paymentMethod),
                 'reference' => $credit->reference,
             ])))
             ->sortBy([
@@ -141,7 +143,7 @@ class CustomerStatementService
             'invoice_id' => null,
             'invoice_number' => null,
             'status' => null,
-            'method' => null,
+            'payment_method' => null,
             'reference' => null,
             'return_type' => null,
             ...$extra,

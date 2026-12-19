@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\HR\Database\Factories\PayrollRunFactory;
@@ -19,15 +20,12 @@ use Modules\HR\Database\Factories\PayrollRunFactory;
  */
 #[Fillable([
     'tenant_id', 'period', 'period_start', 'period_end', 'status', 'employees_count', 'total_earned', 'total_withheld',
-    'total_net', 'journal_entry_id', 'payment_journal_entry_id', 'payment_method', 'paid_at', 'approved_by',
+    'total_net', 'journal_entry_id', 'payment_journal_entry_id', 'payment_method_id', 'paid_at', 'approved_by',
     'approved_at', 'created_by', 'notes',
 ])]
 class PayrollRun extends Model
 {
     use HasFactory, HasUlids;
-
-    /** Chart-of-accounts code credited when the net pay is handed over, per payment method. */
-    public const PAYMENT_ACCOUNT_CODES = ['cash' => '1110', 'bank' => '1120'];
 
     protected $table = 'hr_payroll_runs';
 
@@ -50,6 +48,12 @@ class PayrollRun extends Model
     public function isDraft(): bool
     {
         return $this->status === 'draft';
+    }
+
+    /** How the run was paid; set when it is paid. */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function tenant(): BelongsTo

@@ -142,7 +142,7 @@ class ProductionImportTest extends TestCase
         $this->assertSame($this->admin->id, $order->sales_rep_id);
         $this->assertSame('delivered', $order->status);
         $this->assertTrue($order->stock_deducted);
-        $this->assertSame('credit', $order->pay_type);
+        $this->assertNull($order->payment_method_id);
         $this->assertSame('2024-06-06', $order->order_date->toDateString());
         // Ahmed Vet pays in 45 days (the sheet's Credit Days), not the 30 a customer without terms gets.
         $this->assertSame('2024-07-21', $order->due_date->toDateString());
@@ -159,7 +159,7 @@ class ProductionImportTest extends TestCase
         $this->assertSame('2024-06-06', $delivery->delivery_date->toDateString());
 
         $cashOrder = SalesOrder::query()->where('customer_id', Customer::query()->where('code', 'TG-2')->value('id'))->firstOrFail();
-        $this->assertSame('cash', $cashOrder->pay_type);
+        $this->assertSame('Cash', $cashOrder->paymentMethod->name);
         $this->assertSame('2024-06-12', $cashOrder->due_date->toDateString());
         $this->assertSame('10.00', $cashOrder->lines()->firstOrFail()->discount_pct);
         $this->assertSame('360.00', $cashOrder->total);
@@ -260,8 +260,8 @@ class ProductionImportTest extends TestCase
         $this->assertSame('partial', $partial->status);
         $this->assertSame('160.00', $partial->paid);
         $this->assertSame('200.00', $partial->balance);
-        $this->assertSame('Cash', Collection::query()->where('reference', 'CL-2')->value('method'));
-        $this->assertSame('Other', Collection::query()->where('reference', 'CL-4')->value('method'));
+        $this->assertSame('Cash', Collection::query()->where('reference', 'CL-2')->first()->paymentMethod->name);
+        $this->assertNull(Collection::query()->where('reference', 'CL-4')->value('payment_method_id'));
         $this->assertSame('بدون قيمه', Collection::query()->where('reference', 'CL-4')->value('notes'));
     }
 
@@ -326,7 +326,7 @@ class ProductionImportTest extends TestCase
         // Posters appears on both lists: taken once.
         $this->assertDatabaseCount('expenses', 4);
         $this->assertSame(['approved'], Expense::query()->pluck('status')->unique()->all());
-        $this->assertSame(['bank'], Expense::query()->pluck('payment_method')->unique()->all());
+        $this->assertSame(['Bank Transfer'], Expense::query()->with('paymentMethod')->get()->pluck('paymentMethod.name')->unique()->all());
         $this->assertSame(0, Expense::query()->whereNull('journal_entry_id')->count());
 
         $posters = Expense::query()->where('description', 'Posters')->firstOrFail();

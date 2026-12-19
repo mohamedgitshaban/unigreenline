@@ -4,6 +4,7 @@ namespace Modules\Expenses\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
 
 class ExpenseResource extends JsonResource
 {
@@ -16,7 +17,7 @@ class ExpenseResource extends JsonResource
             'supplier' => $this->supplier ? ['id' => $this->supplier->id, 'name' => $this->supplier->name] : null,
             'payee' => $this->payee,
             'status' => $this->status,
-            'payment_method' => $this->payment_method,
+            'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'expense_date' => $this->expense_date->toDateString(),
             'amount' => $this->amount,
             'reference' => $this->reference,

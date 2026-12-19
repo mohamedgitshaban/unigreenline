@@ -9,6 +9,7 @@ use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
+use Modules\Inventory\Models\Unit;
 use Tests\TestCase;
 
 class ProductStoreTest extends TestCase
@@ -25,12 +26,13 @@ class ProductStoreTest extends TestCase
         Sanctum::actingAs($user);
 
         $category = ProductCategory::factory()->recycle($tenant)->create();
+        $vial = Unit::factory()->recycle($tenant)->create(['name' => 'Vial 100ml']);
 
         $response = $this->postJson('/api/v1/products', [
             'category_id' => $category->id,
             'name' => 'Oxytetracycline 20% Injectable',
             'sku' => 'PRD-00001',
-            'pack_unit' => 'Vial 100ml',
+            'pack_unit' => $vial->id,
             'carton_qty' => 20,
             'pack_cost_price' => 10,
             'pack_selling_price' => 15,
@@ -45,6 +47,8 @@ class ProductStoreTest extends TestCase
         // the response must reflect it immediately, not serialize it as null.
         $response->assertJsonPath('data.tax_pct', '14.00');
         $response->assertJsonPath('data.active', true);
+        $response->assertJsonPath('data.pack_unit.id', $vial->id);
+        $response->assertJsonPath('data.pack_unit.name', 'Vial 100ml');
     }
 
     public function test_duplicate_sku_within_the_same_tenant_is_rejected(): void
@@ -57,13 +61,14 @@ class ProductStoreTest extends TestCase
         Sanctum::actingAs($user);
 
         $category = ProductCategory::factory()->recycle($tenant)->create();
+        $vial = Unit::factory()->recycle($tenant)->create(['name' => 'Vial 100ml']);
         Product::factory()->recycle([$tenant, $category])->create(['sku' => 'PRD-00001']);
 
         $response = $this->postJson('/api/v1/products', [
             'category_id' => $category->id,
             'name' => 'Another Product',
             'sku' => 'PRD-00001',
-            'pack_unit' => 'Vial 100ml',
+            'pack_unit' => $vial->id,
             'carton_qty' => 10,
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
@@ -82,11 +87,13 @@ class ProductStoreTest extends TestCase
         $user->assignRole('Warehouse Manager');
         Sanctum::actingAs($user);
 
+        $vial = Unit::factory()->recycle($tenant)->create(['name' => 'Vial 100ml']);
+
         $response = $this->postJson('/api/v1/products', [
             'category_id' => 'not-a-real-category',
             'name' => 'Product',
             'sku' => 'PRD-00002',
-            'pack_unit' => 'Vial 100ml',
+            'pack_unit' => $vial->id,
             'carton_qty' => 10,
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,

@@ -85,12 +85,12 @@ class SalesOrderCheckoutTest extends TestCase
         $this->travelTo('2026-11-10 10:00:00');
         $this->actingAsRole('Sales Manager');
 
-        $this->postOrder(['pay_type' => 'cash', 'grace_period' => 30])
+        $this->postOrder(['payment_method_id' => $this->paymentMethodId($this->tenant), 'grace_period' => 30])
             ->assertCreated()
             ->assertJsonPath('data.grace_period', 0)
             ->assertJsonPath('data.due_date', null);
 
-        $this->postOrder(['pay_type' => 'credit', 'grace_period' => 30])
+        $this->postOrder(['payment_method_id' => null, 'grace_period' => 30])
             ->assertCreated()
             ->assertJsonPath('data.grace_period', 30)
             ->assertJsonPath('data.due_date', '2026-12-10');
@@ -99,9 +99,9 @@ class SalesOrderCheckoutTest extends TestCase
     public function test_switching_an_order_to_cash_clears_its_grace_period(): void
     {
         $this->actingAsRole('Sales Manager');
-        $id = $this->postOrder(['pay_type' => 'credit', 'grace_period' => 30])->json('data.id');
+        $id = $this->postOrder(['payment_method_id' => null, 'grace_period' => 30])->json('data.id');
 
-        $this->putJson("/api/v1/sales-orders/{$id}", ['pay_type' => 'cash'])
+        $this->putJson("/api/v1/sales-orders/{$id}", ['payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertOk()
             ->assertJsonPath('data.grace_period', 0)
             ->assertJsonPath('data.due_date', null);
@@ -278,7 +278,7 @@ class SalesOrderCheckoutTest extends TestCase
     {
         return $overrides + [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ];
     }

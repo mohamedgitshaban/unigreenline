@@ -52,13 +52,13 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
         $this->app->make(UpdateSalesOrderStatusService::class)->transition($cashOrder, 'delivered');
         $this->app->make(UpdateSalesOrderStatusService::class)->transition($creditOrder, 'delivered');
 
-        $this->assertDatabaseHas('invoices', ['so_id' => $cashOrder->id, 'is_cash' => true, 'status' => 'outstanding']);
-        $this->assertDatabaseHas('invoices', ['so_id' => $creditOrder->id, 'is_cash' => false]);
+        $this->assertDatabaseHas('invoices', ['so_id' => $cashOrder->id, 'payment_method_id' => $this->paymentMethodId($this->tenant), 'status' => 'outstanding']);
+        $this->assertDatabaseHas('invoices', ['so_id' => $creditOrder->id, 'payment_method_id' => null]);
     }
 
     public function test_a_past_due_cash_invoice_stays_outstanding_while_a_credit_invoice_turns_overdue(): void
     {
-        $cash = $this->invoice(['is_cash' => true, 'due_date' => now()->subDays(5)]);
+        $cash = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'due_date' => now()->subDays(5)]);
         $credit = $this->invoice(['due_date' => now()->subDays(5)]);
 
         $this->artisan('invoices:flip-overdue')->assertExitCode(0);
@@ -71,8 +71,8 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
     {
         $this->actingAsRole('Accountant');
         $this->invoice(['balance' => 300, 'total' => 300, 'status' => 'overdue', 'issued_date' => '2026-11-05']);
-        $this->invoice(['is_cash' => true, 'balance' => 4000, 'total' => 4000, 'issued_date' => '2026-11-06']);
-        $this->invoice(['is_cash' => true, 'balance' => 0, 'paid' => 500, 'total' => 500, 'status' => 'paid', 'issued_date' => '2026-11-07']);
+        $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 4000, 'total' => 4000, 'issued_date' => '2026-11-06']);
+        $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 0, 'paid' => 500, 'total' => 500, 'status' => 'paid', 'issued_date' => '2026-11-07']);
 
         $this->getJson("/api/v1/customers/{$this->customer->id}/statement?from=2026-11-01&to=2026-11-30")
             ->assertOk()
@@ -83,7 +83,7 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
     public function test_the_ar_aging_report_leaves_cash_invoices_out_and_reports_them_separately(): void
     {
         $this->invoice(['balance' => 200, 'status' => 'outstanding']);
-        $this->invoice(['is_cash' => true, 'balance' => 900, 'due_date' => now()->subDays(40)]);
+        $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 900, 'due_date' => now()->subDays(40)]);
 
         $report = $this->app->make(ArAgingReportService::class)->generate($this->tenant->id);
 
@@ -96,7 +96,7 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
     {
         $this->actingAsRole('Administrator');
         $this->invoice(['balance' => 250, 'status' => 'overdue', 'due_date' => now()->subDays(3)]);
-        $this->invoice(['is_cash' => true, 'balance' => 4000]);
+        $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 4000]);
 
         $kpis = collect($this->getJson('/api/v1/dashboards/sales')->assertOk()->json('data.kpis'))->keyBy('key');
 
@@ -107,20 +107,20 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
 
     public function test_collecting_a_cash_invoice_leaves_the_customers_credit_balance_alone(): void
     {
-        $cash = $this->invoice(['is_cash' => true, 'balance' => 100, 'total' => 100]);
+        $cash = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 100, 'total' => 100]);
         $credit = $this->invoice(['balance' => 50, 'total' => 50]);
         $collect = $this->app->make(CreateCollectionService::class);
 
-        $collect->create(['invoice_id' => $cash->id, 'amount' => 100, 'method' => 'Cash']);
+        $collect->create(['invoice_id' => $cash->id, 'amount' => 100, 'payment_method_id' => $this->paymentMethodId($this->tenant)]);
         $this->assertSame('600.00', $this->customer->fresh()->balance);
 
-        $collect->create(['invoice_id' => $credit->id, 'amount' => 50, 'method' => 'Cash']);
+        $collect->create(['invoice_id' => $credit->id, 'amount' => 50, 'payment_method_id' => $this->paymentMethodId($this->tenant)]);
         $this->assertSame('550.00', $this->customer->fresh()->balance);
     }
 
     public function test_returning_goods_of_a_cash_invoice_leaves_the_customers_credit_balance_alone(): void
     {
-        $cash = $this->invoice(['is_cash' => true, 'balance' => 100, 'total' => 100]);
+        $cash = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 100, 'total' => 100]);
         $credit = $this->invoice(['balance' => 100, 'total' => 100]);
         $returns = $this->app->make(ProcessReturnService::class);
 
@@ -139,7 +139,7 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
     public function test_voiding_a_cash_invoice_leaves_the_customers_credit_balance_alone(): void
     {
         $this->actingAsRole('Administrator');
-        $cash = $this->invoice(['is_cash' => true, 'subtotal' => 100, 'tax_amount' => 0, 'total' => 100, 'balance' => 100]);
+        $cash = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'subtotal' => 100, 'tax_amount' => 0, 'total' => 100, 'balance' => 100]);
         $credit = $this->invoice(['subtotal' => 50, 'tax_amount' => 0, 'total' => 50, 'balance' => 50]);
 
         $this->postJson("/api/v1/invoices/{$cash->id}/void")->assertOk();
@@ -159,18 +159,18 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('created', 1);
 
-        $this->assertDatabaseHas('invoices', ['total' => '1000.00', 'is_cash' => true, 'status' => 'outstanding']);
+        $this->assertDatabaseHas('invoices', ['total' => '1000.00', 'payment_method_id' => $this->paymentMethodId($this->tenant), 'status' => 'outstanding']);
         $this->assertSame('0.00', Customer::query()->where('name', 'Cash Clinic')->value('balance'));
     }
 
     public function test_the_invoice_says_when_it_is_awaiting_collection(): void
     {
         $this->actingAsRole('Accountant');
-        $open = $this->invoice(['is_cash' => true, 'balance' => 100]);
-        $settled = $this->invoice(['is_cash' => true, 'balance' => 0, 'paid' => 1000, 'status' => 'paid']);
+        $open = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 100]);
+        $settled = $this->invoice(['payment_method_id' => $this->paymentMethodId($this->tenant), 'balance' => 0, 'paid' => 1000, 'status' => 'paid']);
 
         $this->getJson("/api/v1/invoices/{$open->id}")->assertOk()
-            ->assertJsonPath('data.is_cash', true)
+            ->assertJsonPath('data.payment_method.name', 'Cash')
             ->assertJsonPath('data.awaiting_collection', true);
         $this->getJson("/api/v1/invoices/{$settled->id}")->assertOk()
             ->assertJsonPath('data.awaiting_collection', false);
@@ -201,7 +201,7 @@ class CashInvoiceAwaitingCollectionTest extends TestCase
 
         $order = SalesOrder::factory()->recycle([$this->tenant, $this->customer, $warehouse])->create([
             'sales_rep_id' => User::factory()->recycle($this->tenant)->create()->id,
-            'pay_type' => $payType,
+            'payment_method_id' => $payType === 'cash' ? $this->paymentMethodId($this->tenant) : null,
             'status' => 'draft',
             'subtotal' => 650,
             'tax_amount' => 91,

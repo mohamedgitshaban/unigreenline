@@ -4,10 +4,12 @@ namespace Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Modules\Accounting\Models\Account;
+use Modules\Accounting\Http\Resources\PaymentMethodResource;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
+use Modules\Core\Http\Controllers\Concerns\ServesLookups;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Core\Support\DataScope;
@@ -23,14 +25,14 @@ use Modules\Sales\Models\Invoice;
 use Modules\Sales\Printing\SalesDocuments;
 use Modules\Sales\Services\CreateCollectionService;
 use Modules\Sales\Services\CreateCustomerCollectionService;
-use Modules\Sales\Support\PaymentAccounts;
 
 class CollectionController extends Controller
 {
-    use Exportable, Filterable, ImportsSpreadsheets, Sortable;
+    use Exportable, Filterable, ImportsSpreadsheets, ServesLookups, Sortable;
 
     private const RELATIONS = [
         'account',
+        'paymentMethod',
         'invoice',
         'invoice.salesOrder',
         'invoice.salesOrder.customer',
@@ -77,7 +79,7 @@ class CollectionController extends Controller
         if ($export = $this->exportIfRequested(
             $request, $query,
             ['ID', 'Invoice', 'Amount', 'Method', 'Reference', 'Payment Date', 'Notes'],
-            fn (Collection $c) => [$c->id, $c->invoice_id, $c->amount, $c->method, $c->reference, $c->payment_date->toDateString(), $c->notes],
+            fn (Collection $c) => [$c->id, $c->invoice_id, $c->amount, $c->paymentMethod?->name, $c->reference, $c->payment_date->toDateString(), $c->notes],
             'collections',
         )) {
             return $export;
@@ -102,27 +104,31 @@ class CollectionController extends Controller
     }
 
     /**
-     * Where a collection can be paid into (GET /collections/payment-methods), for the form's dropdowns: the chart's
-     * asset accounts that accept payments, each with the method a payment into it is usually recorded as, and the list
-     * of methods themselves.
+     * The payment methods — the one pick-list every payment form reads (GET /collections/payment-methods): the company's
+     * active methods, each with the chart account its payments move through. `default` marks the method a payment takes
+     * when none is named. A user without `collections.view` gets just `id` and `name`.
      */
     public function paymentMethods(Request $request)
     {
-        return response()->json([
-            'data' => PaymentAccounts::forTenant($request->user()->tenant_id)->map(fn (Account $account) => [
-                'id' => $account->id,
-                'code' => $account->code,
-                'name' => $account->name,
-                'method' => PaymentAccounts::methodFor($account),
-                'default' => $account->code === PaymentAccounts::CASH_CODE,
-            ])->values(),
-            'methods' => Collection::METHODS,
-        ]);
+        $query = PaymentMethod::query()->where('tenant_id', $request->user()->tenant_id)->where('active', true);
+
+        if ($this->isLookupOnly($request)) {
+            return $this->lookupResponse($request, $query, 100);
+        }
+
+        $defaultId = $query->clone()->where('kind', PaymentMethod::KIND_CASH)->orderBy('created_at')->orderBy('id')->value('id');
+
+        $methods = $query->with('account')->orderBy('name')->paginate($request->integer('per_page', 100))->withQueryString();
+        foreach ($methods->getCollection() as $method) {
+            $method->default = $method->id === $defaultId;
+        }
+
+        return PaymentMethodResource::collection($methods);
     }
 
     /**
      * Collects an invoice in one call (POST /invoices/{id}/collect): the whole remaining balance, in cash, dated today —
-     * unless the body names another amount, method, reference, date or note.
+     * unless the body names another amount, payment method, reference, date or note.
      */
     public function collectInvoice(CollectInvoiceRequest $request, string $id)
     {

@@ -87,6 +87,13 @@ class InventoryServiceProvider extends ModuleServiceProvider
 
         InventoryBatch::observe(InventoryBatchObserver::class);
 
+        // A product keeps its pack unit's name beside the unit, so renaming the unit renames it on its products.
+        Unit::updated(function (Unit $unit) {
+            if ($unit->wasChanged('name')) {
+                Product::query()->where('pack_unit_id', $unit->id)->update(['pack_unit' => $unit->name]);
+            }
+        });
+
         // A product's brand is its supplier's name, so renaming the supplier renames the brand on its products.
         Supplier::updated(function (Supplier $supplier) {
             if ($supplier->wasChanged('name')) {

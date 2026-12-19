@@ -55,7 +55,7 @@ class RepairReturns extends Command
                 }
 
                 $customer = Customer::query()->find($invoice->customer_id);
-                $undoesDeduction = ! $invoice->is_cash && $customer !== null;
+                $undoesDeduction = ! $invoice->isCashSale() && $customer !== null;
                 $tooLow = $undoesDeduction && (float) $customer->balance + self::ROUNDING < $fix['beyond_billed'] + $fix['customer_credit'];
 
                 $rows[] = [
@@ -139,7 +139,6 @@ class RepairReturns extends Command
                 'tenant_id' => $invoice->tenant_id,
                 'customer_id' => $invoice->customer_id,
                 'amount' => $fix['customer_credit'],
-                'method' => 'Other',
                 'reference' => $fix['reference'],
                 'payment_date' => BusinessDate::todayString(),
                 'notes' => "Credit for goods returned on invoice {$invoice->number} after it was paid.",

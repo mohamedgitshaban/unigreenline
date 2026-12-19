@@ -118,7 +118,7 @@ class SalesOrderFreeQuantityTest extends TestCase
     {
         return $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
-            'pay_type' => 'credit',
+            'payment_method_id' => null,
             'lines' => [[
                 'product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id,
                 'qty' => $qty, 'free_qty' => $freeQty, 'unit' => $unit, 'unit_price' => 100,

@@ -4,6 +4,7 @@ namespace Modules\Expenses\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Accounting\Support\PaymentMethods;
 use Modules\Expenses\Models\Expense;
 use Modules\Expenses\Rules\ExpenseReceiptPath;
 
@@ -23,7 +24,8 @@ class StoreExpenseRequest extends FormRequest
             'warehouse_id' => ['nullable', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'supplier_id' => ['nullable', 'string', Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'payee' => ['nullable', 'string', 'max:255'],
-            'payment_method' => ['required', Rule::in(array_keys(Expense::PAYMENT_ACCOUNT_CODES))],
+            // How it is paid, from GET /collections/payment-methods; approving it credits that method's account.
+            'payment_method_id' => ['required', 'string', PaymentMethods::rule($tenantId)],
             'expense_date' => ['required', 'date'],
             'amount' => ['required', 'decimal:0,2', 'min:0.01', 'max:999999999999.99'],
             'reference' => ['nullable', 'string', 'max:255'],

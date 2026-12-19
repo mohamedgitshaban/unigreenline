@@ -44,7 +44,7 @@ class InvoiceCollectTest extends TestCase
         $this->postJson("/api/v1/invoices/{$invoice->id}/collect")
             ->assertCreated()
             ->assertJsonPath('data.amount', '300.00')
-            ->assertJsonPath('data.method', 'Cash')
+            ->assertJsonPath('data.payment_method.name', 'Cash')
             ->assertJsonPath('data.payment_date', '2026-12-10')
             ->assertJsonPath('data.invoice.id', $invoice->id);
 
@@ -57,11 +57,11 @@ class InvoiceCollectTest extends TestCase
         $invoice = $this->invoice(['total' => 500, 'balance' => 500]);
 
         $this->postJson("/api/v1/invoices/{$invoice->id}/collect", [
-            'amount' => 120, 'method' => 'Bank Transfer', 'reference' => 'TRX-9', 'payment_date' => '2026-12-01', 'notes' => 'first part',
+            'amount' => 120, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Bank Transfer'), 'reference' => 'TRX-9', 'payment_date' => '2026-12-01', 'notes' => 'first part',
         ])
             ->assertCreated()
             ->assertJsonPath('data.amount', '120.00')
-            ->assertJsonPath('data.method', 'Bank Transfer')
+            ->assertJsonPath('data.payment_method.name', 'Bank Transfer')
             ->assertJsonPath('data.reference', 'TRX-9')
             ->assertJsonPath('data.payment_date', '2026-12-01');
 
@@ -105,7 +105,7 @@ class InvoiceCollectTest extends TestCase
     {
         $invoice = $this->invoice(['total' => 200, 'balance' => 200]);
 
-        $this->postJson('/api/v1/collections', ['customer_id' => $this->customer->id, 'invoice_id' => $invoice->id, 'amount' => 200, 'method' => 'Cash'])
+        $this->postJson('/api/v1/collections', ['customer_id' => $this->customer->id, 'invoice_id' => $invoice->id, 'amount' => 200, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertCreated()
             ->assertJsonPath('data.customer.id', $this->customer->id);
     }
@@ -115,7 +115,7 @@ class InvoiceCollectTest extends TestCase
         $someoneElse = Customer::factory()->recycle($this->tenant)->create();
         $invoice = $this->invoice(['total' => 200, 'balance' => 200]);
 
-        $this->postJson('/api/v1/collections', ['customer_id' => $someoneElse->id, 'invoice_id' => $invoice->id, 'amount' => 200, 'method' => 'Cash'])
+        $this->postJson('/api/v1/collections', ['customer_id' => $someoneElse->id, 'invoice_id' => $invoice->id, 'amount' => 200, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['invoice_id']);
 
@@ -156,13 +156,13 @@ class InvoiceCollectTest extends TestCase
     public function test_an_invoice_lists_its_collections(): void
     {
         $invoice = $this->invoice(['total' => 500, 'balance' => 500]);
-        $this->postJson("/api/v1/invoices/{$invoice->id}/collect", ['amount' => 100, 'method' => 'Cheque'])->assertCreated();
+        $this->postJson("/api/v1/invoices/{$invoice->id}/collect", ['amount' => 100, 'payment_method_id' => $this->paymentMethodId($this->tenant, 'Cheque')])->assertCreated();
         $this->postJson("/api/v1/invoices/{$invoice->id}/collect", ['amount' => 150])->assertCreated();
 
         $response = $this->getJson("/api/v1/invoices/{$invoice->id}")->assertOk()->assertJsonCount(2, 'data.collections');
 
         $this->assertEqualsCanonicalizing(['100.00', '150.00'], array_column($response->json('data.collections'), 'amount'));
-        $this->assertEqualsCanonicalizing(['Cheque', 'Cash'], array_column($response->json('data.collections'), 'method'));
+        $this->assertEqualsCanonicalizing(['Cheque', 'Cash'], array_map(fn (array $collection) => $collection['payment_method']['name'], $response->json('data.collections')));
     }
 
     public function test_collections_can_be_searched_by_their_invoice_number(): void

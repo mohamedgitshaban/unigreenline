@@ -168,7 +168,7 @@ class SaleBatchesTest extends TestCase
         $customer = Customer::factory()->recycle($this->tenant)->create();
         $order = SalesOrder::factory()->recycle([$this->tenant, $customer, $this->warehouse])->create([
             'sales_rep_id' => User::factory()->recycle($this->tenant)->create()->id,
-            'pay_type' => 'cash', 'status' => 'draft', 'subtotal' => $cartons * 65, 'tax_amount' => 0, 'total' => $cartons * 65,
+            'payment_method_id' => $this->paymentMethodId($this->tenant), 'status' => 'draft', 'subtotal' => $cartons * 65, 'tax_amount' => 0, 'total' => $cartons * 65,
         ]);
 
         SalesOrderLine::factory()->for($order, 'salesOrder')->create([
