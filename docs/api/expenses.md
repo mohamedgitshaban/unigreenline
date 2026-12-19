@@ -42,6 +42,11 @@ the account's name/code.
 }
 ```
 
+### `GET /api/v1/expense-categories/{id}` 🆕 NEW
+
+Requires `expense-categories.view`. **200** — one category, same shape as a row of the
+list above. Another tenant's category is **404**.
+
 ### `POST /api/v1/expense-categories`
 
 Requires `expense-categories.create`.

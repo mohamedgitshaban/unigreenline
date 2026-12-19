@@ -11,6 +11,14 @@ class ExpenseCategoryPolicy
         return true;
     }
 
+    /**
+     * Tenant scoping is enforced in ExpenseCategoryController::show, not here.
+     */
+    public function view(User $user): bool
+    {
+        return true;
+    }
+
     public function create(User $user): bool
     {
         return true;

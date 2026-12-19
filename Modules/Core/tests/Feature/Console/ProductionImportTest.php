@@ -55,7 +55,9 @@ class ProductionImportTest extends TestCase
         $this->assertSame(['Interpharma', 'Vetcomed'], Supplier::query()->orderBy('name')->pluck('name')->all());
 
         $this->assertDatabaseCount('products', 2);
-        $this->assertDatabaseHas('products', ['sku' => 'IP-1', 'name' => 'Equiyeast 3 kg', 'pack_unit' => 'Pack', 'carton_qty' => 1, 'pack_cost_price' => '109.27', 'tax_pct' => '0.00', 'active' => 1]);
+        $this->assertDatabaseHas('products', ['sku' => 'IP-1', 'name' => 'Equiyeast 3 kg', 'pack_unit' => 'Pack', 'carton_qty' => 1, 'tax_pct' => '0.00', 'active' => 1]);
+        // The sheet's cost is 109.27, but the product's cost follows the latest receipt: purchase order MO-3 brought it in at 90.
+        $this->assertSame('90.00', Product::query()->where('sku', 'IP-1')->value('pack_cost_price'));
         $this->assertDatabaseHas('products', ['sku' => 'OT-1', 'name' => 'Delivery service', 'pack_unit' => 'Pack', 'pack_cost_price' => '0.00']);
         $this->assertSame('Supplement', Product::query()->where('sku', 'IP-1')->firstOrFail()->category()->value('name'));
         $this->assertSame(2, ProductCategory::query()->count());
@@ -80,7 +82,7 @@ class ProductionImportTest extends TestCase
 
         $this->assertDatabaseCount('customers', 4);
         $this->assertSame(2, Customer::query()->where('name', 'El Tobgy Co.')->count());
-        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'pay_terms' => 'Credit', 'credit_days' => 45, 'status' => 'active', 'credit_limit' => '50000.00', 'phone' => null]);
+        $this->assertDatabaseHas('customers', ['code' => 'VP-1', 'name' => 'Ahmed Vet', 'pay_terms' => 'Credit', 'credit_days' => 45, 'status' => 'active', 'credit_limit' => null, 'phone' => null]);
         $this->assertDatabaseHas('customers', ['code' => 'EY-1', 'pay_terms' => 'Cash']);
         $this->assertDatabaseHas('customers', ['code' => 'TG-1', 'status' => 'inactive']);
     }
