@@ -19,7 +19,14 @@ class ProductResource extends JsonResource
             'name' => $this->name,
             'sku' => $this->sku,
             'brand' => $this->brand,
-            'pack_unit' => $this->pack_unit,
+            'pack_unit' => $this->relationLoaded('units')
+                ? UnitResource::make(
+                    $this->units
+                        ->first(fn ($level) => $level->unit?->name === $this->pack_unit)
+                        ?->unit
+                        ?? $this->units->first()?->unit
+                )
+                : null,
             'carton_qty' => $this->carton_qty,
             // Cost is for administrators only; everyone else sees the selling and minimum selling price.
             'pack_cost_price' => $this->when($canSeeCost, fn () => $this->pack_cost_price),
