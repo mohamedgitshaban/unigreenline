@@ -41,7 +41,7 @@ class CreateCustomerCollectionService
             $remaining = round((float) $data['amount'], 2);
 
             if ($remaining > $owed) {
-                throw new InvalidCollectionAmountException('The amount is more than this customer owes ('.number_format($owed, 2, '.', '').').');
+                throw new InvalidCollectionAmountException(__('sales.errors.amount_exceeds_owed', ['owed' => number_format($owed, 2, '.', '')]));
             }
 
             $collections = [];

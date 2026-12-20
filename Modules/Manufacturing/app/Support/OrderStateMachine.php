@@ -68,12 +68,12 @@ final class OrderStateMachine
     {
         foreach ($allowed as $from => $targets) {
             if (! isset(self::TRANSITIONS[$from]) || ! is_array($targets)) {
-                throw new ManufacturingRuleException("Unknown order status '{$from}' in allowed transitions.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.unknown_order_status', ['from' => $from]));
             }
 
             foreach ($targets as $to) {
                 if (! in_array($to, self::TRANSITIONS[$from], true)) {
-                    throw new ManufacturingRuleException("An order cannot go from {$from} to {$to}, so it cannot be allowed.");
+                    throw new ManufacturingRuleException(__('manufacturing.errors.transition_not_allowable', ['from' => $from, 'to' => $to]));
                 }
             }
         }

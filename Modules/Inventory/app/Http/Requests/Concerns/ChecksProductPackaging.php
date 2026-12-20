@@ -18,11 +18,11 @@ trait ChecksProductPackaging
                 $contains = $level['contains'] ?? null;
 
                 if ($index === 0 && $contains !== null) {
-                    $validator->errors()->add('units.0.contains', 'The smallest unit holds nothing smaller — leave contains empty.');
+                    $validator->errors()->add('units.0.contains', __('inventory.validation.smallest_unit_contains_nothing'));
                 }
 
                 if ($index > 0 && $contains === null) {
-                    $validator->errors()->add("units.{$index}.contains", 'Say how many of the previous unit this unit holds.');
+                    $validator->errors()->add("units.{$index}.contains", __('inventory.validation.unit_contains_required'));
                 }
             }
 
@@ -30,7 +30,7 @@ trait ChecksProductPackaging
             $selling = $this->input('pack_selling_price', $existing?->pack_selling_price);
 
             if ($min !== null && $selling !== null && (float) $min > (float) $selling) {
-                $validator->errors()->add('min_selling_price', 'The minimum selling price cannot be higher than the selling price.');
+                $validator->errors()->add('min_selling_price', __('inventory.validation.min_price_above_price'));
             }
         };
     }

@@ -37,13 +37,13 @@ class MrpRunService
             // The settings row is the lock that serialises people asking for runs.
             $settings = ManufacturingSetting::query()->where('tenant_id', $tenantId)->lockForUpdate()->first() ?? ManufacturingSetting::forTenant($tenantId);
             $warehouseId = $inputs['warehouse_id'] ?? $settings->default_warehouse_id
-                ?? throw new ManufacturingRuleException('Choose the warehouse to plan, or set a default one in the manufacturing settings.');
+                ?? throw new ManufacturingRuleException(__('manufacturing.errors.choose_planning_warehouse'));
 
             $active = MrpRun::query()->where('tenant_id', $tenantId)->whereIn('status', ['queued', 'running'])
                 ->where('inputs->warehouse_id', $warehouseId)->exists();
 
             if ($active) {
-                throw new ManufacturingRuleException('A planning run for this warehouse is already waiting or running.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.planning_already_running'));
             }
 
             return MrpRun::create([

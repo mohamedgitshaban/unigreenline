@@ -66,7 +66,7 @@ class AttendanceService
             $attendance->fill($data);
 
             if ($attendance->check_in !== null && $attendance->check_out !== null && $attendance->check_out <= $attendance->check_in) {
-                throw ValidationException::withMessages(['check_out' => 'The check-out time must be after the check-in time.']);
+                throw ValidationException::withMessages(['check_out' => __('hr.validation.checkout_after_checkin')]);
             }
 
             $previous = array_intersect_key($attendance->getOriginal(), $attendance->getDirty());
@@ -88,7 +88,7 @@ class AttendanceService
         $existing = Attendance::query()->where('employee_id', $employee->id)->whereDate('work_date', $today)->first();
 
         if ($existing?->check_in !== null) {
-            throw new HrRuleException('You have already checked in today.');
+            throw new HrRuleException(__('hr.errors.already_checked_in'));
         }
 
         if ($existing !== null) {
@@ -106,11 +106,11 @@ class AttendanceService
         $attendance = Attendance::query()->where('employee_id', $employee->id)->whereDate('work_date', now()->toDateString())->first();
 
         if ($attendance === null || $attendance->check_in === null) {
-            throw new HrRuleException('You have not checked in today.');
+            throw new HrRuleException(__('hr.errors.not_checked_in'));
         }
 
         if ($attendance->check_out !== null) {
-            throw new HrRuleException('You have already checked out today.');
+            throw new HrRuleException(__('hr.errors.already_checked_out'));
         }
 
         return $this->update($attendance, ['check_out' => now()->format('H:i:s')], $actor);
@@ -125,7 +125,7 @@ class AttendanceService
             ->exists();
 
         if ($exists) {
-            throw ValidationException::withMessages(['work_date' => "{$employee->name} already has an attendance record for {$date}."]);
+            throw ValidationException::withMessages(['work_date' => __('hr.validation.attendance_exists', ['employee' => $employee->name, 'date' => $date])]);
         }
     }
 

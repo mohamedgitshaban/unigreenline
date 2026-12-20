@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -8,6 +9,8 @@ use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
+use Modules\Core\Http\Middleware\SetLocale;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [
             HandleCors::class,
+            SetLocale::class,
         ]);
 
         $middleware->throttleApi();
@@ -27,6 +31,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+
+        // The framework words these two itself, in English only; say them in the language of the request.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            return $request->is('api/*') ? response()->json(['message' => __($e->getMessage())], 401) : null;
+        });
+        $exceptions->render(function (AccessDeniedHttpException $e, Request $request) {
+            return $request->is('api/*') ? response()->json(['message' => __($e->getMessage())], 403) : null;
+        });
 
         // A database error carries the host, the database name and the SQL. Show that only to a developer
         // on this machine; everyone else gets a short message and a reference to find it in the log.
@@ -39,7 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Context::add('error_reference', $reference);
 
             return response()->json([
-                'message' => 'Something went wrong. Please try again, and give this reference to support if it keeps happening.',
+                'message' => __('Something went wrong. Please try again, and give this reference to support if it keeps happening.'),
                 'reference' => $reference,
             ], 500);
         });

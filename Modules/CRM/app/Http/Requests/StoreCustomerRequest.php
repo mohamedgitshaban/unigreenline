@@ -53,7 +53,7 @@ class StoreCustomerRequest extends FormRequest
                 $requested = $this->input('sales_rep_id');
 
                 if ($requested && ! app(DataScope::class)->canAssignTo($this->user(), $requested)) {
-                    $validator->errors()->add('sales_rep_id', 'You can only create customers under your own name or a member of your team.');
+                    $validator->errors()->add('sales_rep_id', __('crm.validation.customers_own_team_only'));
                 }
             },
         ];

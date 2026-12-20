@@ -29,24 +29,29 @@ class RemindLoanInstallments extends Command
                 $due = $loan->installments()->where('status', 'planned')->whereDate('due_date', '<=', $until->toDateString())->orderBy('sequence')->get();
                 $late = $due->filter(fn ($i) => $i->due_date->lt(today()));
                 $amount = number_format((float) $due->sum('payment_amount'), 2);
-                $verb = $loan->kind === 'borrowed' ? 'to pay' : 'to collect';
+                $action = ['term' => 'accounting.notifications.action.'.($loan->kind === 'borrowed' ? 'pay' : 'collect')];
 
                 $recipients = User::query()->where('tenant_id', $loan->tenant_id)->where('status', 'active')->get()
                     ->filter(fn (User $user) => $user->id === $loan->created_by || $user->can('loans.pay-installment'));
 
                 foreach ($recipients as $user) {
-                    Notification::create([
+                    Notification::announce([
                         'tenant_id' => $loan->tenant_id,
                         'user_id' => $user->id,
                         'type' => $late->isNotEmpty() ? 'loan.overdue' : 'loan.due',
-                        'title' => $late->isNotEmpty() ? "Loan {$loan->number} has overdue instalments" : "Loan {$loan->number} has instalments due soon",
-                        'body' => "{$due->count()} instalment(s), {$amount} {$verb}, ".($late->isNotEmpty() ? "{$late->count()} already late." : "the next on {$due->first()->due_date->toDateString()}."),
                         'icon' => $late->isNotEmpty() ? 'alert' : 'calendar',
                         'link_module' => 'accounting',
                         'link_entity' => 'Loan',
                         'link_id' => $loan->id,
                         'link_url' => "/api/v1/loans/{$loan->id}",
                         'unread' => true,
+                    ], $late->isNotEmpty() ? 'accounting.notifications.loan_overdue' : 'accounting.notifications.loan_due', [
+                        'number' => $loan->number,
+                        'count' => $due->count(),
+                        'amount' => $amount,
+                        'action' => $action,
+                        'late' => $late->count(),
+                        'date' => $due->first()->due_date->toDateString(),
                     ]);
                     $told++;
                 }

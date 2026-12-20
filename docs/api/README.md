@@ -83,6 +83,24 @@ Unauthenticated requests return `401`:
 { "message": "Unauthenticated." }
 ```
 
+## Language: `Accept-Language` 🆕 NEW
+
+Send `Accept-Language: ar` or `Accept-Language: en` and the human-readable text of the response comes back in that language: validation messages (and the field names in them), error messages, and labels such as a stock movement's `type_label`. No header, or a language the API does not speak (`fr`), gets English; `ar-EG` counts as `ar`. Every response says which one it used in `Content-Language`.
+
+Only the wording changes. The shape of the JSON, the keys, the codes (`type: "sale"`, `status`, units such as `Carton`) and anything a user typed in (product and customer names, notes) are never translated. Show the `type` code to your logic and the `type_label` to the person.
+
+```
+GET /api/v1/warehouses/{id}/movements
+Accept-Language: ar
+→ { "data": [{ "type": "sale", "type_label": "بيع", ... }] }
+```
+
+**What is translated:** every validation message (the rules, and the field names in them), the `401` / `403` / `500` messages, sign-in, and the error messages of every module (Inventory, Sales, Purchasing, CRM, Manufacturing, Accounting, Expenses, HR, Recap, Chat, Analytics and the shared Core endpoints: import results, delete refusals, filter errors). Labels that come with the data are translated too: a stock movement's `type_label`, the sentences of a product's lifecycle timeline, the success `message` of an import, and the words of every dashboard (the department's `title` and `description`, each feature's `label`, every KPI `label`, chart and table `title`, table column `label`). The keys of a widget (`key`) and its numbers never change, and neither does a name read from the database (a warehouse, a customer, a status code in a chart's `series`).
+
+**Notifications** are worded when they are read, not when they are made: the person who triggers a change and the person who is told about it need not speak the same language. A notification is stored with a translation key and its values, so `GET /notifications` and `GET /notifications/{id}` return `title` and `body` in the language of that request. A notification made before this existed, or one whose key is unknown, keeps the English text it was stored with. The search box of `GET /notifications` looks in that stored English text.
+
+**Not translated (still English whatever the header says):** printed documents (invoice, order, delivery note, receipt, purchase order, transfer slip, write-off), the column headings of CSV/Excel exports and the import template, the column names an import file must carry (they are matched by name), Laravel's own `429 Too Many Attempts` and route-model `404` messages, and text the system writes into a record (for example the note on a write-off raised by a damaged receipt).
+
 ## Reporting line: who sees whose data 🆕 NEW
 
 Every user can have a **manager** (`manager_id`), which makes a tree. Together with a **data scope** it decides whose records a

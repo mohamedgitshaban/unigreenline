@@ -42,7 +42,7 @@ class PayrollApprovalService
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isDraft()) {
-                throw new HrRuleException('Only a draft payroll run can be approved.');
+                throw new HrRuleException(__('hr.errors.payroll_approve_draft_only'));
             }
 
             $earned = (float) $locked->total_earned;
@@ -85,11 +85,11 @@ class PayrollApprovalService
             $method = PaymentMethods::resolve($locked->tenant_id, $paymentMethodId);
 
             if ($locked->status === 'paid') {
-                throw new HrRuleException('This payroll run has already been paid.');
+                throw new HrRuleException(__('hr.errors.payroll_already_paid'));
             }
 
             if ($locked->status !== 'approved') {
-                throw new HrRuleException('Approve the payroll run before paying it.');
+                throw new HrRuleException(__('hr.errors.payroll_approve_first'));
             }
 
             $net = (float) $locked->total_net;

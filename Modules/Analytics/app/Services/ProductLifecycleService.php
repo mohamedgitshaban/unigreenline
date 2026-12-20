@@ -3,6 +3,7 @@
 namespace Modules\Analytics\Services;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Lang;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Transfer;
@@ -92,10 +93,10 @@ class ProductLifecycleService
                     'cost_per_carton' => $line->cost_per_carton,
                 ];
 
-                $events = [$base + ['date' => $po->order_date->toDateString(), 'order' => 1, 'type' => 'purchase_ordered', 'title' => "Purchase order raised with {$po->supplier?->name}", 'status' => $po->status]];
+                $events = [$base + ['date' => $po->order_date->toDateString(), 'order' => 1, 'type' => 'purchase_ordered', 'title' => __('analytics.lifecycle.purchase_ordered', ['supplier' => $po->supplier?->name ?? '']), 'status' => $po->status]];
 
                 if ($po->stock_added) {
-                    $events[] = $base + ['date' => ($po->received_date ?? $po->order_date)->toDateString(), 'order' => 2, 'type' => 'purchase_received', 'title' => "Received into {$po->warehouse?->name}", 'status' => 'received'];
+                    $events[] = $base + ['date' => ($po->received_date ?? $po->order_date)->toDateString(), 'order' => 2, 'type' => 'purchase_received', 'title' => __('analytics.lifecycle.purchase_received', ['warehouse' => $po->warehouse?->name ?? '']), 'status' => 'received'];
                 }
 
                 return $events;
@@ -115,7 +116,7 @@ class ProductLifecycleService
                 'date' => $t->transfer_date->toDateString(),
                 'order' => 3,
                 'type' => 'transfer',
-                'title' => "Transferred {$t->fromWarehouse?->name} → {$t->toWarehouse?->name}",
+                'title' => __('analytics.lifecycle.transferred', ['from' => $t->fromWarehouse?->name ?? '', 'to' => $t->toWarehouse?->name ?? '']),
                 'reference_id' => $t->id,
                 'from_warehouse' => $t->fromWarehouse?->name,
                 'to_warehouse' => $t->toWarehouse?->name,
@@ -140,7 +141,7 @@ class ProductLifecycleService
                 'date' => $c->productionOrder->production_date->toDateString(),
                 'order' => 4,
                 'type' => 'production_consumed',
-                'title' => 'Used as a component in manufacturing',
+                'title' => __('analytics.lifecycle.production_consumed'),
                 'reference_id' => $c->production_order_id,
                 'warehouse' => $c->productionOrder->warehouse?->name,
                 'batch_no' => $c->batch_no,
@@ -159,7 +160,7 @@ class ProductLifecycleService
                 'date' => $o->production_date->toDateString(),
                 'order' => 4,
                 'type' => 'production_output',
-                'title' => 'Manufactured',
+                'title' => __('analytics.lifecycle.production_output'),
                 'reference_id' => $o->id,
                 'warehouse' => $o->warehouse?->name,
                 'batch_no' => $o->batch_no,
@@ -186,7 +187,7 @@ class ProductLifecycleService
                 'date' => $l->salesOrder->order_date->toDateString(),
                 'order' => 5,
                 'type' => 'sale',
-                'title' => "Sold to {$l->salesOrder->customer?->name}",
+                'title' => __('analytics.lifecycle.sold', ['customer' => $l->salesOrder->customer?->name ?? '']),
                 'reference_id' => $l->so_id,
                 'invoice_ids' => $l->salesOrder->invoices->pluck('id')->all(),
                 'customer' => $l->salesOrder->customer?->name,
@@ -213,7 +214,7 @@ class ProductLifecycleService
                 'date' => $r->return_date->toDateString(),
                 'order' => 6,
                 'type' => $r->type === 'Purchase Return' ? 'purchase_return' : 'sales_return',
-                'title' => $r->type.($r->customer ? " from {$r->customer->name}" : ($r->supplier ? " to {$r->supplier->name}" : '')),
+                'title' => $this->returnTitle($r),
                 'reference_id' => $r->id,
                 'warehouse' => $r->warehouse?->name,
                 'batch_no' => $r->batch_no,
@@ -223,6 +224,20 @@ class ProductLifecycleService
                 'restocked' => $r->restocked,
                 'status' => $r->status,
             ]);
+    }
+
+    /**
+     * "Sales Return from Acme": the kind of return, then who it came from or went to.
+     */
+    private function returnTitle(ReturnRecord $return): string
+    {
+        $type = Lang::has("analytics.return_types.{$return->type}") ? __("analytics.return_types.{$return->type}") : $return->type;
+
+        return match (true) {
+            $return->customer !== null => __('analytics.lifecycle.return_from', ['type' => $type, 'name' => $return->customer->name]),
+            $return->supplier !== null => __('analytics.lifecycle.return_to', ['type' => $type, 'name' => $return->supplier->name]),
+            default => $type,
+        };
     }
 
     /**
@@ -239,7 +254,7 @@ class ProductLifecycleService
                 'date' => $l->recap->recap_date->toDateString(),
                 'order' => 7,
                 'type' => 'write_off',
-                'title' => "Written off ({$l->recap->reason})",
+                'title' => __('analytics.lifecycle.written_off', ['reason' => $l->recap->reason]),
                 'reference_id' => $l->recap_id,
                 'warehouse' => $l->recap->warehouse?->name,
                 'batch_no' => $l->batch_no,

@@ -30,23 +30,6 @@ class StockMovement extends Model
 
     public $timestamps = false;
 
-    /** What each movement type is called to a person, and which way it goes. */
-    public const TYPES = [
-        'opening_balance' => 'Opening balance',
-        'goods_receipt' => 'Goods receipt',
-        'purchase_receipt' => 'Purchase order receipt',
-        'transfer_in' => 'Transfer in',
-        'transfer_out' => 'Transfer out',
-        'sale' => 'Sale',
-        'sale_return' => 'Customer return (restocked)',
-        'return_to_supplier' => 'Return to supplier',
-        'write_off' => 'Write-off',
-        'production_consumption' => 'Used in production',
-        'production_output' => 'Produced',
-        'production_by_product' => 'By-product',
-        'adjustment' => 'Adjustment',
-    ];
-
     protected function casts(): array
     {
         return [

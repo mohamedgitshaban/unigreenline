@@ -76,7 +76,7 @@ class WarehouseImport extends ImportDefinition
 
         if (isset($row['manager_email'])) {
             $manager = User::query()->where('tenant_id', $this->user->tenant_id)->where('email', $row['manager_email'])->first()
-                ?? throw new ImportRowException('manager_email', "No user with email {$row['manager_email']}.");
+                ?? throw new ImportRowException('manager_email', __('inventory.import.no_user_with_email', ['email' => $row['manager_email']]));
         }
 
         $match = ['tenant_id' => $this->user->tenant_id, 'name' => $row['name']];

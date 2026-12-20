@@ -37,11 +37,11 @@ class GeneratePayrollService
         $end = $start->copy()->endOfMonth()->startOfDay();
 
         if ($end->gt(today())) {
-            throw new HrRuleException('Payroll can only be calculated once the month has ended — on its last day or later.');
+            throw new HrRuleException(__('hr.errors.payroll_month_not_ended'));
         }
 
         if (PayrollRun::query()->where('tenant_id', $tenantId)->where('period', $period)->exists()) {
-            throw ValidationException::withMessages(['period' => "A payroll run for {$period} already exists."]);
+            throw ValidationException::withMessages(['period' => __('hr.validation.payroll_exists', ['period' => $period])]);
         }
 
         return DB::transaction(function () use ($tenantId, $period, $notes, $start, $end, $actor) {
@@ -73,7 +73,7 @@ class GeneratePayrollService
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isDraft()) {
-                throw new HrRuleException('Only a draft payroll run can be recalculated.');
+                throw new HrRuleException(__('hr.errors.payroll_recalculate_draft_only'));
             }
 
             $locked->payslips()->delete();
@@ -94,7 +94,7 @@ class GeneratePayrollService
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isDraft()) {
-                throw new HrRuleException('Only a draft payroll run can be deleted — an approved one has already posted to the ledger.');
+                throw new HrRuleException(__('hr.errors.payroll_delete_draft_only'));
             }
 
             $locked->delete();
@@ -125,7 +125,7 @@ class GeneratePayrollService
             ->values();
 
         if ($slips->isEmpty()) {
-            throw new HrRuleException("No employees are on the payroll for {$run->period}.");
+            throw new HrRuleException(__('hr.errors.payroll_no_employees', ['period' => $run->period]));
         }
 
         foreach ($slips as $slip) {

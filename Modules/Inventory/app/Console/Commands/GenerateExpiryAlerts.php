@@ -40,15 +40,18 @@ class GenerateExpiryAlerts extends Command
             ->get();
 
         foreach ($batches as $batch) {
-            Notification::create([
+            Notification::announce([
                 'tenant_id' => $batch->tenant_id,
                 'user_id' => null,
                 'type' => 'expiry_alert',
-                'title' => 'Batch nearing expiry',
-                'body' => "Batch {$batch->batch_no} of {$batch->product?->name} in {$batch->warehouse?->name} expires {$batch->exp_date->toDateString()}.",
                 'link_module' => 'inventory',
                 'link_id' => $batch->id,
                 'unread' => true,
+            ], 'inventory.notifications.expiry', [
+                'batch_no' => $batch->batch_no,
+                'product' => $batch->product?->name ?? '',
+                'warehouse' => $batch->warehouse?->name ?? '',
+                'date' => $batch->exp_date->toDateString(),
             ]);
         }
 

@@ -96,11 +96,11 @@ class AccountController extends Controller
     {
         return $this->destroyRecord($request, $account, 'accounting', 'Account', function (Account $account) {
             if ($account->isSystemAccount()) {
-                throw new RecordInUseException('System accounts used by automatic postings cannot be deleted.');
+                throw new RecordInUseException(__('accounting.errors.system_account_not_deletable'));
             }
 
             if ($account->children()->exists()) {
-                throw new RecordInUseException('This account has child accounts. Move or delete them first.');
+                throw new RecordInUseException(__('accounting.errors.account_has_children'));
             }
         });
     }

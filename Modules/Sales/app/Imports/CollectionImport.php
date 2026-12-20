@@ -132,7 +132,7 @@ class CollectionImport extends ImportDefinition
         $customer = $this->findCustomer($row);
 
         if (! app(DataScope::class)->canSee($this->user, $customer->sales_rep_id)) {
-            throw new ImportRowException('customer', 'You can only import collections for your own customers or those of your team.');
+            throw new ImportRowException('customer', __('sales.import.collections_own_customers_only'));
         }
 
         if (($row['kind'] ?? 'payment') === 'return') {
@@ -212,7 +212,7 @@ class CollectionImport extends ImportDefinition
         }
 
         return PaymentMethods::named($tenantId, $name)
-            ?? throw new ImportRowException('method', "There is no payment method named \"{$name}\": use one from GET /collections/payment-methods.");
+            ?? throw new ImportRowException('method', __('sales.import.no_payment_method', ['name' => $name]));
     }
 
     private function alreadyImported(string $reference): bool
@@ -232,7 +232,7 @@ class CollectionImport extends ImportDefinition
 
         if (isset($row['customer_code'])) {
             return $query->where('code', $row['customer_code'])->first()
-                ?? throw new ImportRowException('customer_code', "No customer with code \"{$row['customer_code']}\".");
+                ?? throw new ImportRowException('customer_code', __('sales.import.no_customer_with_code', ['code' => $row['customer_code']]));
         }
 
         $matches = $query->where('name', $row['customer'])->get();
@@ -243,10 +243,10 @@ class CollectionImport extends ImportDefinition
         }
 
         if ($matches->count() > 1) {
-            throw new ImportRowException('customer', "More than one customer is named \"{$row['customer']}\"; give the customer code.");
+            throw new ImportRowException('customer', __('sales.import.ambiguous_customer', ['name' => $row['customer']]));
         }
 
-        return $matches->first() ?? throw new ImportRowException('customer', "No customer named \"{$row['customer']}\".");
+        return $matches->first() ?? throw new ImportRowException('customer', __('sales.import.no_customer_named', ['name' => $row['customer']]));
     }
 
     /**

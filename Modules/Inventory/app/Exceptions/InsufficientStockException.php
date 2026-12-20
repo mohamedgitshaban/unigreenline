@@ -15,7 +15,7 @@ class InsufficientStockException extends RuntimeException
      */
     public function __construct(public readonly array $shortfalls)
     {
-        parent::__construct('Insufficient stock to satisfy every line.');
+        parent::__construct(__('inventory.errors.insufficient_stock'));
     }
 
     public function render(Request $request): JsonResponse

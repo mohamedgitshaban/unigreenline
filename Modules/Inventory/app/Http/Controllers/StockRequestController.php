@@ -130,7 +130,7 @@ class StockRequestController extends Controller
 
     private function mayDecide(Request $request, StockRequest $stockRequest): void
     {
-        abort_unless($this->canDecide($request, $stockRequest), 403, 'You cannot decide this request.');
+        abort_unless($this->canDecide($request, $stockRequest), 403, __('inventory.errors.cannot_decide_request'));
     }
 
     /**

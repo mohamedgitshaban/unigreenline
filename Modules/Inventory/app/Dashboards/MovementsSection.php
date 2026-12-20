@@ -58,7 +58,7 @@ class MovementsSection implements DashboardSection
             'charts' => [
                 Widgets::chart('received_by_day', 'Cartons received per day', 'bar', Widgets::daily($period, $received), 'cartons'),
                 Widgets::chart('issued_by_day', 'Cartons issued per day', 'bar', Widgets::daily($period, $issued), 'cartons'),
-                Widgets::chart('movements_by_type', 'Cartons moved by reason', 'donut', $byType->map(fn ($row) => ['label' => StockMovement::TYPES[$row->type] ?? $row->type, 'value' => (int) $row->total])->all(), 'cartons'),
+                Widgets::chart('movements_by_type', 'Cartons moved by reason', 'donut', $byType->map(fn ($row) => ['label' => StockMovement::label($row->type), 'value' => (int) $row->total])->all(), 'cartons'),
             ],
             'tables' => [
                 Widgets::table('top_issued_products', 'Most issued products', [['key' => 'name', 'label' => 'Product'], ['key' => 'cartons', 'label' => 'Cartons']],

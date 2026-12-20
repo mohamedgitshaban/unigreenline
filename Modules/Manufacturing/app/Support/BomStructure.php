@@ -34,7 +34,7 @@ class BomStructure
                 $names = Product::query()->whereIn('id', [$productId, ...$path])->pluck('name', 'id');
                 $trail = collect([$productId, ...$path, $productId])->map(fn ($id) => $names[$id] ?? $id)->implode(' → ');
 
-                throw ValidationException::withMessages(['lines' => "This recipe would make a product a component of itself ({$trail})."]);
+                throw ValidationException::withMessages(['lines' => __('manufacturing.validation.recipe_cycle', ['trail' => $trail])]);
             }
         }
     }

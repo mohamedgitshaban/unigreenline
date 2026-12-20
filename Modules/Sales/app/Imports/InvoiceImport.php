@@ -193,11 +193,11 @@ class InvoiceImport extends ImportDefinition
         $customer = $this->findCustomer($row);
 
         if (! app(DataScope::class)->canSee($this->user, $customer->sales_rep_id)) {
-            throw new ImportRowException('customer', 'You can only import invoices for your own customers or those of your team.');
+            throw new ImportRowException('customer', __('sales.import.invoices_own_customers_only'));
         }
 
         if ($row['conflict'] ?? false) {
-            throw new ImportRowException('number', "The lines of {$row['number']} don't agree on one customer and date.");
+            throw new ImportRowException('number', __('sales.import.invoice_lines_disagree', ['number' => $row['number']]));
         }
 
         return match ($row['kind'] ?? 'invoice') {
@@ -225,11 +225,11 @@ class InvoiceImport extends ImportDefinition
 
         if (isset($row['customer_code'])) {
             return $query->where('code', $row['customer_code'])->first()
-                ?? throw new ImportRowException('customer_code', "No customer with code \"{$row['customer_code']}\".");
+                ?? throw new ImportRowException('customer_code', __('sales.import.no_customer_with_code', ['code' => $row['customer_code']]));
         }
 
         return $query->where('name', $row['customer'])->first()
-            ?? throw new ImportRowException('customer', "No customer named \"{$row['customer']}\".");
+            ?? throw new ImportRowException('customer', __('sales.import.no_customer_named', ['name' => $row['customer']]));
     }
 
     /**
@@ -249,7 +249,7 @@ class InvoiceImport extends ImportDefinition
         $paid = round((float) ($row['paid'] ?? 0), 2);
 
         if ($paid > $total) {
-            throw new ImportRowException('paid', 'Paid cannot exceed the invoice total.');
+            throw new ImportRowException('paid', __('sales.import.paid_exceeds_total'));
         }
 
         $balance = round($total - $paid, 2);
@@ -456,7 +456,7 @@ class InvoiceImport extends ImportDefinition
 
             $code = $line['product_code'] ?? null;
             $products[$code] ??= ($code === null ? null : Product::query()->where('tenant_id', $this->user->tenant_id)->where('sku', $code)->first())
-                ?? throw new ImportRowException('product_code', 'No product with code "'.($code ?? '').'". Import the products first.');
+                ?? throw new ImportRowException('product_code', __('sales.import.no_product_with_code', ['code' => $code ?? '']));
 
             $price = round((float) $line['price'], 2);
             $discount = (float) $line['discount'];
@@ -597,7 +597,7 @@ class InvoiceImport extends ImportDefinition
             $product = $code === null ? null : Product::query()->where('tenant_id', $this->user->tenant_id)->where('sku', $code)->first();
 
             if ($product === null) {
-                throw new ImportRowException('product_code', 'No product with code "'.($code ?? '').'". Import the products first.');
+                throw new ImportRowException('product_code', __('sales.import.no_product_with_code', ['code' => $code ?? '']));
             }
 
             // The goods go back on the shelf, into the product's latest batch (the sheet does not say which one they left).

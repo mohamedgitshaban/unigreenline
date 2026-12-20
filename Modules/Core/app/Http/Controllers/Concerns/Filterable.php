@@ -86,7 +86,7 @@ trait Filterable
 
         if (! in_array($operator, self::FILTER_OPERATORS, true)) {
             throw ValidationException::withMessages([
-                $key => "Unknown filter operator [{$operator}]. Allowed: ".implode(', ', self::FILTER_OPERATORS).'.',
+                $key => __('core.validation.unknown_filter_operator', ['operator' => $operator, 'allowed' => implode(', ', self::FILTER_OPERATORS)]),
             ]);
         }
 
@@ -94,7 +94,7 @@ trait Filterable
             $values = is_array($value) ? $value : explode(',', (string) $value);
 
             if (array_filter($values, fn (mixed $item) => ! is_scalar($item)) !== []) {
-                throw ValidationException::withMessages([$key => 'Filter values must be plain values.']);
+                throw ValidationException::withMessages([$key => __('core.validation.filter_plain_values')]);
             }
 
             $values = array_map(fn (mixed $item) => $this->normalizeFilterValue(trim((string) $item), $type), $values);
@@ -107,7 +107,7 @@ trait Filterable
         }
 
         if (! is_scalar($value) && $value !== null) {
-            throw ValidationException::withMessages([$key => 'Filter values must be plain values.']);
+            throw ValidationException::withMessages([$key => __('core.validation.filter_plain_values')]);
         }
 
         $qualified = $query->qualifyColumn($column);
@@ -116,7 +116,7 @@ trait Filterable
             $isNull = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
             if ($isNull === null) {
-                throw ValidationException::withMessages([$key => 'The null operator accepts true or false.']);
+                throw ValidationException::withMessages([$key => __('core.validation.null_operator')]);
             }
 
             $isNull ? $query->whereNull($qualified) : $query->whereNotNull($qualified);

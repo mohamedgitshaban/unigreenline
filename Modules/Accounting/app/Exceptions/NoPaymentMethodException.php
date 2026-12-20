@@ -13,7 +13,7 @@ class NoPaymentMethodException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('Choose a payment method: this company has no active cash payment method to use by default.');
+        parent::__construct(__('accounting.errors.no_payment_method'));
     }
 
     public function render(Request $request): JsonResponse

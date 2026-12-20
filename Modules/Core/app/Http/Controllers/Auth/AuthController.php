@@ -81,7 +81,7 @@ class AuthController extends Controller
             $user->currentAccessToken()->delete();
         });
 
-        return response()->json(['message' => 'Logged out.']);
+        return response()->json(['message' => __('Logged out.')]);
     }
 
     public function me(Request $request): UserResource
@@ -111,6 +111,6 @@ class AuthController extends Controller
             ]);
         });
 
-        return response()->json(['message' => 'Password changed.']);
+        return response()->json(['message' => __('Password changed.')]);
     }
 }

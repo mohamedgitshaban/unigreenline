@@ -43,17 +43,20 @@ class StockRequestService
             $managerId = $request->fromWarehouse?->manager_id;
 
             if ($managerId !== null && $managerId !== $data['requested_by']) {
-                Notification::create([
+                Notification::announce([
                     'tenant_id' => $request->tenant_id,
                     'user_id' => $managerId,
                     'actor_id' => $data['requested_by'],
                     'type' => 'stock_request',
-                    'title' => 'Stock requested from your warehouse',
-                    'body' => "{$request->warehouse?->name} asked for {$request->qty_cartons} carton(s) of {$request->product?->name} ({$request->number}).",
                     'link_module' => 'inventory',
                     'link_entity' => 'stock-requests',
                     'link_id' => $request->id,
                     'unread' => true,
+                ], 'inventory.notifications.stock_requested', [
+                    'warehouse' => $request->warehouse?->name ?? '',
+                    'qty' => $request->qty_cartons,
+                    'product' => $request->product?->name ?? '',
+                    'number' => $request->number,
                 ]);
             }
 
@@ -84,7 +87,7 @@ class StockRequestService
             ]);
 
             $this->record($request, 'UPDATE', ['status' => 'requested'], ['status' => 'fulfilled', 'result' => $result['type']], $actor);
-            $this->tellRequester($request, 'Stock request granted', "Your request {$request->number} was granted.", $actor);
+            $this->tellRequester($request, 'inventory.notifications.stock_request_granted', ['number' => $request->number], $actor);
 
             return $request->load(['warehouse', 'fromWarehouse', 'product']);
         });
@@ -101,7 +104,7 @@ class StockRequestService
             $request->update(['status' => 'rejected', 'decided_by' => $actor['actor_id'] ?? null, 'decided_at' => now(), 'rejection_reason' => $reason]);
 
             $this->record($request, 'UPDATE', ['status' => 'requested'], ['status' => 'rejected', 'reason' => $reason], $actor);
-            $this->tellRequester($request, 'Stock request rejected', "Your request {$request->number} was rejected: {$reason}", $actor);
+            $this->tellRequester($request, 'inventory.notifications.stock_request_rejected', ['number' => $request->number, 'reason' => $reason], $actor);
 
             return $request->load(['warehouse', 'fromWarehouse', 'product']);
         });
@@ -128,7 +131,7 @@ class StockRequestService
         $request = StockRequest::query()->whereKey($stockRequest->id)->lockForUpdate()->firstOrFail();
 
         if ($request->status !== 'requested') {
-            throw new StockRequestNotOpenException("This request is already {$request->status}.");
+            throw new StockRequestNotOpenException(__('inventory.errors.stock_request_not_open', ['status' => __("inventory.stock_request_statuses.{$request->status}")]));
         }
 
         return $request;
@@ -203,7 +206,7 @@ class StockRequestService
         Event::dispatch($event);
 
         if ($event->result === null) {
-            throw ValidationException::withMessages(['source' => "Nothing is set up to handle a request to {$request->source}."]);
+            throw ValidationException::withMessages(['source' => __('inventory.errors.stock_request_no_handler', ['source' => $request->source])]);
         }
 
         return $event->result;
@@ -232,25 +235,24 @@ class StockRequestService
     }
 
     /**
+     * @param  array<string, mixed>  $params
      * @param  array{actor_id?: ?string}  $actor
      */
-    private function tellRequester(StockRequest $request, string $title, string $body, array $actor): void
+    private function tellRequester(StockRequest $request, string $key, array $params, array $actor): void
     {
         if ($request->requested_by === null || $request->requested_by === ($actor['actor_id'] ?? null)) {
             return;
         }
 
-        Notification::create([
+        Notification::announce([
             'tenant_id' => $request->tenant_id,
             'user_id' => $request->requested_by,
             'actor_id' => $actor['actor_id'] ?? null,
             'type' => 'stock_request',
-            'title' => $title,
-            'body' => $body,
             'link_module' => 'inventory',
             'link_entity' => 'stock-requests',
             'link_id' => $request->id,
             'unread' => true,
-        ]);
+        ], $key, $params);
     }
 }

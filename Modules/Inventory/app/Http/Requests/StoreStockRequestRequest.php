@@ -48,7 +48,7 @@ class StoreStockRequestRequest extends FormRequest
                 $warehouse = Warehouse::query()->find($this->input('warehouse_id'));
 
                 if ($warehouse !== null && ! $warehouse->isVisibleTo($this->user())) {
-                    $validator->errors()->add('warehouse_id', 'You can only ask for stock for a warehouse you work in.');
+                    $validator->errors()->add('warehouse_id', __('inventory.validation.request_for_own_warehouse'));
                 }
             },
         ];
@@ -59,6 +59,6 @@ class StoreStockRequestRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 }

@@ -61,7 +61,7 @@ class WorkCenterScheduler
             $cursor = $overlapping->min('scheduled_end')->copy();
         }
 
-        throw new ManufacturingRuleException("No free slot on work center {$center->name} within the next ".config('manufacturing.scheduling_horizon_days').' days.');
+        throw new ManufacturingRuleException(__('manufacturing.errors.no_free_slot', ['center' => $center->name, 'days' => config('manufacturing.scheduling_horizon_days')]));
     }
 
     /**

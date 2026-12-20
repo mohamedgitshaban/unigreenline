@@ -167,7 +167,7 @@ Role columns: **Adm** = Administrator, **Own** = Owner, **SM** = Sales Manager, 
 | `expense-categories.create` | `POST /expense-categories` | ✓ |  |  |  |  |  | ✓ |  | ✓ |  |  |  |
 | `expense-categories.delete` | `DELETE /expense-categories/{expenseCategory}` | ✓ |  |  |  |  |  |  |  |  |  |  |  |
 | `expense-categories.update` | `PUT /expense-categories/{expenseCategory}` | ✓ |  |  |  |  |  | ✓ |  | ✓ |  |  |  |
-| `expense-categories.view` | `GET /expense-categories` | ✓ | ✓ |  |  |  |  | ✓ |  | ✓ |  |  | ✓ |
+| `expense-categories.view` | `GET /expense-categories`<br>`GET /expense-categories/{expenseCategory}` | ✓ | ✓ |  |  |  |  | ✓ |  | ✓ |  |  | ✓ |
 | `expenses-dashboard.view` | `GET /dashboards/expenses` | ✓ | ✓ |  |  |  |  | ✓ |  | ✓ |  |  | ✓ |
 | `expenses.approve` | `POST /expenses/{expense}/approve` | ✓ |  |  |  |  |  | ✓ |  |  |  |  |  |
 | `expenses.create` | `POST /expenses` | ✓ |  |  |  |  |  | ✓ |  | ✓ |  |  |  |

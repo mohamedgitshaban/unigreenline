@@ -35,7 +35,7 @@ class UploadedFilePath implements ValidationRule
         $pattern = '#^'.preg_quote($this->directory, '#').'/[A-Za-z0-9]+\.('.implode('|', $this->extensions).')$#';
 
         if (! is_string($value) || ! preg_match($pattern, $value) || ! Storage::disk($this->disk)->exists($value)) {
-            $fail("The :attribute must be a file uploaded via {$this->uploadEndpoint}.");
+            $fail(__('core.validation.uploaded_file_path', ['endpoint' => $this->uploadEndpoint]));
 
             return;
         }
@@ -46,7 +46,7 @@ class UploadedFilePath implements ValidationRule
             ->exists();
 
         if ($alreadyAttached) {
-            $fail('The :attribute is already attached to another record.');
+            $fail(__('core.validation.file_already_attached'));
         }
     }
 }

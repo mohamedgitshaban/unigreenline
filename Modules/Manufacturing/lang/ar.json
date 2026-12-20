@@ -1,0 +1,22 @@
+{
+    "Status": "الحالة",
+    "Product": "المنتج",
+    "Open planning suggestions": "اقتراحات التخطيط المفتوحة",
+    "Suggested to make": "مقترح تصنيعه",
+    "Suggested to buy": "مقترح شراؤه",
+    "Open quality alerts": "تنبيهات الجودة المفتوحة",
+    "Planning and quality": "التخطيط والجودة",
+    "Orders finished": "الأوامر المنتهية",
+    "Cartons produced": "الكراتين المنتجة",
+    "Yield (good of good + rejected)": "نسبة الجودة (السليم من السليم + المرفوض)",
+    "Orders in progress": "الأوامر الجارية",
+    "Orders past their planned finish": "أوامر تجاوزت موعد انتهائها",
+    "Cartons produced per day": "الكراتين المنتجة يومياً",
+    "Orders by status": "الأوامر حسب الحالة",
+    "Latest to finish": "الأحدث انتهاءً",
+    "Order": "الأمر",
+    "Planned finish": "الانتهاء المخطط",
+    "Production": "الإنتاج",
+    "Manufacturing": "التصنيع",
+    "Production orders, planning and quality.": "أوامر الإنتاج والتخطيط والجودة."
+}

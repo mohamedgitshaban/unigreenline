@@ -20,7 +20,7 @@ class StockMovementResource extends JsonResource
             'unit_qty' => $this->unit_qty === null ? null : (float) $this->unit_qty,
             'unit' => $this->unitPayload(),
             'type' => $this->type,
-            'type_label' => StockMovement::TYPES[$this->type] ?? $this->type,
+            'type_label' => StockMovement::label($this->type),
             'warehouse' => $this->whenLoaded('warehouse', fn () => $this->warehouse ? ['id' => $this->warehouse->id, 'name' => $this->warehouse->name] : null),
             'product' => $this->whenLoaded('product', fn () => $this->product ? ['id' => $this->product->id, 'name' => $this->product->name, 'sku' => $this->product->sku] : null),
             'batch_no' => $this->batch_no,

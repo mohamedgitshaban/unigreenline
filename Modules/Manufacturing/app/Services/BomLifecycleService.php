@@ -32,11 +32,11 @@ class BomLifecycleService
             $locked = Bom::query()->whereKey($bom->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'approved') {
-                throw new ManufacturingRuleException('This BoM is already approved.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.bom_already_approved'));
             }
 
             if (! $locked->lines()->exists()) {
-                throw new ManufacturingRuleException('A BoM without components cannot be approved.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.bom_no_components'));
             }
 
             $this->structure->assertNoCycle($locked->tenant_id, $locked->product_id, $locked->lines()->pluck('component_product_id')->all(), $locked->id);
@@ -80,7 +80,7 @@ class BomLifecycleService
             $locked = Bom::query()->whereKey($bom->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'approved') {
-                throw new ManufacturingRuleException('Only an approved BoM can be revised; approve it first.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.bom_revise_approved_only'));
             }
 
             $locked->increment('version');
@@ -101,7 +101,7 @@ class BomLifecycleService
             $locked = Bom::query()->whereKey($bom->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->active === $active) {
-                throw new ManufacturingRuleException($active ? 'This BoM is not archived.' : 'This BoM is already archived.');
+                throw new ManufacturingRuleException($active ? __('manufacturing.errors.bom_not_archived') : __('manufacturing.errors.bom_already_archived'));
             }
 
             $locked->update(['active' => $active, 'archived_at' => $active ? null : now()]);

@@ -39,8 +39,8 @@ class RecordSupplierPaymentService
             if ($amount > $owed) {
                 throw new InvalidSupplierPaymentException(
                     $owed <= 0
-                        ? "Nothing is owed to {$supplier->name}."
-                        : "The payment of {$amount} is more than the {$owed} owed to {$supplier->name}."
+                        ? __('purchasing.errors.nothing_owed_to_supplier', ['supplier' => $supplier->name])
+                        : __('purchasing.errors.payment_exceeds_owed', ['amount' => $amount, 'owed' => $owed, 'supplier' => $supplier->name])
                 );
             }
 

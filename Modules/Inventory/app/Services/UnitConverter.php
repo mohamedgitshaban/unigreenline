@@ -25,7 +25,7 @@ class UnitConverter
         $level = $product->units->firstWhere('unit_id', $unitId);
 
         if ($level === null) {
-            throw UnitConversionException::forField($field, "That unit is not one of {$product->name}'s packaging units.");
+            throw UnitConversionException::forField($field, __('inventory.errors.unit_not_packaging_unit', ['product' => $product->name]));
         }
 
         return $level->base_qty;
@@ -42,7 +42,7 @@ class UnitConverter
         if ($baseUnits % $product->carton_qty !== 0) {
             throw UnitConversionException::forField(
                 $field,
-                "{$qty} of that unit is {$baseUnits} base units, which is not a whole number of cartons ({$product->carton_qty} per carton).",
+                __('inventory.errors.qty_not_whole_cartons', ['qty' => $qty, 'base_units' => $baseUnits, 'carton_qty' => $product->carton_qty]),
             );
         }
 

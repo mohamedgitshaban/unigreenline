@@ -50,7 +50,7 @@ class GoodsReceiptRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 
     public function after(): array
@@ -60,7 +60,7 @@ class GoodsReceiptRequest extends FormRequest
                 $bad = (int) $this->input('damaged_cartons', 0) + (int) $this->input('destroyed_cartons', 0);
 
                 if (! $validator->errors()->hasAny(['qty_cartons', 'damaged_cartons', 'destroyed_cartons']) && $bad > (int) $this->input('qty_cartons')) {
-                    $validator->errors()->add('damaged_cartons', 'More cartons are marked damaged or destroyed than were received.');
+                    $validator->errors()->add('damaged_cartons', __('inventory.validation.damaged_exceeds_received'));
                 }
             },
         ];

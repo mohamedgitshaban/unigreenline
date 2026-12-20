@@ -10,7 +10,7 @@ class SalesOrderLockedException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('Only draft sales orders can be changed or deleted.');
+        parent::__construct(__('sales.errors.order_locked'));
     }
 
     public function render(Request $request): JsonResponse

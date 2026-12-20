@@ -67,7 +67,7 @@ class ManufacturingAttachmentController extends Controller
     public function download(Request $request, ManufacturingAttachment $attachment)
     {
         abort_unless($attachment->tenant_id === $request->user()->tenant_id, 404);
-        abort_unless(Storage::exists($attachment->path), 404, 'The file is no longer stored.');
+        abort_unless(Storage::exists($attachment->path), 404, __('manufacturing.errors.file_not_stored'));
 
         return Storage::download($attachment->path, $attachment->original_name);
     }

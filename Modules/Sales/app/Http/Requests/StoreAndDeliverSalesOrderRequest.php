@@ -41,7 +41,7 @@ class StoreAndDeliverSalesOrderRequest extends StoreSalesOrderRequest
     public function messages(): array
     {
         return parent::messages() + [
-            'delivery.delivery_date.before_or_equal' => 'A delivery that is recorded now cannot be dated in the future: leave the date out, or create the order and deliver it on the day.',
+            'delivery.delivery_date.before_or_equal' => __('sales.validation.delivery_date_in_future'),
         ];
     }
 }

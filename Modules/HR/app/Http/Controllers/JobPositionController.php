@@ -70,7 +70,7 @@ class JobPositionController extends Controller
     protected function beforeDelete(Model $record): void
     {
         if ($record->applicants()->exists()) {
-            throw new HrRuleException('This job has applicants. Close it instead of deleting it.');
+            throw new HrRuleException(__('hr.errors.job_has_applicants'));
         }
     }
 

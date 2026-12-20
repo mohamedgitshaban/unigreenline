@@ -27,11 +27,11 @@ final class LoanScheduleCalculator
     public static function schedule(float $principal, float $annualRatePct, string $method, int $periods, int $periodMonths, string|\DateTimeInterface $firstDueDate, int $gracePeriods = 0, int $firstSequence = 1, ?float $level = null): array
     {
         if (! in_array($method, self::METHODS, true)) {
-            throw new InvalidArgumentException("Unknown loan method {$method}.");
+            throw new InvalidArgumentException(__('accounting.errors.unknown_loan_method', ['method' => $method]));
         }
 
         if ($periods < 1 || $periodMonths < 1 || $gracePeriods < 0 || $gracePeriods >= $periods) {
-            throw new InvalidArgumentException('A loan needs at least one period and fewer grace periods than periods.');
+            throw new InvalidArgumentException(__('accounting.errors.loan_period_required'));
         }
 
         $principal = round($principal, 2);
@@ -106,7 +106,7 @@ final class LoanScheduleCalculator
     public static function periodsFor(float $principal, float $rate, float $payment): int
     {
         if ($payment <= 0) {
-            throw new InvalidArgumentException('The payment must be positive.');
+            throw new InvalidArgumentException(__('accounting.errors.payment_positive'));
         }
 
         if ($rate == 0.0) {
@@ -114,7 +114,7 @@ final class LoanScheduleCalculator
         }
 
         if ($payment <= $principal * $rate) {
-            throw new InvalidArgumentException('The payment does not even cover the interest.');
+            throw new InvalidArgumentException(__('accounting.errors.payment_below_interest'));
         }
 
         return max(1, (int) ceil(-log(1 - $principal * $rate / $payment) / log(1 + $rate) - 1e-9));

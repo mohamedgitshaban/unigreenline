@@ -32,7 +32,7 @@ class CityController extends Controller
         $cities = $this->egyptGovernorates()
             ->first(fn (array $cities, string $name) => Str::slug($name) === $governorate);
 
-        abort_if($cities === null, 404, 'Governorate not found.');
+        abort_if($cities === null, 404, __('core.errors.governorate_not_found'));
 
         return response()->json(['data' => collect($cities)->sort()->values()]);
     }
