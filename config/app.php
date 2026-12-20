@@ -95,6 +95,19 @@ return [
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Supported Locales
+    |--------------------------------------------------------------------------
+    |
+    | The languages the API can answer in. The `Accept-Language` request header
+    | picks one of these (see the SetLocale middleware); anything else falls back
+    | to the application locale above.
+    |
+    */
+
+    'supported_locales' => ['en', 'ar'],
+
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
     /*

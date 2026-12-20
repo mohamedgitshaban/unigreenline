@@ -17,4 +17,17 @@ final class Dashboard
         public readonly string $permission,
         public readonly string $description = '',
     ) {}
+
+    /**
+     * The title in the language of the request (the English title is the translation key).
+     */
+    public function localizedTitle(): string
+    {
+        return __($this->title);
+    }
+
+    public function localizedDescription(): string
+    {
+        return $this->description === '' ? '' : __($this->description);
+    }
 }

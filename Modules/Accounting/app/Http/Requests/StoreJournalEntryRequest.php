@@ -50,15 +50,15 @@ class StoreJournalEntryRequest extends FormRequest
                     $credit = round((float) ($line['credit'] ?? 0), 2);
 
                     if (($debit > 0) === ($credit > 0)) {
-                        $validator->errors()->add("lines.{$index}.debit", 'Each line must have either a debit or a credit amount, not both and not neither.');
+                        $validator->errors()->add("lines.{$index}.debit", __('accounting.validation.debit_xor_credit'));
                     }
 
                     $account = $accounts[$line['account_id']];
 
                     if (! $account->active) {
-                        $validator->errors()->add("lines.{$index}.account_id", "Account {$account->code} is inactive.");
+                        $validator->errors()->add("lines.{$index}.account_id", __('accounting.validation.account_inactive', ['code' => $account->code]));
                     } elseif ($account->children_count > 0) {
-                        $validator->errors()->add("lines.{$index}.account_id", "Account {$account->code} is a group heading — post to one of its sub-accounts.");
+                        $validator->errors()->add("lines.{$index}.account_id", __('accounting.validation.account_is_group', ['code' => $account->code]));
                     }
 
                     $debits += $debit;
@@ -66,7 +66,7 @@ class StoreJournalEntryRequest extends FormRequest
                 }
 
                 if ($validator->errors()->isEmpty() && round($debits, 2) !== round($credits, 2)) {
-                    $validator->errors()->add('lines', 'The entry is not balanced: debits '.number_format($debits, 2, '.', '').' differ from credits '.number_format($credits, 2, '.', '').'.');
+                    $validator->errors()->add('lines', __('accounting.validation.entry_unbalanced', ['debits' => number_format($debits, 2, '.', ''), 'credits' => number_format($credits, 2, '.', '')]));
                 }
             },
         ];

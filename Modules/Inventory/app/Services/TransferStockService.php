@@ -63,7 +63,7 @@ class TransferStockService
                 fn () => $sourceBatch->decrement('qty_cartons', $data['qty_cartons']),
             );
 
-            if ($sourceBatch->fresh()->qty_cartons === 0) {
+            if ($sourceBatch->fresh()->isEmpty()) {
                 $sourceBatch->delete();
             }
 

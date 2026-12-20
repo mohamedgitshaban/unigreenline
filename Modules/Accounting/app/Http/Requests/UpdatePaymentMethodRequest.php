@@ -44,7 +44,7 @@ class UpdatePaymentMethodRequest extends FormRequest
             $staysCash = $this->input('kind', $method->kind) === PaymentMethod::KIND_CASH && $this->boolean('active', $method->active);
 
             if ($validator->errors()->isEmpty() && $method->isCash() && $method->active && ! $staysCash && $this->isTheOnlyCashMethod($method)) {
-                $validator->errors()->add('kind', 'The company needs at least one active cash payment method.');
+                $validator->errors()->add('kind', __('accounting.validation.one_cash_method'));
             }
         }];
     }

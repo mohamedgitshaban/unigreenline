@@ -32,17 +32,17 @@ class VoidInvoiceService
             $locked = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'void') {
-                throw new InvoiceNotVoidableException('This invoice is already void.');
+                throw new InvoiceNotVoidableException(__('sales.errors.invoice_already_void'));
             }
 
             // An invoice whose goods have left the warehouse is undone by cancelling its delivery, which also puts the
             // stock back and reverses the cost of goods sold. Voiding it alone would leave the books and the stock apart.
             if (! $cancelling && $locked->salesOrder?->stock_deducted) {
-                throw new InvoiceNotVoidableException('The goods for this invoice have left the warehouse. Cancel its delivery instead, which also returns the stock.');
+                throw new InvoiceNotVoidableException(__('sales.errors.invoice_goods_dispatched'));
             }
 
             if ((float) $locked->paid > 0 || $locked->collections()->exists()) {
-                throw new InvoiceNotVoidableException('An invoice with collections against it cannot be voided.');
+                throw new InvoiceNotVoidableException(__('sales.errors.invoice_has_collections'));
             }
 
             $total = (float) $locked->total;

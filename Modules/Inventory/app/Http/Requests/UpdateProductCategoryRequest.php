@@ -38,9 +38,9 @@ class UpdateProductCategoryRequest extends FormRequest
 
                 if ($this->filled('parent_id') && ! $validator->errors()->has('parent_id')) {
                     if ($this->input('parent_id') === $category->id) {
-                        $validator->errors()->add('parent_id', 'A category cannot sit under itself.');
+                        $validator->errors()->add('parent_id', __('inventory.validation.category_under_itself'));
                     } elseif ($category->children()->exists()) {
-                        $validator->errors()->add('parent_id', 'This class has sub-classes of its own, so it cannot become a sub-class.');
+                        $validator->errors()->add('parent_id', __('inventory.validation.class_has_subclasses'));
                     }
                 }
             },

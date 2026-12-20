@@ -100,6 +100,21 @@ class SupplierPaymentTest extends TestCase
         $this->deleteJson("/api/v1/supplier-payments/{$payment->id}")->assertStatus(405);
     }
 
+    public function test_the_list_shows_the_purchase_order_id_and_number_of_a_linked_payment_and_null_otherwise(): void
+    {
+        $this->actingAsRole('Accountant');
+        $order = PurchaseOrder::factory()->recycle([$this->tenant, $this->supplier])->create(['po_number' => 'PO-24124', 'stock_added' => true]);
+        $linked = SupplierPayment::factory()->recycle([$this->tenant, $this->supplier])->create(['purchase_order_id' => $order->id]);
+        $unlinked = SupplierPayment::factory()->recycle([$this->tenant, $this->supplier])->create();
+
+        $payments = collect($this->getJson('/api/v1/supplier-payments?page=1&per_page=10')->assertOk()->json('data'))->keyBy('id');
+
+        $this->assertSame($order->id, $payments[$linked->id]['purchase_order_id']);
+        $this->assertSame(['id' => $order->id, 'po_number' => 'PO-24124'], $payments[$linked->id]['purchase_order']);
+        $this->assertNull($payments[$unlinked->id]['purchase_order_id']);
+        $this->assertNull($payments[$unlinked->id]['purchase_order']);
+    }
+
     public function test_permissions_and_tenancy(): void
     {
         $payment = SupplierPayment::factory()->create();

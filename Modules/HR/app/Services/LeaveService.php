@@ -37,7 +37,7 @@ class LeaveService
             $days = $this->workingDays($employee, Carbon::parse($data['start_date']), Carbon::parse($data['end_date']));
 
             if ($days === 0) {
-                throw ValidationException::withMessages(['start_date' => 'The range has no working days — it is all weekend or holiday.']);
+                throw ValidationException::withMessages(['start_date' => __('hr.validation.no_working_days')]);
             }
 
             $this->assertNoOverlap($employee, $data['start_date'], $data['end_date']);
@@ -46,7 +46,7 @@ class LeaveService
                 $balance = $this->balance($employee, Carbon::parse($data['start_date'])->year);
 
                 if ($days > $balance['remaining']) {
-                    throw ValidationException::withMessages(['end_date' => "That is {$days} day(s) of annual leave but only {$balance['remaining']} remain for the year."]);
+                    throw ValidationException::withMessages(['end_date' => __('hr.validation.leave_balance', ['days' => $days, 'remaining' => $balance['remaining']])]);
                 }
             }
 
@@ -72,7 +72,7 @@ class LeaveService
             $days = $this->workingDays($employee, Carbon::parse($merged['start_date']), Carbon::parse($merged['end_date']));
 
             if ($days === 0) {
-                throw ValidationException::withMessages(['start_date' => 'The range has no working days — it is all weekend or holiday.']);
+                throw ValidationException::withMessages(['start_date' => __('hr.validation.no_working_days')]);
             }
 
             $this->assertNoOverlap($employee, $merged['start_date'], $merged['end_date'], $leave->id);
@@ -81,7 +81,7 @@ class LeaveService
                 $balance = $this->balance($employee, Carbon::parse($merged['start_date'])->year, $leave->id);
 
                 if ($days > $balance['remaining']) {
-                    throw ValidationException::withMessages(['end_date' => "That is {$days} day(s) of annual leave but only {$balance['remaining']} remain for the year."]);
+                    throw ValidationException::withMessages(['end_date' => __('hr.validation.leave_balance', ['days' => $days, 'remaining' => $balance['remaining']])]);
                 }
             }
 
@@ -156,7 +156,7 @@ class LeaveService
     private function assertPending(LeaveRequest $leave): void
     {
         if (! $leave->isPending()) {
-            throw new HrRuleException('Only a pending leave request can be changed.');
+            throw new HrRuleException(__('hr.errors.pending_leave_only_change'));
         }
     }
 
@@ -171,7 +171,7 @@ class LeaveService
             ->exists();
 
         if ($overlaps) {
-            throw ValidationException::withMessages(['start_date' => "{$employee->name} already has leave requested or approved in that range."]);
+            throw ValidationException::withMessages(['start_date' => __('hr.validation.leave_overlap', ['employee' => $employee->name])]);
         }
     }
 

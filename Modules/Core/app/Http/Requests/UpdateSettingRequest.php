@@ -54,9 +54,9 @@ class UpdateSettingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'primary_color.regex' => 'The :attribute must be a hex colour such as #1A7F37.',
-            'secondary_color.regex' => 'The :attribute must be a hex colour such as #1A7F37.',
-            'accent_color.regex' => 'The :attribute must be a hex colour such as #1A7F37.',
+            'primary_color.regex' => __('core.validation.hex_colour'),
+            'secondary_color.regex' => __('core.validation.hex_colour'),
+            'accent_color.regex' => __('core.validation.hex_colour'),
         ];
     }
 }

@@ -42,7 +42,7 @@ class StoreTransferRequest extends FormRequest
                     $warehouse = Warehouse::find($this->input($field));
 
                     if ($warehouse && ! $warehouse->isVisibleTo($this->user())) {
-                        $validator->errors()->add($field, 'This warehouse is not assigned to you.');
+                        $validator->errors()->add($field, __('inventory.validation.warehouse_not_assigned'));
                     }
                 }
             },
@@ -54,6 +54,6 @@ class StoreTransferRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 }

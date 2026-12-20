@@ -226,7 +226,7 @@ class ProcessReturnService
             fn () => $batch->decrement('qty_cartons', $cartons),
         );
 
-        if ($batch->fresh()->qty_cartons === 0) {
+        if ($batch->fresh()->isEmpty()) {
             $batch->delete();
         }
 
@@ -278,7 +278,7 @@ class ProcessReturnService
         $invoice = Invoice::query()->where('tenant_id', $data['tenant_id'])->whereKey($data['invoice_id'])->lockForUpdate()->firstOrFail();
 
         if ($invoice->status === 'void') {
-            throw ValidationException::withMessages(['invoice_id' => 'A void invoice cannot take returns.']);
+            throw ValidationException::withMessages(['invoice_id' => __('sales.errors.void_invoice_returns')]);
         }
 
         $data['customer_id'] ??= $invoice->customer_id;
@@ -292,8 +292,8 @@ class ProcessReturnService
 
         if ($credit - $left > self::CREDIT_ROUNDING) {
             throw ValidationException::withMessages(['amount' => $left > 0
-                ? "This return credits {$credit}, more than the {$left} that is left of the invoice."
-                : 'Nothing is left of this invoice to credit: record the goods with an amount of 0.']);
+                ? __('sales.errors.return_credit_exceeds_invoice', ['credit' => $credit, 'left' => $left])
+                : __('sales.errors.nothing_left_to_credit')]);
         }
 
         $owed = max(0.0, round((float) $invoice->balance, 2));

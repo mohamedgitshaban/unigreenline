@@ -1,0 +1,71 @@
+<?php
+
+return [
+
+    'errors' => [
+        'credit_limit_exceeded' => 'This order would push the customer over their credit limit.',
+        'no_active_warehouse' => 'No active warehouse is available to take this line from.',
+        'price_below_minimum' => 'The price after discount cannot be below the minimum selling price of :floor for this unit.',
+        'delivery_already_cancelled' => 'This delivery is already cancelled.',
+        'delivery_not_dispatched' => 'Only a delivery whose stock has left the warehouse can be cancelled.',
+        'delivery_has_collections' => 'Money was collected against this order\'s invoice. Reverse the collections first.',
+        'delivery_has_returns' => 'Goods were returned against this order\'s invoice, so it can no longer be cancelled.',
+        'delivery_batch_missing' => 'A batch this order took stock from no longer exists, so the stock cannot be put back automatically.',
+        'invoice_already_void' => 'This invoice is already void.',
+        'invoice_goods_dispatched' => 'The goods for this invoice have left the warehouse. Cancel its delivery instead, which also returns the stock.',
+        'invoice_has_collections' => 'An invoice with collections against it cannot be voided.',
+        'collection_amount_positive' => 'Collection amount must be greater than zero.',
+        'invoice_fully_paid' => 'This invoice is already fully paid.',
+        'void_invoice_collected' => 'A void invoice cannot be collected.',
+        'collection_exceeds_balance' => 'Collection amount exceeds the invoice\'s remaining balance.',
+        'amount_exceeds_owed' => 'The amount is more than this customer owes (:owed).',
+        'void_invoice_returns' => 'A void invoice cannot take returns.',
+        'invoice_without_lines' => 'This invoice has no lines to return against (it was imported). Record the return without an invoice instead.',
+        'line_not_on_invoice' => 'This line does not belong to the invoice.',
+        'gift_line_not_returnable' => 'A free-gift line has nothing to credit and cannot be returned.',
+        'only_qty_returnable' => 'Only :qty of this line can still be returned.',
+        'nothing_left_to_return' => 'Nothing is left to return on this invoice.',
+        'return_batch_required' => 'Say which batch these goods go back into.',
+        'return_credit_exceeds_invoice' => 'This return credits :credit, more than the :left that is left of the invoice.',
+        'nothing_left_to_credit' => 'Nothing is left of this invoice to credit: record the goods with an amount of 0.',
+        'invalid_status_transition' => 'Cannot transition a sales order from ":from" to ":to".',
+        'return_batch_not_found' => 'No batch ":batch_no" found for this product in this warehouse.',
+        'order_locked' => 'Only draft sales orders can be changed or deleted.',
+        'no_invoice_file' => 'This delivery has no invoice file.',
+    ],
+    'validation' => [
+        'delivery_date_in_future' => 'A delivery that is recorded now cannot be dated in the future: leave the date out, or create the order and deliver it on the day.',
+        'one_invoice_discount' => 'Send either invoice_discount or invoice_discount_pct, not both.',
+        'price_required' => 'A price is required unless the line is a free gift.',
+        'own_team_orders_only' => 'You can only create orders under your own name or a member of your team.',
+        'invoice_not_customers' => 'This invoice does not belong to the chosen customer.',
+    ],
+    'import' => [
+        'invoices_own_customers_only' => 'You can only import invoices for your own customers or those of your team.',
+        'invoice_lines_disagree' => 'The lines of :number don\'t agree on one customer and date.',
+        'no_customer_with_code' => 'No customer with code ":code".',
+        'no_customer_named' => 'No customer named ":name".',
+        'paid_exceeds_total' => 'Paid cannot exceed the invoice total.',
+        'no_product_with_code' => 'No product with code ":code". Import the products first.',
+        'collections_own_customers_only' => 'You can only import collections for your own customers or those of your team.',
+        'no_payment_method' => 'There is no payment method named ":name": use one from GET /collections/payment-methods.',
+        'ambiguous_customer' => 'More than one customer is named ":name"; give the customer code.',
+    ],
+    'notifications' => [
+        'credit_warning' => [
+            'title' => 'Customer approaching credit limit',
+            'body' => ':customer would reach :percent% of their credit limit with this order.',
+        ],
+        'gift_stock_short' => [
+            'title' => 'Gift stock ran out',
+            'body' => 'An order needed :needed gift carton(s) of :product from :warehouse but only :available are left.',
+            'unknown_product' => 'a product',
+            'unknown_warehouse' => 'a warehouse',
+        ],
+        'invoice_overdue' => [
+            'title' => 'Invoice overdue',
+            'body' => 'Invoice :invoice (customer :customer) is now overdue.',
+        ],
+    ],
+
+];

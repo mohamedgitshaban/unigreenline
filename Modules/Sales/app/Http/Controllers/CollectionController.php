@@ -143,7 +143,7 @@ class CollectionController extends Controller
 
         if (! isset($data['amount'])) {
             if ((float) $invoice->balance <= 0) {
-                throw new InvalidCollectionAmountException($invoice->status === 'void' ? 'A void invoice cannot be collected.' : 'This invoice is already fully paid.');
+                throw new InvalidCollectionAmountException($invoice->status === 'void' ? __('sales.errors.void_invoice_collected') : __('sales.errors.invoice_fully_paid'));
             }
 
             $data['amount'] = (float) $invoice->balance;

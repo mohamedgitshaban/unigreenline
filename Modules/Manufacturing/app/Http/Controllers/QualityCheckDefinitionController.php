@@ -5,6 +5,7 @@ namespace Modules\Manufacturing\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ManagesRecords;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
@@ -94,7 +95,7 @@ class QualityCheckDefinitionController extends Controller
     private function assertLimits(array $data): void
     {
         if (isset($data['min_value'], $data['max_value']) && (float) $data['min_value'] > (float) $data['max_value']) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['max_value' => 'The maximum cannot be below the minimum.']);
+            throw ValidationException::withMessages(['max_value' => __('manufacturing.validation.max_below_min')]);
         }
     }
 

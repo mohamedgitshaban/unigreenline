@@ -114,11 +114,11 @@ class CustomerController extends Controller
         $target = $data['sales_rep_id'];
 
         if ($target === null && $this->scope->isTeamScoped($request->user())) {
-            throw ValidationException::withMessages(['sales_rep_id' => 'Choose yourself or a member of your team.']);
+            throw ValidationException::withMessages(['sales_rep_id' => __('crm.validation.choose_self_or_team')]);
         }
 
         if ($target !== null && ! $this->scope->canAssignTo($request->user(), $target)) {
-            throw ValidationException::withMessages(['sales_rep_id' => 'You can only assign customers to yourself or a member of your team.']);
+            throw ValidationException::withMessages(['sales_rep_id' => __('crm.validation.assign_self_or_team')]);
         }
 
         $previous = $customer->sales_rep_id;

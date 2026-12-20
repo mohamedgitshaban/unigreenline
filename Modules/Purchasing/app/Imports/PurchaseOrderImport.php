@@ -126,14 +126,14 @@ class PurchaseOrderImport extends ImportDefinition
         }
 
         $supplier = Supplier::query()->where('tenant_id', $tenantId)->where('name', $row['supplier'])->first()
-            ?? throw new ImportRowException('supplier', "No supplier named \"{$row['supplier']}\".");
+            ?? throw new ImportRowException('supplier', __('purchasing.import.no_supplier', ['name' => $row['supplier']]));
 
         $product = Product::query()->where('tenant_id', $tenantId)->where('sku', $row['product_code'])->first()
-            ?? throw new ImportRowException('product_code', "No product with code \"{$row['product_code']}\". Import the products first.");
+            ?? throw new ImportRowException('product_code', __('purchasing.import.no_product_with_code', ['code' => $row['product_code']]));
 
         $warehouseId = isset($row['warehouse'])
             ? (Warehouse::query()->where('tenant_id', $tenantId)->where('name', $row['warehouse'])->value('id')
-                ?? throw new ImportRowException('warehouse', "No warehouse named \"{$row['warehouse']}\"."))
+                ?? throw new ImportRowException('warehouse', __('purchasing.import.no_warehouse', ['name' => $row['warehouse']])))
             : DefaultWarehouse::id($tenantId);
 
         $quantity = (int) $row['quantity'];
@@ -147,7 +147,7 @@ class PurchaseOrderImport extends ImportDefinition
         $batchNo = $row['batch_number'] ?? $row['number'];
 
         if (InventoryBatch::query()->where('tenant_id', $tenantId)->where('warehouse_id', $warehouseId)->where('batch_no', $batchNo)->exists()) {
-            throw new ImportRowException(isset($row['batch_number']) ? 'batch_number' : 'number', "A batch called \"{$batchNo}\" is already in that warehouse.");
+            throw new ImportRowException(isset($row['batch_number']) ? 'batch_number' : 'number', __('purchasing.errors.batch_in_warehouse', ['batch' => $batchNo]));
         }
 
         $order = PurchaseOrder::create([

@@ -10,7 +10,7 @@ class InvalidStatusTransitionException extends RuntimeException
 {
     public function __construct(public readonly string $from, public readonly string $to)
     {
-        parent::__construct("Cannot transition a sales order from \"{$from}\" to \"{$to}\".");
+        parent::__construct(__('sales.errors.invalid_status_transition', ['from' => $from, 'to' => $to]));
     }
 
     public function render(Request $request): JsonResponse

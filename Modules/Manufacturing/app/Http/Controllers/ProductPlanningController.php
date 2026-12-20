@@ -118,11 +118,11 @@ class ProductPlanningController extends Controller
         $needs = ['fixed' => 'lot_qty', 'multiple' => 'multiple_qty', 'min_max' => 'min_qty'];
 
         if (isset($needs[$rule]) && empty($data[$needs[$rule]])) {
-            throw ValidationException::withMessages([$needs[$rule] => "The {$rule} lot rule needs {$needs[$rule]}."]);
+            throw ValidationException::withMessages([$needs[$rule] => __('manufacturing.validation.lot_rule_needs', ['rule' => $rule, 'field' => $needs[$rule]])]);
         }
 
         if (! empty($data['min_qty']) && ! empty($data['max_qty']) && $data['max_qty'] < $data['min_qty']) {
-            throw ValidationException::withMessages(['max_qty' => 'The maximum cannot be below the minimum.']);
+            throw ValidationException::withMessages(['max_qty' => __('manufacturing.validation.max_below_min')]);
         }
     }
 

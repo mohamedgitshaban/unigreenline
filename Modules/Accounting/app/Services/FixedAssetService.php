@@ -89,11 +89,11 @@ class FixedAssetService
             $financial = ['category_id', 'acquisition_date', 'depreciation_start_date', 'original_value', 'salvage_value', 'method', 'duration_periods', 'period_months', 'declining_factor', 'prorata', 'asset_account_code', 'accumulated_account_code', 'expense_account_code'];
 
             if ($locked->status !== 'draft' && array_intersect_key($data, array_flip($financial)) !== []) {
-                throw new AccountingRuleException('Only a draft asset can have its value, dates or depreciation settings changed. Use "modify" to change the plan of a running asset.');
+                throw new AccountingRuleException(__('accounting.errors.asset_terms_draft_only'));
             }
 
             if (in_array($locked->status, ['sold', 'disposed', 'cancelled'], true) && array_intersect_key($data, array_flip(['auto_post'])) !== []) {
-                throw new AccountingRuleException('This asset is no longer depreciated.');
+                throw new AccountingRuleException(__('accounting.errors.asset_not_depreciated'));
             }
 
             $previous = $locked->only(array_keys($data));
@@ -151,7 +151,7 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if ($locked->status !== 'draft') {
-                throw new AccountingRuleException('Only a draft asset can be put on the books.');
+                throw new AccountingRuleException(__('accounting.errors.asset_confirm_draft_only'));
             }
 
             $this->assertAccountsExist($locked->tenant_id, [$locked->asset_account_code, $locked->accumulated_account_code, $locked->expense_account_code, ...($acquisitionAccountCode ? [$acquisitionAccountCode] : [])]);
@@ -195,23 +195,23 @@ class FixedAssetService
             $fresh = FixedAssetDepreciation::query()->whereKey($line->id)->where('fixed_asset_id', $locked->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'paused') {
-                throw new AccountingRuleException('This asset is paused. Resume it to book depreciation.');
+                throw new AccountingRuleException(__('accounting.errors.asset_paused'));
             }
 
             if (! in_array($locked->status, ['running', 'fully_depreciated'], true)) {
-                throw new AccountingRuleException('Depreciation can only be booked for an asset that is running.');
+                throw new AccountingRuleException(__('accounting.errors.depreciation_running_only'));
             }
 
             if ($fresh->status === 'posted') {
-                throw new AccountingRuleException('This depreciation has already been booked.');
+                throw new AccountingRuleException(__('accounting.errors.depreciation_booked'));
             }
 
             if ($fresh->depreciation_date->gt(CarbonImmutable::parse($today ?? now())->startOfDay())) {
-                throw new AccountingRuleException("This depreciation is not due until {$fresh->depreciation_date->toDateString()}.");
+                throw new AccountingRuleException(__('accounting.errors.depreciation_not_due', ['date' => $fresh->depreciation_date->toDateString()]));
             }
 
             if ($locked->depreciations()->where('status', 'planned')->where('sequence', '<', $fresh->sequence)->exists()) {
-                throw new AccountingRuleException('Earlier depreciation lines have to be booked first.');
+                throw new AccountingRuleException(__('accounting.errors.earlier_depreciation_first'));
             }
 
             $this->book($locked, $fresh, $actor);
@@ -276,14 +276,14 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if (! in_array($locked->status, ['running', 'paused', 'fully_depreciated'], true)) {
-                throw new AccountingRuleException('Only an asset that is on the books can have its depreciation plan modified.');
+                throw new AccountingRuleException(__('accounting.errors.modify_on_books_only'));
             }
 
             $previous = $locked->only(['salvage_value', 'method', 'declining_factor', 'duration_periods']);
             $salvage = round((float) ($changes['salvage_value'] ?? $locked->salvage_value), 2);
 
             if ($salvage > $locked->bookValue()) {
-                throw new AccountingRuleException('The salvage value cannot be more than what the asset is worth now.');
+                throw new AccountingRuleException(__('accounting.errors.salvage_above_worth'));
             }
 
             $locked->forceFill([
@@ -311,7 +311,7 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if ($locked->status !== 'running') {
-                throw new AccountingRuleException('Only a running asset can be paused.');
+                throw new AccountingRuleException(__('accounting.errors.pause_running_only'));
             }
 
             $locked->forceFill(['status' => 'paused', 'paused_at' => now()])->save();
@@ -330,7 +330,7 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if ($locked->status !== 'paused') {
-                throw new AccountingRuleException('Only a paused asset can be resumed.');
+                throw new AccountingRuleException(__('accounting.errors.resume_paused_only'));
             }
 
             $left = $locked->depreciations()->where('status', 'planned')->count();
@@ -362,15 +362,15 @@ class FixedAssetService
             $sale = round((float) ($data['sale_value'] ?? 0), 2);
 
             if (! $locked->isLive()) {
-                throw new AccountingRuleException('Only an asset that is on the books can be sold or scrapped.');
+                throw new AccountingRuleException(__('accounting.errors.dispose_on_books_only'));
             }
 
             if ($date->lt($locked->acquisition_date)) {
-                throw new AccountingRuleException('An asset cannot be disposed of before it was acquired.');
+                throw new AccountingRuleException(__('accounting.errors.dispose_before_acquired'));
             }
 
             if ($sale > 0 && empty($data['proceeds_account_code'])) {
-                throw new AccountingRuleException('Say which account the proceeds go to (cash, bank or receivables).');
+                throw new AccountingRuleException(__('accounting.errors.proceeds_account_required'));
             }
 
             $this->assertAccountsExist($locked->tenant_id, array_filter([$locked->asset_account_code, $locked->accumulated_account_code, '4400', '6700', $sale > 0 ? $data['proceeds_account_code'] : null]));
@@ -421,7 +421,7 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if ($locked->status !== 'draft') {
-                throw new AccountingRuleException('Only a draft asset can be cancelled. An asset on the books is sold or scrapped instead.');
+                throw new AccountingRuleException(__('accounting.errors.asset_cancel_draft_only'));
             }
 
             $locked->depreciations()->delete();
@@ -441,7 +441,7 @@ class FixedAssetService
             $locked = $this->lock($asset);
 
             if (! in_array($locked->status, ['draft', 'cancelled'], true)) {
-                throw new AccountingRuleException('An asset that has been on the books cannot be deleted.');
+                throw new AccountingRuleException(__('accounting.errors.asset_not_deletable'));
             }
 
             $snapshot = ['number' => $locked->number, 'name' => $locked->name];
@@ -549,7 +549,7 @@ class FixedAssetService
     private function assertSalvageBelowCost(FixedAsset $asset): void
     {
         if ((float) $asset->salvage_value > (float) $asset->original_value) {
-            throw new AccountingRuleException('The salvage value cannot be more than the original value.');
+            throw new AccountingRuleException(__('accounting.errors.salvage_above_original'));
         }
     }
 
@@ -563,7 +563,7 @@ class FixedAssetService
         $missing = array_diff($codes, $found);
 
         if ($missing !== []) {
-            throw new AccountingRuleException('These accounts do not exist in the chart of accounts: '.implode(', ', $missing).'.');
+            throw new AccountingRuleException(__('accounting.errors.accounts_missing', ['accounts' => implode(', ', $missing)]));
         }
     }
 

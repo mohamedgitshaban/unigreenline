@@ -31,11 +31,11 @@ class FleetService
             $locked = $this->lock($vehicle);
 
             if ($employee !== null && $employee->status !== 'active') {
-                throw new HrRuleException('Only an active employee can be given a vehicle.');
+                throw new HrRuleException(__('hr.errors.vehicle_active_employee_only'));
             }
 
             if ($locked->status === 'sold') {
-                throw new HrRuleException('A sold vehicle cannot be assigned.');
+                throw new HrRuleException(__('hr.errors.sold_vehicle_not_assignable'));
             }
 
             $previous = $locked->driver_employee_id;
@@ -72,15 +72,15 @@ class FleetService
             $after = VehicleOdometerLog::query()->where('vehicle_id', $locked->id)->whereDate('logged_on', '>', $date->toDateString())->orderBy('logged_on')->orderBy('value')->first();
 
             if ($before && $value < (float) $before->value) {
-                throw new HrRuleException("The odometer cannot go backwards: it read {$before->value} on {$before->logged_on->toDateString()}.");
+                throw new HrRuleException(__('hr.errors.odometer_backwards_read', ['value' => $before->value, 'date' => $before->logged_on->toDateString()]));
             }
 
             if ($after && $value > (float) $after->value) {
-                throw new HrRuleException("This reading is higher than the later one of {$after->value} on {$after->logged_on->toDateString()}.");
+                throw new HrRuleException(__('hr.errors.odometer_above_later', ['value' => $after->value, 'date' => $after->logged_on->toDateString()]));
             }
 
             if ($before === null && $after === null && $value < (float) $locked->odometer) {
-                throw new HrRuleException("The odometer cannot go backwards: the vehicle is at {$locked->odometer}.");
+                throw new HrRuleException(__('hr.errors.odometer_backwards_at', ['odometer' => $locked->odometer]));
             }
 
             $log = VehicleOdometerLog::create([
@@ -140,7 +140,7 @@ class FleetService
             $locked = VehicleService::query()->where('tenant_id', $service->tenant_id)->whereKey($service->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'planned') {
-                throw new HrRuleException($locked->status === 'done' ? 'This service is already done.' : 'A cancelled service cannot be completed.');
+                throw new HrRuleException($locked->status === 'done' ? __('hr.errors.service_done') : __('hr.errors.service_cancelled'));
             }
 
             $vehicle = Vehicle::query()->findOrFail($locked->vehicle_id);

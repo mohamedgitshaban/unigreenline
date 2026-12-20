@@ -61,13 +61,13 @@ class UpdateSalesOrderRequest extends FormRequest
             },
             function (Validator $validator) {
                 if ((float) $this->input('invoice_discount', 0) > 0 && (float) $this->input('invoice_discount_pct', 0) > 0) {
-                    $validator->errors()->add('invoice_discount_pct', 'Send either invoice_discount or invoice_discount_pct, not both.');
+                    $validator->errors()->add('invoice_discount_pct', __('sales.validation.one_invoice_discount'));
                 }
             },
             function (Validator $validator) {
                 foreach ((array) $this->input('lines', []) as $index => $line) {
                     if (! filter_var($line['is_gift'] ?? false, FILTER_VALIDATE_BOOLEAN) && ($line['unit_price'] ?? null) === null) {
-                        $validator->errors()->add("lines.{$index}.unit_price", 'A price is required unless the line is a free gift.');
+                        $validator->errors()->add("lines.{$index}.unit_price", __('sales.validation.price_required'));
                     }
                 }
             },
@@ -79,7 +79,7 @@ class UpdateSalesOrderRequest extends FormRequest
         $requested = $this->input('sales_rep_id');
 
         if ($requested && ! app(DataScope::class)->canAssignTo($this->user(), $requested)) {
-            $validator->errors()->add('sales_rep_id', 'You can only create orders under your own name or a member of your team.');
+            $validator->errors()->add('sales_rep_id', __('sales.validation.own_team_orders_only'));
         }
     }
 
@@ -88,6 +88,6 @@ class UpdateSalesOrderRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['lines.*.product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['lines.*.product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 }

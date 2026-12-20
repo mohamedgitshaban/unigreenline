@@ -1,0 +1,71 @@
+<?php
+
+return [
+
+    'errors' => [
+        'credit_limit_exceeded' => 'هذا الطلب سيتجاوز بالعميل حد الائتمان المسموح له.',
+        'no_active_warehouse' => 'لا يوجد مخزن نشط يمكن سحب هذا البند منه.',
+        'price_below_minimum' => 'لا يمكن أن يقل السعر بعد الخصم عن الحد الأدنى لسعر البيع وهو :floor لهذه الوحدة.',
+        'delivery_already_cancelled' => 'تم إلغاء هذا التسليم بالفعل.',
+        'delivery_not_dispatched' => 'لا يمكن إلغاء إلا التسليم الذي غادر مخزونه المخزن.',
+        'delivery_has_collections' => 'تم تحصيل أموال على فاتورة هذا الطلب. اعكس التحصيلات أولاً.',
+        'delivery_has_returns' => 'تم إرجاع بضاعة على فاتورة هذا الطلب، لذلك لم يعد إلغاؤه ممكناً.',
+        'delivery_batch_missing' => 'لم تعد إحدى التشغيلات التي سحب منها هذا الطلب المخزون موجودة، لذلك لا يمكن إعادة المخزون تلقائياً.',
+        'invoice_already_void' => 'هذه الفاتورة ملغاة بالفعل.',
+        'invoice_goods_dispatched' => 'غادرت بضاعة هذه الفاتورة المخزن. ألغِ تسليمها بدلاً من ذلك، فهذا يعيد المخزون أيضاً.',
+        'invoice_has_collections' => 'لا يمكن إلغاء فاتورة عليها تحصيلات.',
+        'collection_amount_positive' => 'يجب أن يكون مبلغ التحصيل أكبر من صفر.',
+        'invoice_fully_paid' => 'هذه الفاتورة مسددة بالكامل بالفعل.',
+        'void_invoice_collected' => 'لا يمكن تحصيل فاتورة ملغاة.',
+        'collection_exceeds_balance' => 'مبلغ التحصيل يتجاوز الرصيد المتبقي من الفاتورة.',
+        'amount_exceeds_owed' => 'المبلغ أكبر من المستحق على هذا العميل (:owed).',
+        'void_invoice_returns' => 'لا يمكن إجراء مرتجعات على فاتورة ملغاة.',
+        'invoice_without_lines' => 'ليس لهذه الفاتورة بنود يمكن الإرجاع عليها (فهي مستوردة). سجّل المرتجع دون فاتورة بدلاً من ذلك.',
+        'line_not_on_invoice' => 'هذا البند لا يخص الفاتورة.',
+        'gift_line_not_returnable' => 'لا يوجد ما يُحتسب رصيداً لبند الهدية المجانية ولا يمكن إرجاعه.',
+        'only_qty_returnable' => 'يمكن إرجاع :qty فقط من هذا البند.',
+        'nothing_left_to_return' => 'لم يتبقَّ شيء لإرجاعه على هذه الفاتورة.',
+        'return_batch_required' => 'حدّد التشغيلة التي ستعود إليها هذه البضاعة.',
+        'return_credit_exceeds_invoice' => 'يُحتسب هذا المرتجع :credit، وهو أكبر من :left المتبقي من الفاتورة.',
+        'nothing_left_to_credit' => 'لم يتبقَّ من هذه الفاتورة ما يمكن احتسابه رصيداً: سجّل البضاعة بمبلغ 0.',
+        'invalid_status_transition' => 'لا يمكن نقل أمر البيع من الحالة ":from" إلى ":to".',
+        'return_batch_not_found' => 'لا توجد تشغيلة ":batch_no" لهذا المنتج في هذا المخزن.',
+        'order_locked' => 'لا يمكن تعديل أو حذف إلا أوامر البيع المسوّدة.',
+        'no_invoice_file' => 'لا يوجد ملف فاتورة لهذا التسليم.',
+    ],
+    'validation' => [
+        'delivery_date_in_future' => 'لا يمكن تأريخ تسليم يُسجَّل الآن بتاريخ مستقبلي: اترك التاريخ فارغاً، أو أنشئ الطلب وسلّمه في يوم التسليم.',
+        'one_invoice_discount' => 'أرسل إما invoice_discount أو invoice_discount_pct، وليس كليهما.',
+        'price_required' => 'السعر مطلوب ما لم يكن البند هدية مجانية.',
+        'own_team_orders_only' => 'يمكنك إنشاء الطلبات باسمك أو باسم أحد أعضاء فريقك فقط.',
+        'invoice_not_customers' => 'هذه الفاتورة لا تخص العميل المختار.',
+    ],
+    'import' => [
+        'invoices_own_customers_only' => 'يمكنك استيراد فواتير عملائك أو عملاء فريقك فقط.',
+        'invoice_lines_disagree' => 'بنود :number لا تتفق على عميل وتاريخ واحد.',
+        'no_customer_with_code' => 'لا يوجد عميل بالرمز ":code".',
+        'no_customer_named' => 'لا يوجد عميل باسم ":name".',
+        'paid_exceeds_total' => 'لا يمكن أن يتجاوز المدفوع إجمالي الفاتورة.',
+        'no_product_with_code' => 'لا يوجد منتج بالرمز ":code". استورد المنتجات أولاً.',
+        'collections_own_customers_only' => 'يمكنك استيراد تحصيلات عملائك أو عملاء فريقك فقط.',
+        'no_payment_method' => 'لا توجد طريقة دفع باسم ":name": استخدم إحدى الطرق من GET /collections/payment-methods.',
+        'ambiguous_customer' => 'هناك أكثر من عميل باسم ":name"؛ أدخل رمز العميل.',
+    ],
+    'notifications' => [
+        'credit_warning' => [
+            'title' => 'العميل يقترب من حد الائتمان',
+            'body' => 'سيصل :customer إلى :percent% من حد الائتمان الخاص به بهذا الطلب.',
+        ],
+        'gift_stock_short' => [
+            'title' => 'نفد مخزون الهدايا',
+            'body' => 'احتاج أحد الطلبات إلى :needed كرتونة هدايا من :product من :warehouse ولم يتبقَّ سوى :available.',
+            'unknown_product' => 'منتج',
+            'unknown_warehouse' => 'مخزن',
+        ],
+        'invoice_overdue' => [
+            'title' => 'فاتورة متأخرة السداد',
+            'body' => 'الفاتورة :invoice (العميل :customer) أصبحت متأخرة السداد.',
+        ],
+    ],
+
+];

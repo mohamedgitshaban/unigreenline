@@ -102,6 +102,6 @@ class NotificationController extends Controller
             ->where('unread', true)
             ->update(['unread' => false]);
 
-        return response()->json(['message' => 'All notifications marked as read.']);
+        return response()->json(['message' => __('core.notifications.all_read')]);
     }
 }

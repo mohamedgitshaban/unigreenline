@@ -32,7 +32,7 @@ class CreateProductionOrderFromStockRequest
             : $this->boms->forProduct($request->tenant_id, $request->product_id);
 
         if ($bom === null) {
-            throw ValidationException::withMessages(['bom_id' => 'No approved recipe was found for this product. Choose one.']);
+            throw ValidationException::withMessages(['bom_id' => __('manufacturing.validation.no_approved_recipe')]);
         }
 
         $order = $this->productionOrders->create([

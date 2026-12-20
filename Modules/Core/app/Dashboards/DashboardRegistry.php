@@ -70,7 +70,7 @@ class DashboardRegistry
 
         foreach ($this->sectionsOf($module) as $section) {
             $allowed = $section->permission() === null || $user->can($section->permission());
-            $features[] = ['key' => $section->key(), 'label' => $section->label(), 'available' => $allowed];
+            $features[] = ['key' => $section->key(), 'label' => __($section->label()), 'available' => $allowed];
 
             if (! $allowed || ($wantedFeatures !== null && ! in_array($section->key(), $wantedFeatures, true))) {
                 continue;

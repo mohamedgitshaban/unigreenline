@@ -31,7 +31,7 @@ class SalesDemandOrderService
     public function raise(SalesOrder $salesOrder, array $actor): array
     {
         if (! in_array($salesOrder->status, ['draft', 'picking'], true) || $salesOrder->stock_deducted) {
-            throw new ManufacturingRuleException("Sales order is {$salesOrder->status}; only an open order (draft or picking) can drive production.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.sales_order_not_open', ['status' => $salesOrder->status]));
         }
 
         return DB::transaction(function () use ($salesOrder, $actor) {

@@ -51,7 +51,7 @@ class ProductionRecordingService
     {
         return DB::transaction(function () use ($order, $input, $actor) {
             $locked = $this->lock($order);
-            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress'], 'have materials issued');
+            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress'], 'issue_materials');
 
             $outcome = $this->idempotency->once($locked, 'consume-materials', $input['idempotency_key'] ?? null, function () use ($locked, $input, $actor) {
                 $settings = ManufacturingSetting::forTenant($locked->tenant_id);
@@ -64,7 +64,7 @@ class ProductionRecordingService
                     $remaining = $component->required_cartons - $component->consumed_cartons;
 
                     if ($cartons > $remaining && ! $settings->allow_over_consumption) {
-                        throw new ManufacturingRuleException("Only {$remaining} more carton(s) of that component are needed on this order; issuing {$cartons} would be more than the order requires.");
+                        throw new ManufacturingRuleException(__('manufacturing.errors.issue_exceeds_need', ['remaining' => $remaining, 'cartons' => $cartons]));
                     }
 
                     [$value, $issued] = $this->issueComponent($locked, $component, $cartons, $line['work_order_id'] ?? null, $actor);
@@ -96,7 +96,7 @@ class ProductionRecordingService
     {
         return DB::transaction(function () use ($order, $input, $actor) {
             $locked = $this->lock($order);
-            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress'], 'record production');
+            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress'], 'record_production');
 
             $outcome = $this->idempotency->once($locked, 'record-production', $input['idempotency_key'] ?? null, function () use ($locked, $input, $actor) {
                 if (in_array($locked->status, ['confirmed', 'planned'], true)) {
@@ -125,24 +125,24 @@ class ProductionRecordingService
         $rejected = (int) ($input['rejected'] ?? 0);
 
         if ($good + $rejected <= 0) {
-            throw new ManufacturingRuleException('Enter the quantity produced or rejected.');
+            throw new ManufacturingRuleException(__('manufacturing.errors.enter_quantity'));
         }
 
         $remaining = $order->remainingQty();
 
         if ($good + $rejected > $remaining) {
-            throw new ManufacturingRuleException("Only {$remaining} carton(s) are left to make on this order.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.only_remaining_to_make', ['remaining' => $remaining]));
         }
 
         if (! $settings->allow_partial_production && $good + $rejected !== $remaining) {
-            throw new ManufacturingRuleException("Partial production is switched off: record all {$remaining} remaining carton(s) at once.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.partial_disabled', ['remaining' => $remaining]));
         }
 
         $this->assertReceivable($order, $good + $rejected);
 
         $exp = $input['exp_date'] ?? $order->exp_date?->toDateString();
         if ($good > 0 && ($exp === null || $exp <= now()->toDateString())) {
-            throw new ManufacturingRuleException('Give the expiry date of the finished goods (it must be in the future).');
+            throw new ManufacturingRuleException(__('manufacturing.errors.expiry_required'));
         }
 
         $cumulative = $order->produced_qty_cartons + $order->rejected_qty_cartons + $good + $rejected;
@@ -211,7 +211,7 @@ class ProductionRecordingService
     {
         return DB::transaction(function () use ($order, $input, $actor) {
             $locked = $this->lock($order);
-            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress', 'paused'], 'have scrap recorded');
+            $this->assertStatus($locked, ['confirmed', 'planned', 'in_progress', 'paused'], 'record_scrap');
             $kind = $input['kind'] ?? 'component';
             $scrapId = null;
 
@@ -221,13 +221,13 @@ class ProductionRecordingService
 
                 if ($kind === 'finished') {
                     if ($cartons > $locked->remainingQty()) {
-                        throw new ManufacturingRuleException("Only {$locked->remainingQty()} carton(s) are left to make on this order.");
+                        throw new ManufacturingRuleException(__('manufacturing.errors.only_remaining_to_make', ['remaining' => $locked->remainingQty()]));
                     }
 
                     $scrap = $this->createScrap($locked, 'finished', $locked->bom->product_id, $cartons, $input['reason'], 0.0, $input['work_order_id'] ?? null, $settings->scrap_requires_approval ? 'pending' : 'approved', $actor, $input['notes'] ?? null);
                 } else {
                     $component = $locked->components()->where('product_id', $input['product_id'] ?? null)->first()
-                        ?? throw new ManufacturingRuleException('That product is not a component of this order.');
+                        ?? throw new ManufacturingRuleException(__('manufacturing.errors.not_a_component_product'));
 
                     $scrap = $this->createScrap($locked, 'component', $component->product_id, $cartons, $input['reason'], 0.0, $input['work_order_id'] ?? null, $settings->scrap_requires_approval ? 'pending' : 'approved', $actor, $input['notes'] ?? null);
                 }
@@ -258,10 +258,10 @@ class ProductionRecordingService
             $locked = ProductionScrap::query()->whereKey($scrap->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'pending') {
-                throw new ManufacturingRuleException('Only a scrap request that is waiting for a decision can be approved or rejected.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.scrap_decision'));
             }
 
-            $this->assertStatus($order, ['confirmed', 'planned', 'in_progress', 'paused'], 'have scrap decided');
+            $this->assertStatus($order, ['confirmed', 'planned', 'in_progress', 'paused'], 'decide_scrap');
 
             $locked->update(['status' => $approve ? 'approved' : 'rejected', 'decided_by' => $actor['actor_id'] ?? null, 'decided_at' => now()]);
 
@@ -317,7 +317,7 @@ class ProductionRecordingService
         $this->postIssued($order, $rows, $actor);
 
         if ($short !== []) {
-            throw new ManufacturingRuleException('Issue the materials for this output first (consumption is set to manual).', ['materials_to_issue' => $short]);
+            throw new ManufacturingRuleException(__('manufacturing.errors.issue_materials_first'), ['materials_to_issue' => $short]);
         }
 
         if ($value > 0) {
@@ -620,7 +620,7 @@ class ProductionRecordingService
         $receivable = $last->qty_processed - $order->produced_qty_cartons;
 
         if ($cartons > $receivable) {
-            throw new ManufacturingRuleException("The last operation ({$last->name}) has only processed {$last->qty_processed} carton(s); {$receivable} more can be received.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.last_operation_limit', ['name' => $last->name, 'processed' => $last->qty_processed, 'receivable' => $receivable]));
         }
     }
 
@@ -635,7 +635,7 @@ class ProductionRecordingService
             ? $query->whereKey($line['component_id'])->first()
             : $query->where('product_id', $line['product_id'] ?? null)->first();
 
-        return $component ?? throw new ManufacturingRuleException('That material is not a component of this order.');
+        return $component ?? throw new ManufacturingRuleException(__('manufacturing.errors.not_a_component_material'));
     }
 
     private function lock(ProductionOrder $order): ProductionOrder
@@ -649,7 +649,7 @@ class ProductionRecordingService
     private function assertStatus(ProductionOrder $order, array $allowed, string $what): void
     {
         if (! in_array($order->status, $allowed, true)) {
-            throw new ManufacturingRuleException("A manufacturing order that is {$order->status} cannot {$what}.");
+            throw new ManufacturingRuleException(__("manufacturing.errors.order_cannot.{$what}", ['status' => $order->status]));
         }
     }
 

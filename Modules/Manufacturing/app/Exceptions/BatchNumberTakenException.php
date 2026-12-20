@@ -10,7 +10,7 @@ class BatchNumberTakenException extends RuntimeException
 {
     public function __construct(string $batchNo)
     {
-        parent::__construct("Batch number {$batchNo} already exists in this warehouse. Choose another batch number for the finished goods.");
+        parent::__construct(__('manufacturing.errors.batch_number_taken', ['batch_no' => $batchNo]));
     }
 
     public function render(Request $request): JsonResponse

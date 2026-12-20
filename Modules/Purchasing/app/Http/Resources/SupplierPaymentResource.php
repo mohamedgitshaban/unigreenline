@@ -14,6 +14,7 @@ class SupplierPaymentResource extends JsonResource
             'id' => $this->id,
             'supplier' => $this->supplier ? ['id' => $this->supplier->id, 'name' => $this->supplier->name] : null,
             'purchase_order_id' => $this->purchase_order_id,
+            'purchase_order' => $this->whenLoaded('purchaseOrder', fn () => ['id' => $this->purchaseOrder->id, 'po_number' => $this->purchaseOrder->po_number]),
             'amount' => $this->amount,
             'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'payment_date' => $this->payment_date->toDateString(),

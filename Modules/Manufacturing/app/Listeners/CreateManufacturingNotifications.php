@@ -40,22 +40,23 @@ class CreateManufacturingNotifications
         }
 
         foreach ($recipients->filter()->unique() as $userId) {
-            Notification::create([
+            Notification::announce([
                 'tenant_id' => $event->tenantId,
                 'user_id' => $userId,
                 'type' => $message['type'],
-                'title' => $message['title'],
-                'body' => $message['body'],
                 'icon' => $message['icon'],
                 'link_module' => 'manufacturing',
                 'link_id' => $event->productionOrderId ?? ($event->data['run_id'] ?? null),
                 'unread' => true,
-            ]);
+            ], "manufacturing.notifications.{$message['type']}", $message['params']);
         }
     }
 
     /**
-     * @return array{type: string, title: string, body: string, icon: string, managers: bool}|null
+     * What to say, as a notification type (which names the `manufacturing.notifications.*` language lines) and the
+     * values for their placeholders; the words themselves are chosen when the notification is read.
+     *
+     * @return array{type: string, params: array<string, mixed>, icon: string, managers: bool}|null
      */
     private function message(ManufacturingEvent $event): ?array
     {
@@ -64,33 +65,40 @@ class CreateManufacturingNotifications
         return match (true) {
             $event instanceof MaterialShortageDetected => [
                 'type' => 'material_shortage', 'icon' => 'alert', 'managers' => true,
-                'title' => "Materials short for {$number}",
-                'body' => count($event->data['shortages'] ?? []).' material(s) could not be fully reserved.',
+                'params' => ['number' => $number, 'count' => count($event->data['shortages'] ?? [])],
             ],
             $event instanceof QualityCheckFailed => [
                 'type' => 'quality_failed', 'icon' => 'alert', 'managers' => true,
-                'title' => 'Quality check failed',
-                'body' => ($event->data['name'] ?? 'A check').($number ? " on {$number}" : '').' failed and needs attention.',
+                'params' => ['subject' => [
+                    'term' => $number ? 'manufacturing.notifications.quality_failed.subject_on' : 'manufacturing.notifications.quality_failed.subject',
+                    'params' => [
+                        'name' => $event->data['name'] ?? ['term' => 'manufacturing.notifications.quality_failed.default_name', 'default' => 'A check'],
+                        'number' => $number,
+                    ],
+                ]],
             ],
             $event instanceof ProductionOrderCompleted => [
                 'type' => 'production_completed', 'icon' => 'check', 'managers' => false,
-                'title' => "Production order {$number} completed",
-                'body' => 'The order has been closed.',
+                'params' => ['number' => $number],
             ],
             $event instanceof ProductionOrderCancelled => [
                 'type' => 'production_cancelled', 'icon' => 'x', 'managers' => false,
-                'title' => "Production order {$number} cancelled",
-                'body' => $event->data['reason'] ?? 'The order was cancelled.',
+                'params' => [
+                    'number' => $number,
+                    'reason' => $event->data['reason'] ?? ['term' => 'manufacturing.notifications.production_cancelled.default_reason', 'default' => 'The order was cancelled.'],
+                ],
             ],
             $event instanceof FinishedGoodsReceived => [
                 'type' => 'goods_received', 'icon' => 'package', 'managers' => false,
-                'title' => "Finished goods received from {$number}",
-                'body' => ($event->data['good'] ?? 0).' carton(s) received into stock.',
+                'params' => ['number' => $number, 'count' => $event->data['good'] ?? 0],
             ],
             $event instanceof MrpPlanningCompleted => [
                 'type' => 'mrp_completed', 'icon' => 'calendar', 'managers' => true,
-                'title' => 'Planning run '.($event->data['number'] ?? '').' finished',
-                'body' => ($event->data['stats']['manufacture'] ?? 0).' manufacture and '.($event->data['stats']['purchase'] ?? 0).' purchase suggestion(s) proposed.',
+                'params' => [
+                    'number' => $event->data['number'] ?? '',
+                    'manufacture' => $event->data['stats']['manufacture'] ?? 0,
+                    'purchase' => $event->data['stats']['purchase'] ?? 0,
+                ],
             ],
             default => null,
         };

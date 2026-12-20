@@ -22,7 +22,7 @@ trait RestrictsCostsToPricers
             foreach ((array) $this->input('lines', []) as $index => $line) {
                 foreach (['cost_per_carton', 'cost_per_unit'] as $field) {
                     if (($line[$field] ?? null) !== null) {
-                        $validator->errors()->add("lines.{$index}.{$field}", 'Only an administrator can set costs. Leave it out — the order will wait in pending pricing.');
+                        $validator->errors()->add("lines.{$index}.{$field}", __('purchasing.validation.costs_admin_only'));
                     }
                 }
             }

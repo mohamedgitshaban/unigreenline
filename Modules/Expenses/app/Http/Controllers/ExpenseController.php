@@ -144,7 +144,7 @@ class ExpenseController extends Controller
 
         $this->authorize('view', $expense);
 
-        abort_if($expense->receipt_path === null || ! Storage::exists($expense->receipt_path), 404, 'This expense has no receipt.');
+        abort_if($expense->receipt_path === null || ! Storage::exists($expense->receipt_path), 404, __('expenses.errors.no_receipt'));
 
         return Storage::download($expense->receipt_path, "receipt-{$expense->id}.".pathinfo($expense->receipt_path, PATHINFO_EXTENSION));
     }

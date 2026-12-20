@@ -115,15 +115,16 @@ class CreateSalesOrderService
             }
 
             if ($isCredit && $customer->utilizationAfter($total) >= self::CREDIT_WARNING_THRESHOLD) {
-                Notification::create([
+                Notification::announce([
                     'tenant_id' => $data['tenant_id'],
                     'user_id' => $data['sales_rep_id'],
                     'type' => 'credit_warning',
-                    'title' => 'Customer approaching credit limit',
-                    'body' => "{$customer->name} would reach ".round($customer->utilizationAfter($total) * 100).'% of their credit limit with this order.',
                     'link_module' => 'crm',
                     'link_id' => $customer->id,
                     'unread' => true,
+                ], 'sales.notifications.credit_warning', [
+                    'customer' => $customer->name,
+                    'percent' => round($customer->utilizationAfter($total) * 100),
                 ]);
             }
 
@@ -211,7 +212,7 @@ class CreateSalesOrderService
             );
 
             if ($warehouseId === null) {
-                throw ValidationException::withMessages(["lines.{$index}.warehouse_id" => 'No active warehouse is available to take this line from.']);
+                throw ValidationException::withMessages(["lines.{$index}.warehouse_id" => __('sales.errors.no_active_warehouse')]);
             }
 
             $lines[$index]['warehouse_id'] = $warehouseId;
@@ -259,16 +260,19 @@ class CreateSalesOrderService
                     continue;
                 }
 
-                Notification::create([
+                Notification::announce([
                     'tenant_id' => $tenantId,
                     'user_id' => $userId,
                     'type' => 'gift_stock_short',
-                    'title' => 'Gift stock ran out',
-                    'body' => "An order needed {$shortfall['needed']} gift carton(s) of ".($product?->name ?? 'a product').' from '.($warehouse?->name ?? 'a warehouse')." but only {$shortfall['available']} are left.",
                     'link_module' => 'inventory',
                     'link_entity' => 'products',
                     'link_id' => $shortfall['product_id'],
                     'unread' => true,
+                ], 'sales.notifications.gift_stock_short', [
+                    'needed' => $shortfall['needed'],
+                    'product' => $product?->name ?? ['term' => 'sales.notifications.gift_stock_short.unknown_product'],
+                    'warehouse' => $warehouse?->name ?? ['term' => 'sales.notifications.gift_stock_short.unknown_warehouse'],
+                    'available' => $shortfall['available'],
                 ]);
             }
         }
@@ -306,7 +310,7 @@ class CreateSalesOrderService
 
             if (round($unitPrice * (1 - $discountPct / 100), 2) < $floor) {
                 throw ValidationException::withMessages([
-                    "lines.{$index}.unit_price" => "The price after discount cannot be below the minimum selling price of {$floor} for this unit.",
+                    "lines.{$index}.unit_price" => __('sales.errors.price_below_minimum', ['floor' => $floor]),
                 ]);
             }
         }

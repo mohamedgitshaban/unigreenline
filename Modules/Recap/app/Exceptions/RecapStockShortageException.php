@@ -10,7 +10,7 @@ class RecapStockShortageException extends RuntimeException
 {
     public function __construct(public readonly string $batchNo, public readonly int $requested, public readonly int $available)
     {
-        parent::__construct("Batch {$batchNo} has only {$available} carton(s) left; the recap writes off {$requested}.");
+        parent::__construct(__('recap.errors.stock_shortage', ['batch_no' => $batchNo, 'available' => $available, 'requested' => $requested]));
     }
 
     public function render(Request $request): JsonResponse

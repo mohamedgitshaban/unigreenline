@@ -82,7 +82,7 @@ class MaterialIssueService
                 $batch = $costs[$row['batch_id']];
 
                 if ($batch->exp_date->lt(today())) {
-                    throw new ManufacturingRuleException("Batch {$row['batch_no']} expired on {$batch->exp_date->toDateString()} and cannot be used in production. Release the reservation and write the batch off.");
+                    throw new ManufacturingRuleException(__('manufacturing.errors.batch_expired', ['batch_no' => $row['batch_no'], 'date' => $batch->exp_date->toDateString()]));
                 }
 
                 $row['cost_per_carton'] = (float) $batch->cost_per_carton;

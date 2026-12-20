@@ -32,11 +32,11 @@ class ProcessInvoiceReturnService
         $order = $invoice->salesOrder;
 
         if ($invoice->status === 'void') {
-            throw ValidationException::withMessages(['invoice' => 'A void invoice cannot take returns.']);
+            throw ValidationException::withMessages(['invoice' => __('sales.errors.void_invoice_returns')]);
         }
 
         if ($order === null) {
-            throw ValidationException::withMessages(['invoice' => 'This invoice has no lines to return against (it was imported). Record the return without an invoice instead.']);
+            throw ValidationException::withMessages(['invoice' => __('sales.errors.invoice_without_lines')]);
         }
 
         $orderLines = $order->lines()->with('product')->get()->keyBy('id');
@@ -53,18 +53,18 @@ class ProcessInvoiceReturnService
                 $line = $orderLines->get($requested['line_id']);
 
                 if ($line === null) {
-                    throw ValidationException::withMessages(["lines.{$index}.line_id" => 'This line does not belong to the invoice.']);
+                    throw ValidationException::withMessages(["lines.{$index}.line_id" => __('sales.errors.line_not_on_invoice')]);
                 }
 
                 if ($line->is_gift) {
-                    throw ValidationException::withMessages(["lines.{$index}.line_id" => 'A free-gift line has nothing to credit and cannot be returned.']);
+                    throw ValidationException::withMessages(["lines.{$index}.line_id" => __('sales.errors.gift_line_not_returnable')]);
                 }
 
                 $packsPerUnit = $this->returnable->packsPerUnit($line);
                 $requestedPacks = $requested['qty'] * $packsPerUnit;
 
                 if ($requested['qty'] > $returnable[$line->id]) {
-                    throw ValidationException::withMessages(["lines.{$index}.qty" => "Only {$returnable[$line->id]} of this line can still be returned."]);
+                    throw ValidationException::withMessages(["lines.{$index}.qty" => __('sales.errors.only_qty_returnable', ['qty' => $returnable[$line->id]])]);
                 }
 
                 $lineNet = (float) $line->unit_price * (1 - (float) $line->discount_pct / 100) * $requested['qty'];
@@ -117,7 +117,7 @@ class ProcessInvoiceReturnService
             ->all();
 
         if ($lines === []) {
-            throw ValidationException::withMessages(['invoice' => 'Nothing is left to return on this invoice.']);
+            throw ValidationException::withMessages(['invoice' => __('sales.errors.nothing_left_to_return')]);
         }
 
         return $lines;
@@ -136,7 +136,7 @@ class ProcessInvoiceReturnService
             ->orderBy('id')->value('batch_no');
 
         if ($batchNo === null) {
-            throw ValidationException::withMessages(["lines.{$index}.batch_no" => 'Say which batch these goods go back into.']);
+            throw ValidationException::withMessages(["lines.{$index}.batch_no" => __('sales.errors.return_batch_required')]);
         }
 
         return $batchNo;

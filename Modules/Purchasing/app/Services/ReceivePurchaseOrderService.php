@@ -59,7 +59,7 @@ class ReceivePurchaseOrderService
 
         foreach (array_values($receipts) as $index => $receipt) {
             if (blank($receipt['batch_no'] ?? null) && blank($lines[$receipt['line_id']]->batch_no)) {
-                throw ValidationException::withMessages(["receipts.{$index}.batch_no" => 'Give this line a batch number: none was set when it was ordered.']);
+                throw ValidationException::withMessages(["receipts.{$index}.batch_no" => __('purchasing.validation.batch_no_required')]);
             }
         }
 

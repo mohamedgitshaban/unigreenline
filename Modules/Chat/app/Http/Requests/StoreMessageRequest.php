@@ -44,9 +44,9 @@ class StoreMessageRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'body.required_without_all' => 'A message needs text, an attachment or a voice recording.',
-            'voice.prohibits' => 'A voice message cannot include text or attachments.',
-            'attachments.prohibits' => 'A voice message cannot include text or attachments.',
+            'body.required_without_all' => __('chat.validation.message_empty'),
+            'voice.prohibits' => __('chat.validation.voice_alone'),
+            'attachments.prohibits' => __('chat.validation.voice_alone'),
         ];
     }
 }

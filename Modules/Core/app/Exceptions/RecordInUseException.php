@@ -12,9 +12,9 @@ use RuntimeException;
  */
 class RecordInUseException extends RuntimeException
 {
-    public function __construct(string $message = 'This record is in use and cannot be deleted.')
+    public function __construct(?string $message = null)
     {
-        parent::__construct($message);
+        parent::__construct($message ?? __('core.errors.record_in_use'));
     }
 
     public function render(Request $request): JsonResponse

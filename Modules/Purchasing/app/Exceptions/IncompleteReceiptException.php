@@ -10,7 +10,7 @@ class IncompleteReceiptException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('Every purchase order line must have exactly one matching receipt entry.');
+        parent::__construct(__('purchasing.errors.incomplete_receipt'));
     }
 
     public function render(Request $request): JsonResponse

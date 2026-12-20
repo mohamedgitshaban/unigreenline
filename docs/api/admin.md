@@ -254,7 +254,7 @@ caller's own id, or `user_id` is `null` (broadcast — spec §4.14). 🔄 Filter
   "actor_id": "01k…", "unread": true, "created_at": "…" }
 ```
 
-`link` is `null` for notifications that point nowhere, and for a record that was deleted. Who is told, and about what, is in [Change notifications](./README.md#change-notifications--new).
+`link` is `null` for notifications that point nowhere, and for a record that was deleted. Who is told, and about what, is in [Change notifications](./README.md#change-notifications--new). `title` and `body` come back in the language of the request ([Language](./README.md#language-accept-language--new)), whichever language the notification was made in.
 
 ### `GET /api/v1/notifications/unread-count` 🆕 NEW
 

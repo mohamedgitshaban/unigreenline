@@ -21,7 +21,7 @@ class ExpenseReceiptPath implements ValidationRule
         $pattern = '#^'.preg_quote(Expense::receiptDirectory($this->tenantId), '#').'/[A-Za-z0-9]+\.(jpg|jpeg|png|pdf)$#';
 
         if (! is_string($value) || ! preg_match($pattern, $value) || ! Storage::exists($value)) {
-            $fail('The :attribute must be a receipt uploaded via POST /expenses/receipts.');
+            $fail(__('expenses.validation.receipt_not_uploaded'));
 
             return;
         }
@@ -32,7 +32,7 @@ class ExpenseReceiptPath implements ValidationRule
             ->exists();
 
         if ($alreadyAttached) {
-            $fail('The :attribute is already attached to another expense.');
+            $fail(__('expenses.validation.receipt_already_attached'));
         }
     }
 }

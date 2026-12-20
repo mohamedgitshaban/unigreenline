@@ -92,16 +92,16 @@ class FixedAssetImport extends ImportDefinition
         }
 
         $category = AssetCategory::query()->where('tenant_id', $tenantId)->where('name', $row['category'])->first()
-            ?? throw new ImportRowException('category', "No asset category named \"{$row['category']}\".");
+            ?? throw new ImportRowException('category', __('accounting.import.no_asset_category', ['name' => $row['category']]));
 
         $supplierId = isset($row['supplier'])
             ? (Supplier::query()->where('tenant_id', $tenantId)->where('name', $row['supplier'])->value('id')
-                ?? throw new ImportRowException('supplier', "No supplier named \"{$row['supplier']}\"."))
+                ?? throw new ImportRowException('supplier', __('accounting.import.no_supplier', ['name' => $row['supplier']])))
             : null;
 
         $assignedUserId = isset($row['assigned_to_email'])
             ? (User::query()->where('tenant_id', $tenantId)->where('email', $row['assigned_to_email'])->value('id')
-                ?? throw new ImportRowException('assigned_to_email', "No user with the email \"{$row['assigned_to_email']}\"."))
+                ?? throw new ImportRowException('assigned_to_email', __('accounting.import.no_user_with_email', ['email' => $row['assigned_to_email']])))
             : null;
 
         $data = array_filter([

@@ -174,16 +174,16 @@ class SaveBomService
 
         foreach ($byProducts as $index => $byProduct) {
             if ($byProduct['product_id'] === $productId) {
-                throw ValidationException::withMessages(["by_products.{$index}.product_id" => 'The finished product cannot also be its own by-product.']);
+                throw ValidationException::withMessages(["by_products.{$index}.product_id" => __('manufacturing.validation.product_own_by_product')]);
             }
 
             if (in_array($byProduct['product_id'], $componentIds, true)) {
-                throw ValidationException::withMessages(["by_products.{$index}.product_id" => 'A by-product cannot also be a component of the same recipe.']);
+                throw ValidationException::withMessages(["by_products.{$index}.product_id" => __('manufacturing.validation.by_product_is_component')]);
             }
         }
 
         if (array_sum(array_column($byProducts, 'cost_share_pct')) > 100) {
-            throw ValidationException::withMessages(['by_products' => 'The cost shares of the by-products cannot add up to more than 100%.']);
+            throw ValidationException::withMessages(['by_products' => __('manufacturing.validation.by_product_shares')]);
         }
 
         foreach ($lines as $index => $line) {
@@ -197,7 +197,7 @@ class SaveBomService
                 && RoutingOperation::query()->whereKey($operationId)->where('routing_id', $routingId)->exists();
 
             if (! $belongs) {
-                throw ValidationException::withMessages(["lines.{$index}.operation_id" => 'That operation is not part of this recipe\'s routing.']);
+                throw ValidationException::withMessages(["lines.{$index}.operation_id" => __('manufacturing.validation.operation_not_in_routing')]);
             }
         }
     }

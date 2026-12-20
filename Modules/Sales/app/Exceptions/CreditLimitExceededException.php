@@ -14,7 +14,7 @@ class CreditLimitExceededException extends RuntimeException
         public readonly float $currentBalance,
         public readonly float $orderTotal,
     ) {
-        parent::__construct('This order would push the customer over their credit limit.');
+        parent::__construct(__('sales.errors.credit_limit_exceeded'));
     }
 
     public function render(Request $request): JsonResponse

@@ -39,7 +39,7 @@ class PricePurchaseOrderRequest extends FormRequest
                     $orderLine = $orderLines->get($line['line_id'] ?? null);
 
                     if ($orderLine === null) {
-                        $validator->errors()->add("lines.{$index}.line_id", 'That line does not belong to this purchase order.');
+                        $validator->errors()->add("lines.{$index}.line_id", __('purchasing.validation.line_not_on_order'));
 
                         continue;
                     }
@@ -48,14 +48,14 @@ class PricePurchaseOrderRequest extends FormRequest
                     $hasUnit = ($line['cost_per_unit'] ?? null) !== null;
 
                     if ($hasCarton === $hasUnit) {
-                        $validator->errors()->add("lines.{$index}.cost_per_carton", 'Send exactly one of cost_per_carton or cost_per_unit for each line.');
+                        $validator->errors()->add("lines.{$index}.cost_per_carton", __('purchasing.validation.one_cost_field'));
                     } elseif ($hasUnit && $orderLine->unit_id === null) {
-                        $validator->errors()->add("lines.{$index}.cost_per_unit", 'This line was ordered in cartons — send cost_per_carton.');
+                        $validator->errors()->add("lines.{$index}.cost_per_unit", __('purchasing.validation.ordered_in_cartons'));
                     }
                 }
 
                 if (! $validator->errors()->isNotEmpty() && $orderLines->keys()->diff($given->pluck('line_id'))->isNotEmpty()) {
-                    $validator->errors()->add('lines', 'Every line of the purchase order must be priced.');
+                    $validator->errors()->add('lines', __('purchasing.validation.every_line_priced'));
                 }
             },
         ];

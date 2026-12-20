@@ -38,7 +38,7 @@ class ManageProductionOrderService
         $bom = Bom::query()->findOrFail($data['bom_id']);
 
         if (! $bom->isUsableOn()) {
-            throw new ManufacturingRuleException("BoM {$bom->code} is not approved and active, so no order can be raised from it.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.bom_not_active_raise', ['code' => $bom->code]));
         }
 
         return DB::transaction(function () use ($data, $bom, $actor) {
@@ -55,7 +55,7 @@ class ManageProductionOrderService
                 'mfg_date' => $data['mfg_date'] ?? $productionDate,
                 'batch_no' => $data['batch_no'] ?? 'MO-'.now()->format('ymd').'-'.Str::upper(Str::random(4)),
                 'conversion_cost' => $data['conversion_cost'] ?? round((float) $bom->conversion_cost * $output / max(1, $bom->output_qty_cartons), 2),
-                'warehouse_id' => $data['warehouse_id'] ?? $settings->default_warehouse_id ?? throw new ManufacturingRuleException('Choose a warehouse, or set a default one in the manufacturing settings.'),
+                'warehouse_id' => $data['warehouse_id'] ?? $settings->default_warehouse_id ?? throw new ManufacturingRuleException(__('manufacturing.errors.choose_warehouse')),
             ]);
 
             $this->history->record($order, 'create', null, 'draft', $actor, [
@@ -81,7 +81,7 @@ class ManageProductionOrderService
                 }
 
                 if (array_diff(array_keys($data), self::SOFT_FIELDS) !== []) {
-                    throw new ProductionOrderNotDraftException('Once an order is confirmed only its priority, operator, planned dates and notes can change. Cancel it to change anything else.');
+                    throw new ProductionOrderNotDraftException(__('manufacturing.errors.confirmed_order_limited'));
                 }
             }
 
@@ -89,7 +89,7 @@ class ManageProductionOrderService
                 $bom = Bom::query()->findOrFail($data['bom_id'] ?? $locked->bom_id);
 
                 if (isset($data['bom_id']) && ! $bom->isUsableOn()) {
-                    throw new ManufacturingRuleException("BoM {$bom->code} is not approved and active, so no order can be raised from it.");
+                    throw new ManufacturingRuleException(__('manufacturing.errors.bom_not_active_raise', ['code' => $bom->code]));
                 }
 
                 $quantityChanged = isset($data['qty_cartons']) || isset($data['runs']) || isset($data['bom_id']);
@@ -133,11 +133,11 @@ class ManageProductionOrderService
             $locked = ProductionOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'completed') {
-                throw new ProductionOrderNotDraftException('A completed production order cannot be deleted.');
+                throw new ProductionOrderNotDraftException(__('manufacturing.errors.completed_not_deletable'));
             }
 
             if (! in_array($locked->status, ['draft', 'cancelled'], true)) {
-                throw new ProductionOrderNotDraftException('Cancel the order before deleting it.');
+                throw new ProductionOrderNotDraftException(__('manufacturing.errors.cancel_before_delete'));
             }
 
             $this->history->record($locked, 'delete', $locked->status, null, $actor, ['bom_id' => $locked->bom_id, 'runs' => (string) $locked->runs], 'DELETE');

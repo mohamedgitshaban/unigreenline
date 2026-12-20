@@ -17,7 +17,7 @@ class ReturnBatchNotFoundException extends RuntimeException
 {
     public function __construct(public readonly string $productId, public readonly string $warehouseId, public readonly string $batchNo)
     {
-        parent::__construct("No batch \"{$batchNo}\" found for this product in this warehouse.");
+        parent::__construct(__('sales.errors.return_batch_not_found', ['batch_no' => $batchNo]));
     }
 
     public function render(Request $request): JsonResponse

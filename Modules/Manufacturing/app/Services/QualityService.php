@@ -2,6 +2,8 @@
 
 namespace Modules\Manufacturing\Services;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Manufacturing\Events\QualityCheckFailed;
 use Modules\Manufacturing\Exceptions\ManufacturingRuleException;
@@ -70,7 +72,7 @@ class QualityService
         return QualityCheck::create([
             'tenant_id' => $tenantId,
             'definition_id' => $definition?->id,
-            'name' => $data['name'] ?? $definition?->name ?? throw new ManufacturingRuleException('Give the check a name or base it on a definition.'),
+            'name' => $data['name'] ?? $definition?->name ?? throw new ManufacturingRuleException(__('manufacturing.errors.check_needs_name')),
             'point' => $data['point'] ?? $definition?->point ?? 'incoming',
             'type' => $data['type'] ?? $definition?->type ?? 'pass_fail',
             'min_value' => $data['min_value'] ?? $definition?->min_value,
@@ -97,12 +99,12 @@ class QualityService
             $locked = QualityCheck::query()->whereKey($check->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'pending') {
-                throw new ManufacturingRuleException('This check already has a result. Raise a new check to inspect again.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.check_has_result'));
             }
 
             $passed = $locked->type === 'measure'
-                ? $this->withinLimits($locked, $input['measured_value'] ?? throw new ManufacturingRuleException('Enter the measured value.'))
-                : (($input['result'] ?? null) === 'passed' ? true : (($input['result'] ?? null) === 'failed' ? false : throw new ManufacturingRuleException('Say whether the check passed or failed.')));
+                ? $this->withinLimits($locked, $input['measured_value'] ?? throw new ManufacturingRuleException(__('manufacturing.errors.enter_measured_value')))
+                : (($input['result'] ?? null) === 'passed' ? true : (($input['result'] ?? null) === 'failed' ? false : throw new ManufacturingRuleException(__('manufacturing.errors.say_passed_or_failed'))));
 
             $locked->update([
                 'status' => $passed ? 'passed' : 'failed',
@@ -145,7 +147,7 @@ class QualityService
             $locked = QualityAlert::query()->whereKey($alert->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'resolved') {
-                throw new ManufacturingRuleException('This alert is already resolved.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.alert_resolved'));
             }
 
             $locked->update([
@@ -162,7 +164,7 @@ class QualityService
     /**
      * Mandatory checks of a work order whose latest inspection has not passed.
      *
-     * @return \Illuminate\Support\Collection<int, QualityCheck>
+     * @return Collection<int, QualityCheck>
      */
     public function blockingFor(WorkOrder $workOrder)
     {
@@ -173,7 +175,7 @@ class QualityService
      * Mandatory checks of an order (its own and its operations') whose latest inspection has not passed.
      * A failed check is superseded by a later check of the same kind that passes.
      *
-     * @return \Illuminate\Support\Collection<int, QualityCheck>
+     * @return Collection<int, QualityCheck>
      */
     public function blockingForOrder(ProductionOrder $order)
     {
@@ -181,8 +183,8 @@ class QualityService
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Builder<QualityCheck>  $query
-     * @return \Illuminate\Support\Collection<int, QualityCheck>
+     * @param  Builder<QualityCheck>  $query
+     * @return Collection<int, QualityCheck>
      */
     private function notPassed($query)
     {

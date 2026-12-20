@@ -25,12 +25,12 @@ class DashboardController extends Controller
             ->filter(fn ($dashboard) => $user->can($dashboard->permission))
             ->map(fn ($dashboard) => [
                 'module' => $dashboard->module,
-                'title' => $dashboard->title,
-                'description' => $dashboard->description,
+                'title' => $dashboard->localizedTitle(),
+                'description' => $dashboard->localizedDescription(),
                 'url' => "/api/v1/dashboards/{$dashboard->module}",
                 'features' => collect($this->registry->sectionsOf($dashboard->module))
                     ->filter(fn ($section) => $section->permission() === null || $user->can($section->permission()))
-                    ->map(fn ($section) => ['key' => $section->key(), 'label' => $section->label()])
+                    ->map(fn ($section) => ['key' => $section->key(), 'label' => __($section->label())])
                     ->values(),
             ])
             ->values(),
@@ -53,7 +53,7 @@ class DashboardController extends Controller
 
         return response()->json(['data' => [
             'module' => $dashboard->module,
-            'title' => $dashboard->title,
+            'title' => $dashboard->localizedTitle(),
             'generated_at' => now()->toIso8601String(),
             'period' => $period->toArray(),
             'scope' => [

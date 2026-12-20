@@ -36,7 +36,7 @@ class PayrollSection implements DashboardSection
 
         return [
             'kpis' => [
-                Widgets::kpi('latest_payroll', $latest ? "Latest payroll ({$latest->period})" : 'Latest payroll', (float) ($latest?->total_net ?? 0), null, 'currency'),
+                Widgets::kpi('latest_payroll', $latest ? __('Latest payroll (:period)', ['period' => $latest->period]) : 'Latest payroll', (float) ($latest?->total_net ?? 0), null, 'currency'),
                 Widgets::kpi('payroll_employees', 'Paid in the latest run', (int) ($latest?->employees_count ?? 0)),
                 Widgets::kpi('payroll_to_approve', 'Runs waiting for approval', $runs()->where('status', 'draft')->count()),
                 Widgets::kpi('payroll_to_pay', 'Runs approved, not yet paid', $runs()->where('status', 'approved')->count()),

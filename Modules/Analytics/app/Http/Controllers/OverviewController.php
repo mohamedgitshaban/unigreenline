@@ -25,7 +25,7 @@ class OverviewController extends Controller
 
         $modules = collect($this->registry->all())
             ->filter(fn ($dashboard, string $module) => $user->can($dashboard->permission) && ($only === null || in_array($module, $only, true)))
-            ->map(fn ($dashboard, string $module) => ['module' => $module, 'title' => $dashboard->title, 'description' => $dashboard->description] + $this->registry->build($user, $module, $period))
+            ->map(fn ($dashboard, string $module) => ['module' => $module, 'title' => $dashboard->localizedTitle(), 'description' => $dashboard->localizedDescription()] + $this->registry->build($user, $module, $period))
             ->values();
 
         return response()->json(['data' => [

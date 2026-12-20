@@ -20,8 +20,8 @@ class DuplicateCustomerException extends RuntimeException
         $owner = collect($duplicates)->first(fn (array $d) => ! $d['owned_by_me'] && $d['sales_rep'] !== null);
 
         parent::__construct($owner
-            ? "A customer like this already exists and belongs to {$owner['sales_rep']['name']}."
-            : 'A customer like this already exists.');
+            ? __('crm.errors.duplicate_customer_owned', ['owner' => $owner['sales_rep']['name']])
+            : __('crm.errors.duplicate_customer'));
     }
 
     public function render(Request $request): JsonResponse

@@ -65,7 +65,7 @@ class SpreadsheetImportService
 
             if ($errors !== []) {
                 throw new ImportFailedException(
-                    'The file has '.count($errors).' invalid row(s). Nothing was imported. '.$this->describeErrors($errors),
+                    __('core.import.invalid_rows', ['count' => count($errors), 'details' => $this->describeErrors($errors)]),
                     $errors,
                 );
             }
@@ -105,7 +105,7 @@ class SpreadsheetImportService
         foreach ($errors as $error) {
             foreach ($error['errors'] as $column => $messages) {
                 foreach ($messages as $message) {
-                    $details[] = "Row {$error['row']} ({$column}): {$message}";
+                    $details[] = __('core.import.row_error', ['row' => $error['row'], 'column' => $column, 'message' => $message]);
                 }
             }
         }
@@ -113,7 +113,7 @@ class SpreadsheetImportService
         $summary = implode(' ', array_slice($details, 0, self::MESSAGE_ERROR_LIMIT));
         $remaining = count($details) - self::MESSAGE_ERROR_LIMIT;
 
-        return $remaining > 0 ? "{$summary} ...and {$remaining} more error(s); see the errors list." : $summary;
+        return $remaining > 0 ? __('core.import.more_errors', ['summary' => $summary, 'remaining' => $remaining]) : $summary;
     }
 
     /**
@@ -134,7 +134,7 @@ class SpreadsheetImportService
                 ImportDefinition::slug(...),
             );
         } catch (Throwable) {
-            throw new ImportFailedException('The file could not be read. Upload a valid .xlsx or .csv file.');
+            throw new ImportFailedException(__('core.import.unreadable'));
         }
 
         $rows = [];
@@ -150,11 +150,11 @@ class SpreadsheetImportService
         $rows = $definition->prepare($rows, $import->headings);
 
         if ($rows === []) {
-            throw new ImportFailedException('The file has no data rows.');
+            throw new ImportFailedException(__('core.import.no_rows'));
         }
 
         if (count($rows) > ImportDefinition::MAX_ROWS) {
-            throw new ImportFailedException('The file has more than '.ImportDefinition::MAX_ROWS.' rows. Split it into smaller files.');
+            throw new ImportFailedException(__('core.import.too_many_rows', ['max' => ImportDefinition::MAX_ROWS]));
         }
 
         $first = reset($rows);
@@ -164,7 +164,7 @@ class SpreadsheetImportService
         ));
 
         if ($missing !== []) {
-            throw new ImportFailedException('Missing required column(s): '.implode(', ', $missing).'.');
+            throw new ImportFailedException(__('core.import.missing_columns', ['columns' => implode(', ', $missing)]));
         }
 
         return $rows;

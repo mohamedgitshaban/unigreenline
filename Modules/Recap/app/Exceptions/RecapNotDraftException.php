@@ -10,7 +10,7 @@ class RecapNotDraftException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('Only draft recaps can be changed.');
+        parent::__construct(__('recap.errors.not_draft'));
     }
 
     public function render(Request $request): JsonResponse

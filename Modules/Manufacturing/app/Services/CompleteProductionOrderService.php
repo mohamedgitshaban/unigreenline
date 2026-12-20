@@ -42,7 +42,7 @@ class CompleteProductionOrderService
             $locked = ProductionOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isDraft()) {
-                throw new ProductionOrderNotDraftException('Only draft production orders can be completed.');
+                throw new ProductionOrderNotDraftException(__('manufacturing.errors.complete_draft_only'));
             }
 
             $bom = $locked->bom()->with('lines')->firstOrFail();

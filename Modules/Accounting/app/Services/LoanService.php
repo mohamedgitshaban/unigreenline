@@ -89,11 +89,11 @@ class LoanService
             $terms = ['kind', 'principal', 'annual_rate_pct', 'method', 'periods', 'period_months', 'grace_periods', 'start_date', 'first_due_date', 'disbursement_account_code', 'principal_account_code', 'interest_account_code'];
 
             if ($locked->status !== 'draft' && array_intersect_key($data, array_flip($terms)) !== []) {
-                throw new AccountingRuleException('Only a draft loan can have its terms changed.');
+                throw new AccountingRuleException(__('accounting.errors.loan_terms_draft_only'));
             }
 
             if (in_array($locked->status, ['closed', 'cancelled'], true)) {
-                throw new AccountingRuleException('This loan is finished and cannot be changed.');
+                throw new AccountingRuleException(__('accounting.errors.loan_finished'));
             }
 
             $previous = $locked->only(array_keys($data));
@@ -148,7 +148,7 @@ class LoanService
             $locked = $this->lock($loan);
 
             if ($locked->status !== 'draft') {
-                throw new AccountingRuleException('Only a draft loan can be activated.');
+                throw new AccountingRuleException(__('accounting.errors.loan_activate_draft_only'));
             }
 
             $this->assertAccountsExist($locked->tenant_id, [$accountCode, $locked->principal_account_code, $locked->interest_account_code]);
@@ -187,21 +187,21 @@ class LoanService
             $locked = $this->lock($loan);
 
             if ($locked->status !== 'active') {
-                throw new AccountingRuleException('Instalments can only be paid on an active loan.');
+                throw new AccountingRuleException(__('accounting.errors.instalment_active_only'));
             }
 
             $installment = LoanInstallment::query()->where('loan_id', $locked->id)->where('sequence', $sequence)->lockForUpdate()->first()
-                ?? throw new AccountingRuleException("This loan has no instalment {$sequence}.");
+                ?? throw new AccountingRuleException(__('accounting.errors.no_such_instalment', ['sequence' => $sequence]));
 
             if ($installment->status === 'paid') {
-                throw new AccountingRuleException('This instalment has already been paid.');
+                throw new AccountingRuleException(__('accounting.errors.instalment_paid'));
             }
 
             if ($locked->installments()->where('status', 'planned')->where('sequence', '<', $sequence)->exists()) {
-                throw new AccountingRuleException('Earlier instalments have to be paid first.');
+                throw new AccountingRuleException(__('accounting.errors.earlier_instalments_first'));
             }
 
-            $code = $data['payment_account_code'] ?? $locked->disbursement_account_code ?? throw new AccountingRuleException('Say which account the instalment is paid from.');
+            $code = $data['payment_account_code'] ?? $locked->disbursement_account_code ?? throw new AccountingRuleException(__('accounting.errors.instalment_account_required'));
             $this->assertAccountsExist($locked->tenant_id, [$code]);
             $date = CarbonImmutable::parse($data['payment_date'] ?? now())->startOfDay();
 
@@ -242,12 +242,12 @@ class LoanService
             $locked = $this->lock($loan);
 
             if ($locked->status !== 'active') {
-                throw new AccountingRuleException('Only an active loan can be repaid early.');
+                throw new AccountingRuleException(__('accounting.errors.early_repay_active_only'));
             }
 
             $mode = $data['mode'];
             $date = CarbonImmutable::parse($data['date'] ?? now())->startOfDay();
-            $code = $data['payment_account_code'] ?? $locked->disbursement_account_code ?? throw new AccountingRuleException('Say which account the repayment goes through.');
+            $code = $data['payment_account_code'] ?? $locked->disbursement_account_code ?? throw new AccountingRuleException(__('accounting.errors.repayment_account_required'));
             $this->assertAccountsExist($locked->tenant_id, [$code]);
             $outstanding = round((float) $locked->outstanding_principal, 2);
             $planned = $locked->installments()->where('status', 'planned')->lockForUpdate()->get();
@@ -268,10 +268,10 @@ class LoanService
             $amount = round((float) ($data['amount'] ?? 0), 2);
 
             if ($amount <= 0 || $amount >= $outstanding) {
-                throw new AccountingRuleException('The amount must be more than zero and less than what is still owed. To repay everything, use the payoff mode.');
+                throw new AccountingRuleException(__('accounting.errors.repay_amount_range'));
             }
 
-            $first = $planned->first() ?? throw new AccountingRuleException('There are no instalments left to change.');
+            $first = $planned->first() ?? throw new AccountingRuleException(__('accounting.errors.no_instalments_left'));
             $this->postRepayment($locked, $code, $amount, 0.0, $date, "Early repayment on loan {$locked->number}", $actor);
 
             $newOutstanding = round($outstanding - $amount, 2);
@@ -312,7 +312,7 @@ class LoanService
             $locked = $this->lock($loan);
 
             if ($locked->status !== 'draft') {
-                throw new AccountingRuleException('Only a draft loan can be cancelled.');
+                throw new AccountingRuleException(__('accounting.errors.loan_cancel_draft_only'));
             }
 
             $locked->installments()->delete();
@@ -329,7 +329,7 @@ class LoanService
             $locked = $this->lock($loan);
 
             if (! in_array($locked->status, ['draft', 'cancelled'], true)) {
-                throw new AccountingRuleException('A loan that was activated cannot be deleted.');
+                throw new AccountingRuleException(__('accounting.errors.loan_activated_not_deletable'));
             }
 
             $snapshot = ['number' => $locked->number, 'name' => $locked->name];
@@ -414,7 +414,7 @@ class LoanService
         $missing = array_diff($codes, Account::query()->where('tenant_id', $tenantId)->whereIn('code', $codes)->pluck('code')->all());
 
         if ($missing !== []) {
-            throw new AccountingRuleException('These accounts do not exist in the chart of accounts: '.implode(', ', $missing).'.');
+            throw new AccountingRuleException(__('accounting.errors.accounts_missing', ['accounts' => implode(', ', $missing)]));
         }
     }
 

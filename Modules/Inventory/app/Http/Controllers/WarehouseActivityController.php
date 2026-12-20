@@ -496,7 +496,7 @@ class WarehouseActivityController extends Controller
         if ($file = $this->exportIfRequested(
             $request, $query,
             ['Date', 'Warehouse', 'Product', 'SKU', 'Batch', 'Type', 'Cartons', 'Reference', 'By'],
-            fn (StockMovement $m) => [$m->occurred_at->toDateTimeString(), $m->warehouse?->name, $m->product?->name, $m->product?->sku, $m->batch_no, StockMovement::TYPES[$m->type] ?? $m->type, $m->qty_cartons, trim("{$m->reference_type} {$m->reference_id}") ?: null, $m->user?->name],
+            fn (StockMovement $m) => [$m->occurred_at->toDateTimeString(), $m->warehouse?->name, $m->product?->name, $m->product?->sku, $m->batch_no, StockMovement::label($m->type), $m->qty_cartons, trim("{$m->reference_type} {$m->reference_id}") ?: null, $m->user?->name],
             $export,
         )) {
             return $file;

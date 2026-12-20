@@ -31,8 +31,8 @@ class RemindFleet extends Command
                 $vehicle = Vehicle::query()->find($contract->vehicle_id);
                 $late = $contract->expires_on->lt(today());
                 $told += $this->tell($vehicle, 'vehicle-contracts.update', $late ? 'fleet.contract_expired' : 'fleet.contract_expiring',
-                    $late ? "{$contract->type} of {$vehicle->license_plate} has expired" : "{$contract->type} of {$vehicle->license_plate} expires soon",
-                    "The {$contract->type} contract ".($late ? 'ended' : 'ends').' on '.$contract->expires_on->toDateString().'.');
+                    $late ? 'hr.notifications.contract_expired' : 'hr.notifications.contract_expiring',
+                    ['type' => $contract->type, 'plate' => $vehicle->license_plate, 'date' => $contract->expires_on->toDateString()]);
                 $contract->forceFill(['last_reminded_on' => today()])->save();
             });
 
@@ -41,9 +41,17 @@ class RemindFleet extends Command
             ->with(['vehicle', 'serviceType'])->get()
             ->filter(fn (VehicleService $s) => $this->isDue($s))
             ->each(function (VehicleService $service) use (&$told) {
-                $name = $service->serviceType?->name ?? 'Service';
-                $told += $this->tell($service->vehicle, 'vehicle-services.update', 'fleet.service_due', "{$name} due for {$service->vehicle->license_plate}",
-                    $service->status === 'planned' ? "A {$name} is planned for {$service->service_date->toDateString()}." : "The next {$name} is due".($service->next_due_date ? " by {$service->next_due_date->toDateString()}" : '').($service->next_due_odometer ? " or at {$service->next_due_odometer}" : '').'.');
+                $name = $service->serviceType?->name ?? ['term' => 'hr.notifications.default_service_name'];
+                $planned = $service->status === 'planned';
+                $told += $this->tell($service->vehicle, 'vehicle-services.update', 'fleet.service_due',
+                    $planned ? 'hr.notifications.service_planned' : 'hr.notifications.service_due',
+                    [
+                        'name' => $name,
+                        'plate' => $service->vehicle->license_plate,
+                        'date' => $service->service_date->toDateString(),
+                        'by' => $service->next_due_date ? ['term' => 'hr.notifications.service_due.by', 'params' => ['date' => $service->next_due_date->toDateString()]] : '',
+                        'at' => $service->next_due_odometer ? ['term' => 'hr.notifications.service_due.at', 'params' => ['odometer' => $service->next_due_odometer]] : '',
+                    ]);
                 $service->forceFill(['last_reminded_on' => today()])->save();
             });
 
@@ -73,7 +81,10 @@ class RemindFleet extends Command
             ->whereIn('status', ['planned', 'done'])->where(fn ($q) => $q->whereDate('service_date', '>', $service->service_date)->orWhere(fn ($same) => $same->whereDate('service_date', $service->service_date)->where('id', '>', $service->id)))->exists();
     }
 
-    private function tell(Vehicle $vehicle, string $permission, string $type, string $title, string $body): int
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    private function tell(Vehicle $vehicle, string $permission, string $type, string $key, array $params): int
     {
         $driverUser = $vehicle->driver_employee_id ? Employee::query()->whereKey($vehicle->driver_employee_id)->value('user_id') : null;
 
@@ -81,10 +92,10 @@ class RemindFleet extends Command
             ->filter(fn (User $user) => $user->can($permission) || $user->id === $driverUser);
 
         foreach ($recipients as $user) {
-            Notification::create([
-                'tenant_id' => $vehicle->tenant_id, 'user_id' => $user->id, 'type' => $type, 'title' => $title, 'body' => $body,
+            Notification::announce([
+                'tenant_id' => $vehicle->tenant_id, 'user_id' => $user->id, 'type' => $type,
                 'icon' => 'alert', 'link_module' => 'hr', 'link_entity' => 'Vehicle', 'link_id' => $vehicle->id, 'link_url' => "/api/v1/vehicles/{$vehicle->id}", 'unread' => true,
-            ]);
+            ], $key, $params);
         }
 
         return $recipients->count();

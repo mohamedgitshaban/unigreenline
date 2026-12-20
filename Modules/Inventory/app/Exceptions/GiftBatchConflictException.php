@@ -10,7 +10,7 @@ class GiftBatchConflictException extends RuntimeException
 {
     public function __construct(string $batchNo)
     {
-        parent::__construct("Batch number {$batchNo} already exists for this product and warehouse as a different kind of stock (free gift vs. paid). Use a different batch number.");
+        parent::__construct(__('inventory.errors.gift_batch_conflict', ['batch_no' => $batchNo]));
     }
 
     public function render(Request $request): JsonResponse
