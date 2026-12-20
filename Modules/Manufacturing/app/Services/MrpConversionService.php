@@ -31,7 +31,7 @@ class MrpConversionService
         return DB::transaction(function () use ($suggestion, $actor) {
             $locked = $this->lockProposed($suggestion, 'manufacture');
             $bom = $this->boms->forProduct($locked->tenant_id, $locked->product_id)
-                ?? throw new ManufacturingRuleException('There is no approved recipe for this product, so it cannot be manufactured.');
+                ?? throw new ManufacturingRuleException(__('manufacturing.errors.no_recipe_to_manufacture'));
 
             $order = $this->orders->create([
                 'tenant_id' => $locked->tenant_id,
@@ -64,19 +64,19 @@ class MrpConversionService
             $suggestions = MrpSuggestion::query()->where('tenant_id', $tenantId)->whereIn('id', $suggestionIds)->orderBy('id')->lockForUpdate()->with('product')->get();
 
             if ($suggestions->count() !== count(array_unique($suggestionIds))) {
-                throw new ManufacturingRuleException('One or more of those suggestions was not found.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.suggestions_not_found'));
             }
 
             foreach ($suggestions as $suggestion) {
                 if ($suggestion->type !== 'purchase' || ! $suggestion->isProposed()) {
-                    throw new ManufacturingRuleException('Only proposed purchase suggestions can be turned into purchase orders.', ['suggestion_id' => $suggestion->id]);
+                    throw new ManufacturingRuleException(__('manufacturing.errors.only_proposed_purchase'), ['suggestion_id' => $suggestion->id]);
                 }
             }
 
             $withoutSupplier = $suggestions->filter(fn ($s) => ($s->supplier_id ?? $s->product->supplier_id) === null);
 
             if ($withoutSupplier->isNotEmpty()) {
-                throw new ManufacturingRuleException('These products have no supplier, so they cannot be ordered: set the supplier on the product first.', [
+                throw new ManufacturingRuleException(__('manufacturing.errors.products_without_supplier'), [
                     'products' => $withoutSupplier->map(fn ($s) => ['id' => $s->product_id, 'name' => $s->product->name])->values()->all(),
                 ]);
             }
@@ -125,11 +125,11 @@ class MrpConversionService
         $locked = MrpSuggestion::query()->whereKey($suggestion->id)->lockForUpdate()->firstOrFail();
 
         if (! $locked->isProposed()) {
-            throw new ManufacturingRuleException("This suggestion is {$locked->status}; only a proposed one can be acted on.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.suggestion_not_proposed', ['status' => $locked->status]));
         }
 
         if ($type !== null && $locked->type !== $type) {
-            throw new ManufacturingRuleException("This is a {$locked->type} suggestion.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.suggestion_wrong_type', ['type' => $locked->type]));
         }
 
         return $locked;

@@ -26,6 +26,6 @@ trait NormalizesPayTerms
      */
     public function messages(): array
     {
-        return ['pay_terms.in' => 'Pay terms must be Cash or Credit.'];
+        return ['pay_terms.in' => __('crm.validation.pay_terms')];
     }
 }

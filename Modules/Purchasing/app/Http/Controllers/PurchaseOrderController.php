@@ -185,7 +185,7 @@ class PurchaseOrderController extends Controller
 
         $path = $purchaseOrder->supplier_invoice_path;
 
-        abort_if($path === null || ! Storage::exists($path), 404, 'This purchase order has no supplier invoice file.');
+        abort_if($path === null || ! Storage::exists($path), 404, __('purchasing.errors.no_supplier_invoice_file'));
 
         return Storage::download($path, "supplier-invoice-{$purchaseOrder->id}.".pathinfo($path, PATHINFO_EXTENSION));
     }

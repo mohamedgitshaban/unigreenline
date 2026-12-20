@@ -37,7 +37,7 @@ class PricePurchaseOrderService
             }
 
             if ($locked->status === 'cancelled') {
-                throw new PurchaseOrderNotPricedException('A cancelled purchase order cannot be priced.');
+                throw new PurchaseOrderNotPricedException(__('purchasing.errors.cancelled_not_priceable'));
             }
 
             $costsByLine = collect($costs)->keyBy('line_id');

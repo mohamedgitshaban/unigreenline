@@ -78,10 +78,10 @@ class InvoicesSection implements DashboardSection
             'charts' => [
                 Widgets::chart('collections_by_day', 'Collections per day', 'bar', Widgets::daily($period, $collectedByDay), 'currency'),
                 Widgets::chart('receivables_aging', 'Receivables by age', 'bar', [
-                    ['label' => 'Not due', 'value' => (float) $aging->current_amount],
-                    ['label' => '1-30 days late', 'value' => (float) $aging->d30],
-                    ['label' => '31-60 days late', 'value' => (float) $aging->d60],
-                    ['label' => 'Over 60 days late', 'value' => (float) $aging->d90],
+                    ['label' => __('Not due'), 'value' => (float) $aging->current_amount],
+                    ['label' => __('1-30 days late'), 'value' => (float) $aging->d30],
+                    ['label' => __('31-60 days late'), 'value' => (float) $aging->d60],
+                    ['label' => __('Over 60 days late'), 'value' => (float) $aging->d90],
                 ], 'currency'),
             ],
             'tables' => [

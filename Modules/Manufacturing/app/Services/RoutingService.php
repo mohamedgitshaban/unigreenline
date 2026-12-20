@@ -45,7 +45,7 @@ class RoutingService
     {
         return DB::transaction(function () use ($routing, $data, $bySequence) {
             if ($routing->operations()->where('sequence', $data['sequence'])->exists()) {
-                throw ValidationException::withMessages(['sequence' => "This routing already has an operation at sequence {$data['sequence']}."]);
+                throw ValidationException::withMessages(['sequence' => __('manufacturing.validation.sequence_taken', ['sequence' => $data['sequence']])]);
             }
 
             $data['depends_on_id'] = $this->resolveDependency($routing, $data, $bySequence);
@@ -65,7 +65,7 @@ class RoutingService
             $routing = $operation->routing;
 
             if (isset($data['sequence']) && $routing->operations()->where('sequence', $data['sequence'])->whereKeyNot($operation->id)->exists()) {
-                throw ValidationException::withMessages(['sequence' => "This routing already has an operation at sequence {$data['sequence']}."]);
+                throw ValidationException::withMessages(['sequence' => __('manufacturing.validation.sequence_taken', ['sequence' => $data['sequence']])]);
             }
 
             if (array_key_exists('depends_on_id', $data)) {
@@ -106,11 +106,11 @@ class RoutingService
             : $routing->operations()->whereKey($reference)->first();
 
         if ($target === null || $target->id === $selfId) {
-            throw ValidationException::withMessages(['depends_on_id' => 'An operation can only wait for another operation of the same routing.']);
+            throw ValidationException::withMessages(['depends_on_id' => __('manufacturing.validation.depends_same_routing')]);
         }
 
         if ($target->sequence >= $data['sequence']) {
-            throw ValidationException::withMessages(['depends_on_id' => 'An operation can only wait for one that comes earlier in the sequence.']);
+            throw ValidationException::withMessages(['depends_on_id' => __('manufacturing.validation.depends_earlier')]);
         }
 
         return $target->id;

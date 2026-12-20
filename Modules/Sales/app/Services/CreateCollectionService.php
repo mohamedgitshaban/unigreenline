@@ -43,15 +43,15 @@ class CreateCollectionService
         $amount = (float) $data['amount'];
 
         if ($amount <= 0) {
-            throw new InvalidCollectionAmountException('Collection amount must be greater than zero.');
+            throw new InvalidCollectionAmountException(__('sales.errors.collection_amount_positive'));
         }
 
         if ($invoice->status === 'paid') {
-            throw new InvalidCollectionAmountException('This invoice is already fully paid.');
+            throw new InvalidCollectionAmountException(__('sales.errors.invoice_fully_paid'));
         }
 
         if ($amount > (float) $invoice->balance) {
-            throw new InvalidCollectionAmountException('Collection amount exceeds the invoice\'s remaining balance.');
+            throw new InvalidCollectionAmountException(__('sales.errors.collection_exceeds_balance'));
         }
 
         return DB::transaction(function () use ($invoice, $amount, $data) {

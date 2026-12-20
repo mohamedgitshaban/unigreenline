@@ -89,7 +89,7 @@ class ApplicantController extends Controller
     protected function beforeDelete(Model $record): void
     {
         if ($record->status === 'hired') {
-            throw new HrRuleException('A hired applicant is part of the employee\'s record and cannot be deleted.');
+            throw new HrRuleException(__('hr.errors.hired_applicant_not_deletable'));
         }
 
         if ($record->resume_path) {
@@ -201,7 +201,7 @@ class ApplicantController extends Controller
     {
         $applicant = $this->find($request, $id);
 
-        abort_if($applicant->resume_path === null || ! Storage::exists($applicant->resume_path), 404, 'This applicant has no CV on file.');
+        abort_if($applicant->resume_path === null || ! Storage::exists($applicant->resume_path), 404, __('hr.errors.no_cv'));
 
         return Storage::download($applicant->resume_path, $applicant->resume_name ?: 'cv.'.pathinfo($applicant->resume_path, PATHINFO_EXTENSION));
     }

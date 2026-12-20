@@ -66,11 +66,11 @@ class ManualJournalEntryService
             $locked = JournalEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->type !== 'manual') {
-                throw new JournalEntryNotReversibleException('Only manual journal entries can be reversed. An entry created by a business flow is undone by undoing its document (for example, void the invoice).');
+                throw new JournalEntryNotReversibleException(__('accounting.errors.only_manual_reversible'));
             }
 
             if ($locked->reversed_at !== null) {
-                throw new JournalEntryNotReversibleException('This journal entry has already been reversed.');
+                throw new JournalEntryNotReversibleException(__('accounting.errors.already_reversed'));
             }
 
             $lines = $locked->lines()->get()->map(fn ($line) => array_filter([

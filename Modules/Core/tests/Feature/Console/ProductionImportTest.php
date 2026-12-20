@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalLine;
+use Modules\Accounting\Models\PaymentMethod;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\CRM\Models\Customer;
@@ -251,7 +252,7 @@ class ProductionImportTest extends TestCase
 
         $collection = Collection::query()->where('reference', 'CL-1')->firstOrFail();
         $this->assertSame($paid->id, $collection->invoice_id);
-        $this->assertSame('Bank Transfer', $collection->method);
+        $this->assertSame('Bank Transfer', $collection->paymentMethod->name);
         $this->assertSame('345.00', $collection->amount);
         $this->assertSame('2024-06-10', $collection->payment_date->toDateString());
         $this->assertSame($this->admin->id, $collection->collected_by);
@@ -297,7 +298,7 @@ class ProductionImportTest extends TestCase
         $ahmed = Customer::query()->where('code', 'VP-1')->firstOrFail();
         $this->assertSame($ahmed->id, $credit->customer_id);
         $this->assertSame('500.00', $credit->amount);
-        $this->assertSame('Cash', $credit->method);
+        $this->assertSame('Cash', $credit->paymentMethod->name);
         $this->assertSame('CL-5', $credit->reference);
         $this->assertSame('2024-06-19', $credit->payment_date->toDateString());
         $this->assertSame($this->admin->id, $credit->collected_by);
@@ -346,6 +347,7 @@ class ProductionImportTest extends TestCase
 
     public function test_a_company_with_no_chart_of_accounts_gets_the_standard_one_and_keeps_its_own_accounts(): void
     {
+        PaymentMethod::query()->delete();
         Account::query()->delete();
         $custom = Account::factory()->recycle($this->tenant)->create(['code' => '1300', 'name' => 'My own inventory account', 'type' => 'Asset']);
 
@@ -353,6 +355,7 @@ class ProductionImportTest extends TestCase
 
         $this->assertDatabaseHas('chart_of_accounts', ['tenant_id' => $this->tenant->id, 'code' => '4100', 'name' => 'Sales Revenue']);
         $this->assertDatabaseHas('chart_of_accounts', ['tenant_id' => $this->tenant->id, 'code' => '2500', 'name' => 'Customer Credits']);
+        $this->assertDatabaseHas('payment_methods', ['tenant_id' => $this->tenant->id, 'name' => 'Cash']);
         $this->assertSame('My own inventory account', $custom->fresh()->name);
         $this->assertSame(1, Account::query()->where('code', '1300')->count());
         $this->assertSame('1252.50', Account::query()->where('code', '1300')->firstOrFail()->balance);

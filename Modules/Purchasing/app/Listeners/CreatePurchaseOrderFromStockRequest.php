@@ -27,7 +27,7 @@ class CreatePurchaseOrderFromStockRequest
         $supplierId = $event->options['supplier_id'] ?? $request->product->supplier_id;
 
         if ($supplierId === null || ! Supplier::query()->where('tenant_id', $request->tenant_id)->whereKey($supplierId)->exists()) {
-            throw ValidationException::withMessages(['supplier_id' => 'Say which supplier to order from. This product has none set.']);
+            throw ValidationException::withMessages(['supplier_id' => __('purchasing.validation.supplier_required')]);
         }
 
         $order = $this->purchaseOrders->create([

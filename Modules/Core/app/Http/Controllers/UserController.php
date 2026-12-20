@@ -149,7 +149,7 @@ class UserController extends Controller
 
     public function destroy(Request $request, User $user)
     {
-        abort_if($user->is($request->user()), 422, 'You cannot delete your own account.');
+        abort_if($user->is($request->user()), 422, __('core.errors.cannot_delete_self'));
 
         return $this->destroyRecord($request, $user, 'admin', 'User', function (User $user) {
             $user->tokens()->delete();

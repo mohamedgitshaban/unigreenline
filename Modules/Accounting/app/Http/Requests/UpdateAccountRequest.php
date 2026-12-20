@@ -41,14 +41,14 @@ class UpdateAccountRequest extends FormRequest
 
                 foreach (['code', 'type'] as $field) {
                     if ($this->has($field) && $this->input($field) !== $account->{$field} && $account->isLocked()) {
-                        $validator->errors()->add($field, "The {$field} of a system account or one with journal lines cannot be changed.");
+                        $validator->errors()->add($field, __("accounting.validation.account_locked.{$field}"));
                     }
                 }
 
                 $leavesPayments = ($this->has('type') && $this->input('type') !== 'Asset') || ($this->has('active') && ! $this->boolean('active'));
 
                 if ($validator->errors()->isEmpty() && $leavesPayments && PaymentMethod::query()->where('account_id', $account->id)->exists()) {
-                    $validator->errors()->add($this->has('type') ? 'type' : 'active', 'A payment method pays through this account: move the method to another account first.');
+                    $validator->errors()->add($this->has('type') ? 'type' : 'active', __('accounting.validation.account_used_by_payment_method'));
                 }
             },
         ];

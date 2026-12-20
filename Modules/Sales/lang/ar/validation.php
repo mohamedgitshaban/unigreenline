@@ -1,0 +1,41 @@
+<?php
+
+return [
+
+    'attributes' => [
+        'delivery' => 'التسليم',
+        'delivery.delivery_date' => 'تاريخ التسليم',
+        'delivery.driver' => 'السائق',
+        'delivery.invoice_data' => 'نسخة الفاتورة',
+        'delivery.notes' => 'ملاحظات التسليم',
+        'grace_period' => 'فترة السماح',
+        'invoice' => 'الفاتورة',
+        'invoice_data' => 'نسخة الفاتورة',
+        'invoice_discount' => 'خصم الفاتورة',
+        'invoice_discount_pct' => 'نسبة خصم الفاتورة',
+        'invoice_id' => 'الفاتورة',
+        'restocked' => 'أُعيد للمخزون',
+        'return_all' => 'إرجاع الكل',
+        'shipping_cost' => 'تكلفة الشحن',
+        'conflict' => 'التعارض',
+        'customer' => 'العميل',
+        'customer_code' => 'رمز العميل',
+        'customer_type' => 'نوع العميل',
+        'due_date' => 'تاريخ الاستحقاق',
+        'from' => 'من',
+        'invoices' => 'الفواتير',
+        'issued_date' => 'تاريخ الإصدار',
+        'kind' => 'النوع',
+        'lines.*.discount' => 'الخصم',
+        'lines.*.price' => 'السعر',
+        'lines.*.product_code' => 'رمز المنتج',
+        'lines.*.units' => 'الوحدات',
+        'method' => 'الطريقة',
+        'number' => 'الرقم',
+        'paid' => 'المدفوع',
+        'subtotal' => 'المجموع الفرعي',
+        'tax_amount' => 'مبلغ الضريبة',
+        'to' => 'إلى',
+    ],
+
+];

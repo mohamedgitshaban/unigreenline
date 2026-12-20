@@ -43,9 +43,9 @@ class StoreSupplierPaymentRequest extends FormRequest
                 $order = PurchaseOrder::query()->find($this->input('purchase_order_id'));
 
                 if ($order->supplier_id !== $this->input('supplier_id')) {
-                    $validator->errors()->add('purchase_order_id', 'That purchase order belongs to a different supplier.');
+                    $validator->errors()->add('purchase_order_id', __('purchasing.validation.order_other_supplier'));
                 } elseif (! $order->stock_added) {
-                    $validator->errors()->add('purchase_order_id', 'Only a received purchase order can be paid — nothing is owed for it until then.');
+                    $validator->errors()->add('purchase_order_id', __('purchasing.validation.order_not_received'));
                 }
             },
         ];

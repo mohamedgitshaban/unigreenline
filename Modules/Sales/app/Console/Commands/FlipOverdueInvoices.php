@@ -35,16 +35,14 @@ class FlipOverdueInvoices extends Command
 
                 $invoice->update(['status' => 'overdue']);
 
-                Notification::create([
+                Notification::announce([
                     'tenant_id' => $invoice->tenant_id,
                     'user_id' => null,
                     'type' => 'invoice_overdue',
-                    'title' => 'Invoice overdue',
-                    'body' => "Invoice {$invoice->id} (customer {$invoice->customer_id}) is now overdue.",
                     'link_module' => 'sales',
                     'link_id' => $invoice->id,
                     'unread' => true,
-                ]);
+                ], 'sales.notifications.invoice_overdue', ['invoice' => $invoice->id, 'customer' => $invoice->customer_id]);
 
                 $auditLog->record([
                     'module' => 'sales',

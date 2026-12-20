@@ -63,30 +63,35 @@ class NotifyAboutChange
 
         $verb = self::VERBS[$entry->operation] ?? Str::lower($entry->operation);
         $name = $record?->getAttribute($watched->nameAttribute) ?? ($values[$watched->nameAttribute] ?? null);
-        $actor = $entry->user_name ?? 'Someone';
         $changed = $entry->operation === 'UPDATE'
             ? collect(array_keys((array) $entry->new_values))->reject(fn ($field) => in_array($field, self::QUIET_FIELDS, true))->take(6)->all()
             : [];
 
-        $title = Str::ucfirst($watched->label).' '.$verb;
-        $body = "{$actor} {$verb} {$watched->label}".($name ? " \"{$name}\"" : '').'.'
-            .($changed !== [] ? ' Changed: '.implode(', ', array_map(fn ($f) => str_replace('_', ' ', $f), $changed)).'.' : '');
+        // Put together when the notification is read, in the reader's language (see Notification::announce()).
+        $params = [
+            'actor' => $entry->user_name ?? ['term' => 'core.someone'],
+            'verb' => ['term' => "core.change_verbs.{$verb}", 'default' => $verb],
+            'verb_noun' => ['term' => "core.change_verb_nouns.{$verb}", 'default' => $verb],
+            'label' => ['term' => 'core.entities.'.Str::snake($watched->entity), 'default' => $watched->label],
+            'named' => $name ? ['term' => 'core.notifications.change.named', 'params' => ['name' => $name]] : '',
+            'changed' => $changed !== []
+                ? ['term' => 'core.notifications.change.changed', 'params' => ['fields' => ['list' => array_map(fn ($field) => ['attribute' => $field], $changed)]]]
+                : '',
+        ];
 
         foreach ($recipients as $userId => $url) {
-            Notification::create([
+            Notification::announce([
                 'tenant_id' => $entry->tenant_id,
                 'user_id' => $userId,
                 'actor_id' => $entry->user_id,
                 'type' => Str::snake($watched->entity).'.'.Str::lower($entry->operation),
-                'title' => $title,
-                'body' => $body,
                 'icon' => $deleted ? 'trash' : ($entry->operation === 'INSERT' ? 'plus' : 'edit'),
                 'link_module' => $watched->module,
                 'link_entity' => $watched->entity,
                 'link_id' => $deleted ? null : $entry->entity_id,
                 'link_url' => $deleted ? null : ($url ?? "/api/v1/{$watched->path}/{$entry->entity_id}"),
                 'unread' => true,
-            ]);
+            ], 'core.notifications.change', $params);
         }
     }
 

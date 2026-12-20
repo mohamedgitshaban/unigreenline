@@ -8,6 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Modules\Core\Exceptions\RecordInUseException;
 use Modules\Core\Services\AuditLogService;
 
@@ -69,7 +70,7 @@ trait ManagesRecords
         } catch (QueryException $e) {
             // SQLSTATE 23000 = integrity constraint violation (restrict-on-delete).
             if ($e->getCode() === '23000') {
-                throw new RecordInUseException("This {$entityType} is referenced by other records and cannot be deleted.");
+                throw new RecordInUseException(__('core.errors.record_referenced', ['entity' => Lang::has("core.entity_names.{$entityType}") ? __("core.entity_names.{$entityType}") : $entityType]));
             }
 
             throw $e;

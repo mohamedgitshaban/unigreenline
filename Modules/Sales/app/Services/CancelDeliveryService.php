@@ -39,24 +39,24 @@ class CancelDeliveryService
             $locked = Delivery::query()->whereKey($delivery->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'cancelled') {
-                throw new DeliveryNotCancellableException('This delivery is already cancelled.');
+                throw new DeliveryNotCancellableException(__('sales.errors.delivery_already_cancelled'));
             }
 
             $order = SalesOrder::query()->whereKey($locked->so_id)->lockForUpdate()->firstOrFail();
 
             if (! $order->stock_deducted || ! in_array($order->status, ['invoiced', 'delivered'], true)) {
-                throw new DeliveryNotCancellableException('Only a delivery whose stock has left the warehouse can be cancelled.');
+                throw new DeliveryNotCancellableException(__('sales.errors.delivery_not_dispatched'));
             }
 
             $invoices = $order->invoices()->get();
             $invoiceIds = $invoices->pluck('id');
 
             if (Collection::query()->whereIn('invoice_id', $invoiceIds)->exists()) {
-                throw new DeliveryNotCancellableException('Money was collected against this order\'s invoice. Reverse the collections first.');
+                throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_collections'));
             }
 
             if (ReturnRecord::query()->whereIn('invoice_id', $invoiceIds)->exists()) {
-                throw new DeliveryNotCancellableException('Goods were returned against this order\'s invoice, so it can no longer be cancelled.');
+                throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_returns'));
             }
 
             $movements = StockMovement::query()
@@ -111,7 +111,7 @@ class CancelDeliveryService
             $batch = InventoryBatch::query()->whereKey($batchId)->lockForUpdate()->first();
 
             if ($batch === null) {
-                throw new DeliveryNotCancellableException('A batch this order took stock from no longer exists, so the stock cannot be put back automatically.');
+                throw new DeliveryNotCancellableException(__('sales.errors.delivery_batch_missing'));
             }
 
             StockMovementContext::run(

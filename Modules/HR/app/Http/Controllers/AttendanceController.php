@@ -132,7 +132,7 @@ class AttendanceController extends Controller
 
     private function requireOwnEmployee(Request $request): Employee
     {
-        return $this->ownEmployee($request) ?? throw new HrRuleException('Your login is not linked to an employee record. Ask HR to link it.');
+        return $this->ownEmployee($request) ?? throw new HrRuleException(__('hr.errors.login_not_linked'));
     }
 
     /**

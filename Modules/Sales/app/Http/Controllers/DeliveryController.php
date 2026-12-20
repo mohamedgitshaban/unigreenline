@@ -179,7 +179,7 @@ class DeliveryController extends Controller
 
         $this->authorize('view', $delivery);
 
-        abort_if($delivery->invoice_data === null || ! Storage::exists($delivery->invoice_data), 404, 'This delivery has no invoice file.');
+        abort_if($delivery->invoice_data === null || ! Storage::exists($delivery->invoice_data), 404, __('sales.errors.no_invoice_file'));
 
         return Storage::download($delivery->invoice_data, "delivery-invoice-{$delivery->id}.".pathinfo($delivery->invoice_data, PATHINFO_EXTENSION));
     }

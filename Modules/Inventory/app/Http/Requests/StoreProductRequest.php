@@ -73,7 +73,7 @@ class StoreProductRequest extends FormRequest
                 $warehouse = Warehouse::query()->find($this->input('opening_stock.warehouse_id'));
 
                 if (! $this->user()->can('goods-receipts.create') || $warehouse === null || ! $warehouse->isVisibleTo($this->user())) {
-                    $validator->errors()->add('opening_stock.warehouse_id', 'You cannot receive stock into this warehouse.');
+                    $validator->errors()->add('opening_stock.warehouse_id', __('inventory.validation.cannot_receive_into_warehouse'));
                 }
             },
         ];

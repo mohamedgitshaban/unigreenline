@@ -96,7 +96,7 @@ class VehicleController extends Controller
     protected function beforeDelete(Model $record): void
     {
         if ($record->services()->exists() || $record->fuelLogs()->exists() || $record->contracts()->exists()) {
-            throw new RecordInUseException('This vehicle has services, fuel logs or contracts. Mark it sold or out of service instead of deleting it.');
+            throw new RecordInUseException(__('hr.errors.vehicle_in_use'));
         }
     }
 

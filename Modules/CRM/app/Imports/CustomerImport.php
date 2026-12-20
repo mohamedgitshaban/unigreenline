@@ -195,11 +195,11 @@ class CustomerImport extends ImportDefinition
             ->first();
 
         if ($rep === null) {
-            throw new ImportRowException('sales_rep_email', "No user with email or name {$emailOrName}.");
+            throw new ImportRowException('sales_rep_email', __('crm.import.no_user', ['value' => $emailOrName]));
         }
 
         if (! $scope->canAssignTo($this->user, $rep->id)) {
-            throw new ImportRowException('sales_rep_email', 'You can only import customers under your own name or a member of your team.');
+            throw new ImportRowException('sales_rep_email', __('crm.import.customers_own_team_only'));
         }
 
         return $rep->id;

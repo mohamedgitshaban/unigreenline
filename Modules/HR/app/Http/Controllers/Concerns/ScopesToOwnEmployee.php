@@ -58,7 +58,7 @@ trait ScopesToOwnEmployee
     {
         if ($this->seesEveryone($request)) {
             if ($requested === null) {
-                throw ValidationException::withMessages(['employee_id' => 'The employee field is required.']);
+                throw ValidationException::withMessages(['employee_id' => __('hr.validation.employee_required')]);
             }
 
             return $requested;
@@ -67,7 +67,7 @@ trait ScopesToOwnEmployee
         $own = $this->ownEmployee($request);
 
         if ($own === null) {
-            throw ValidationException::withMessages(['employee_id' => 'Your login is not linked to an employee record. Ask HR to link it.']);
+            throw ValidationException::withMessages(['employee_id' => __('hr.errors.login_not_linked')]);
         }
 
         return $own->id;

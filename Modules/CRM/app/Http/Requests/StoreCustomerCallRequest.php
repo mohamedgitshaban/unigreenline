@@ -39,7 +39,7 @@ class StoreCustomerCallRequest extends FormRequest
                 $requested = $this->input('rep_id');
 
                 if ($requested && ! app(DataScope::class)->canAssignTo($this->user(), $requested)) {
-                    $validator->errors()->add('rep_id', 'You can only log calls under your own name or a member of your team.');
+                    $validator->errors()->add('rep_id', __('crm.validation.calls_own_team_only'));
                 }
             },
         ];

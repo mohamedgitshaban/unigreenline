@@ -62,6 +62,6 @@ class UpdatePurchaseOrderRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['lines.*.product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['lines.*.product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 }

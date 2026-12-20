@@ -112,7 +112,7 @@ class SupplierController extends Controller
 
         $this->authorize('view', $supplier);
 
-        abort_if($supplier->contract_data === null || ! Storage::exists($supplier->contract_data), 404, 'This supplier has no contract.');
+        abort_if($supplier->contract_data === null || ! Storage::exists($supplier->contract_data), 404, __('purchasing.errors.no_contract'));
 
         return Storage::download($supplier->contract_data, "contract-{$supplier->id}.".pathinfo($supplier->contract_data, PATHINFO_EXTENSION));
     }

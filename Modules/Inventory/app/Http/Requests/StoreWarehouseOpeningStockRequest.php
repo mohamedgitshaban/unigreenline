@@ -35,6 +35,6 @@ class StoreWarehouseOpeningStockRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['items.*.product_id.exists' => 'This product is inactive or does not exist, so it cannot be used.'];
+        return ['items.*.product_id.exists' => __('inventory.validation.product_unavailable')];
     }
 }

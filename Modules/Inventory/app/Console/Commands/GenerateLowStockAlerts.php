@@ -38,18 +38,23 @@ class GenerateLowStockAlerts extends Command
             ->filter(fn (Product $product) => (int) $product->on_hand < $product->min_stock_cartons);
 
         foreach ($products as $product) {
-            $leadTime = $product->lead_time_days !== null ? " Restocking takes about {$product->lead_time_days} day(s)." : '';
+            $leadTime = $product->lead_time_days !== null
+                ? ['term' => 'inventory.notifications.low_stock.lead_time', 'params' => ['days' => $product->lead_time_days]]
+                : '';
 
-            Notification::create([
+            Notification::announce([
                 'tenant_id' => $product->tenant_id,
                 'user_id' => null,
                 'type' => 'low_stock_alert',
-                'title' => 'Stock below minimum',
-                'body' => "{$product->name} has {$product->on_hand} carton(s) left, below its minimum of {$product->min_stock_cartons}.{$leadTime}",
                 'link_module' => 'inventory',
                 'link_entity' => 'products',
                 'link_id' => $product->id,
                 'unread' => true,
+            ], 'inventory.notifications.low_stock', [
+                'product' => $product->name,
+                'on_hand' => $product->on_hand,
+                'minimum' => $product->min_stock_cartons,
+                'lead_time' => $leadTime,
             ]);
         }
 

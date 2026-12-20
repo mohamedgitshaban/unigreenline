@@ -43,7 +43,7 @@ class StoreRecapRequest extends FormRequest
                 $warehouse = Warehouse::query()->where('tenant_id', $this->user()->tenant_id)->find($this->input('warehouse_id'));
 
                 if ($warehouse !== null && ! $warehouse->isVisibleTo($this->user())) {
-                    $validator->errors()->add('warehouse_id', 'You do not have access to this warehouse.');
+                    $validator->errors()->add('warehouse_id', __('recap.validation.no_warehouse_access'));
                 }
             },
         ];

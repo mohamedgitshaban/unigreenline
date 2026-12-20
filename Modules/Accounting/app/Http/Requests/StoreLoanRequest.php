@@ -56,7 +56,7 @@ class StoreLoanRequest extends FormRequest
                 $grace = (int) $this->input('grace_periods', $this->route('loan')?->grace_periods ?? 0);
 
                 if ($periods !== null && $grace >= (int) $periods) {
-                    $validator->errors()->add('grace_periods', 'The grace period has to be shorter than the loan.');
+                    $validator->errors()->add('grace_periods', __('accounting.validation.grace_shorter_than_loan'));
                 }
             },
         ];

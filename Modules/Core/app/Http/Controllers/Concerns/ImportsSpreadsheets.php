@@ -35,7 +35,7 @@ trait ImportsSpreadsheets
         );
 
         return response()->json([
-            'message' => "Imported {$counts['created']} new and updated {$counts['updated']} existing record(s).",
+            'message' => __('core.import.done', ['created' => $counts['created'], 'updated' => $counts['updated']]),
             ...$counts,
             'warnings' => $definition->warnings(),
             'errors' => [],

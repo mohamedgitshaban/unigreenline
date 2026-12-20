@@ -25,7 +25,7 @@ class UpdateUserRequest extends FormRequest
             'status' => ['sometimes', Rule::in(['active', 'inactive', 'suspended'])],
             'manager_id' => ['nullable', 'string', Rule::exists('users', 'id')->where('tenant_id', $tenantId), function (string $attribute, mixed $value, \Closure $fail) {
                 if ($value !== null && app(DataScope::class)->wouldCreateLoop($this->route('user'), $value)) {
-                    $fail('A person cannot report to themselves or to someone on their own team.');
+                    $fail(__('core.validation.manager_loop'));
                 }
             }],
             'data_scope' => ['nullable', Rule::in(['all', 'team'])],

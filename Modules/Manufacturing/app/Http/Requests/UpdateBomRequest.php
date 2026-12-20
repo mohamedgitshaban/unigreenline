@@ -39,7 +39,7 @@ class UpdateBomRequest extends FormRequest
 
                 foreach ((array) $this->input('lines', []) as $index => $line) {
                     if (($line['component_product_id'] ?? null) === $productId) {
-                        $validator->errors()->add("lines.{$index}.component_product_id", 'A product cannot be a component of itself.');
+                        $validator->errors()->add("lines.{$index}.component_product_id", __('manufacturing.validation.component_of_itself'));
                     }
                 }
             },

@@ -72,7 +72,7 @@ class TimePermissionController extends Controller
         $this->assertVisible($request, $timePermission);
 
         if (! $timePermission->isPending()) {
-            throw new HrRuleException('Only a pending request can be deleted.');
+            throw new HrRuleException(__('hr.errors.pending_request_only_delete'));
         }
 
         $timePermission->delete();

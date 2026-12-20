@@ -148,14 +148,14 @@ class ProductImport extends ImportDefinition
         }
 
         if ($category === null) {
-            throw new ImportRowException('category', "No product category named or coded \"{$row['category']}\".");
+            throw new ImportRowException('category', __('inventory.import.no_category', ['name' => $row['category']]));
         }
 
         $supplierId = null;
 
         if (isset($row['supplier'])) {
             $supplierId = Supplier::query()->where('tenant_id', $tenantId)->where('name', $row['supplier'])->value('id')
-                ?? throw new ImportRowException('supplier', "No supplier named \"{$row['supplier']}\".");
+                ?? throw new ImportRowException('supplier', __('inventory.import.no_supplier', ['name' => $row['supplier']]));
         }
 
         return $this->upsertRecord(

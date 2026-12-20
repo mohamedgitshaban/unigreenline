@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Lang;
 use Modules\Core\Models\User;
 use Modules\Inventory\Database\Factories\StockMovementFactory;
 use Modules\Inventory\Observers\InventoryBatchObserver;
@@ -25,23 +26,6 @@ class StockMovement extends Model
     use HasFactory, HasUlids;
 
     public $timestamps = false;
-
-    /** What each movement type is called to a person, and which way it goes. */
-    public const TYPES = [
-        'opening_balance' => 'Opening balance',
-        'goods_receipt' => 'Goods receipt',
-        'purchase_receipt' => 'Purchase order receipt',
-        'transfer_in' => 'Transfer in',
-        'transfer_out' => 'Transfer out',
-        'sale' => 'Sale',
-        'sale_return' => 'Customer return (restocked)',
-        'return_to_supplier' => 'Return to supplier',
-        'write_off' => 'Write-off',
-        'production_consumption' => 'Used in production',
-        'production_output' => 'Produced',
-        'production_by_product' => 'By-product',
-        'adjustment' => 'Adjustment',
-    ];
 
     protected function casts(): array
     {
@@ -71,6 +55,17 @@ class StockMovement extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * What a movement type is called to a person, in the language of the request (see `inventory.movement_types`).
+     * A type with no translation is shown as its code.
+     */
+    public static function label(string $type): string
+    {
+        $key = "inventory.movement_types.{$type}";
+
+        return Lang::has($key) ? __($key) : $type;
     }
 
     public function direction(): string

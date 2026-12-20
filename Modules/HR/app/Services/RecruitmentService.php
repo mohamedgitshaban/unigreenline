@@ -97,7 +97,7 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if ($locked->status !== 'active') {
-                throw new HrRuleException('Only an active applicant can be moved. Restore a refused or archived one first.');
+                throw new HrRuleException(__('hr.errors.applicant_move_active_only'));
             }
 
             if ($locked->stage_id === $stage->id) {
@@ -120,7 +120,7 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if ($locked->status !== 'active') {
-                throw new HrRuleException('Only an active applicant can be refused.');
+                throw new HrRuleException(__('hr.errors.applicant_refuse_active_only'));
             }
 
             $locked->forceFill(['status' => 'refused', 'refuse_reason_id' => $reason?->id, 'refused_at' => now(), 'offer_status' => in_array($locked->offer_status, ['draft', 'sent'], true) ? 'declined' : $locked->offer_status])->save();
@@ -138,7 +138,7 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if ($locked->status !== 'active') {
-                throw new HrRuleException('Only an active applicant can be archived.');
+                throw new HrRuleException(__('hr.errors.applicant_archive_active_only'));
             }
 
             $locked->forceFill(['status' => 'archived'])->save();
@@ -155,7 +155,7 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if (! in_array($locked->status, ['refused', 'archived'], true)) {
-                throw new HrRuleException('Only a refused or archived applicant can be restored.');
+                throw new HrRuleException(__('hr.errors.applicant_restore_refused_only'));
             }
 
             $previous = $locked->status;
@@ -178,7 +178,7 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if ($locked->status !== 'active') {
-                throw new HrRuleException('Offers can only be made to an active applicant.');
+                throw new HrRuleException(__('hr.errors.offer_active_only'));
             }
 
             $previous = $locked->only(['proposed_salary', 'offer_status', 'offer_valid_until']);
@@ -203,14 +203,14 @@ class RecruitmentService
             $locked = $this->lock($applicant);
 
             if ($locked->status !== 'active') {
-                throw new HrRuleException($locked->status === 'hired' ? 'This applicant has already been hired.' : 'Only an active applicant can be hired.');
+                throw new HrRuleException($locked->status === 'hired' ? __('hr.errors.applicant_already_hired') : __('hr.errors.applicant_hire_active_only'));
             }
 
             $position = $locked->job_position_id ? JobPosition::query()->whereKey($locked->job_position_id)->lockForUpdate()->first() : null;
             $salary = $data['basic_salary'] ?? $locked->proposed_salary ?? $locked->expected_salary;
 
             if ($salary === null) {
-                throw new HrRuleException('Say what the salary is: there is no proposed or expected salary on the applicant.');
+                throw new HrRuleException(__('hr.errors.salary_required'));
             }
 
             $employee = Employee::create([

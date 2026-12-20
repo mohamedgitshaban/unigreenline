@@ -54,6 +54,19 @@ class TransferStockServiceTest extends TestCase
         $this->assertModelMissing($source);
     }
 
+    public function test_keeps_the_source_batch_when_loose_packs_remain_after_its_cartons_are_gone(): void
+    {
+        [$tenant, $product, $from, $to] = $this->arrange();
+        $source = InventoryBatch::factory()->recycle([$tenant, $product, $from])
+            ->create(['batch_no' => 'BATCH-X', 'qty_cartons' => 20, 'qty_packs' => 30]);
+
+        $this->service()->transfer($this->data($tenant, $product, $from, $to, 'BATCH-X', 20));
+
+        $this->assertModelExists($source);
+        $this->assertSame(0, $source->fresh()->qty_cartons);
+        $this->assertSame(30, $source->fresh()->qty_packs);
+    }
+
     public function test_insufficient_stock_in_source_batch_is_rejected(): void
     {
         [$tenant, $product, $from, $to] = $this->arrange();

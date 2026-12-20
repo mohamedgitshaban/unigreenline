@@ -50,7 +50,7 @@ class StoreCollectionRequest extends FormRequest
                 ->exists();
 
             if (! $belongsToCustomer) {
-                $validator->errors()->add('invoice_id', 'This invoice does not belong to the chosen customer.');
+                $validator->errors()->add('invoice_id', __('sales.validation.invoice_not_customers'));
             }
         }];
     }

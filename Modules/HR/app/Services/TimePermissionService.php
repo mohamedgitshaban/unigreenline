@@ -46,7 +46,7 @@ class TimePermissionService
         $to = $data['to_time'] ?? $permission->to_time;
 
         if ($this->minutesBetween($from, $to) <= 0) {
-            throw new HrRuleException('The end of the permission must be after its start.');
+            throw new HrRuleException(__('hr.errors.permission_end_after_start'));
         }
 
         $permission->update($data + ['minutes' => $this->minutesBetween($from, $to)]);
@@ -84,7 +84,7 @@ class TimePermissionService
     private function assertPending(TimePermission $permission): void
     {
         if (! $permission->isPending()) {
-            throw new HrRuleException('Only a pending permission can be changed.');
+            throw new HrRuleException(__('hr.errors.pending_permission_only_change'));
         }
     }
 

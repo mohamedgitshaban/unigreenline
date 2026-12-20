@@ -39,11 +39,11 @@ final class DepreciationScheduleCalculator
         $prorata = (bool) ($asset['prorata'] ?? false);
 
         if (! in_array($method, self::METHODS, true)) {
-            throw new InvalidArgumentException("Unknown depreciation method {$method}.");
+            throw new InvalidArgumentException(__('accounting.errors.unknown_depreciation_method', ['method' => $method]));
         }
 
         if ($periods < 1 || $months < 1) {
-            throw new InvalidArgumentException('An asset needs at least one period of at least one month.');
+            throw new InvalidArgumentException(__('accounting.errors.asset_period_required'));
         }
 
         $base = round($original - $salvage, 2);

@@ -85,7 +85,7 @@ class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role)
     {
-        abort_if($role->name === self::PROTECTED_ROLE, 403, 'The Administrator role cannot be modified.');
+        abort_if($role->name === self::PROTECTED_ROLE, 403, __('core.errors.admin_role_not_modifiable'));
 
         $data = $request->validated();
 
@@ -115,10 +115,10 @@ class RoleController extends Controller
     {
         $this->authorize('delete', $role);
 
-        abort_if($role->name === self::PROTECTED_ROLE, 403, 'The Administrator role cannot be deleted.');
+        abort_if($role->name === self::PROTECTED_ROLE, 403, __('core.errors.admin_role_not_deletable'));
 
         if ($this->usersCount($role) > 0) {
-            throw new RecordInUseException('This role is assigned to users. Reassign them before deleting it.');
+            throw new RecordInUseException(__('core.errors.role_assigned'));
         }
 
         DB::transaction(function () use ($request, $role) {

@@ -10,7 +10,7 @@ class ExpenseNotDraftException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('Only draft expenses can be changed.');
+        parent::__construct(__('expenses.errors.not_draft'));
     }
 
     public function render(Request $request): JsonResponse

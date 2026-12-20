@@ -66,6 +66,23 @@ class ProcessReturnServiceTest extends TestCase
         $this->assertSame(5, $batch->fresh()->qty_cartons);
     }
 
+    public function test_purchase_return_keeps_a_batch_that_still_holds_loose_packs(): void
+    {
+        [$tenant, $product, $warehouse] = $this->arrange();
+        $supplier = Supplier::factory()->recycle($tenant)->create();
+        $batch = InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])
+            ->create(['batch_no' => 'BATCH-X', 'qty_cartons' => 5, 'qty_packs' => 12]);
+
+        $this->service()->process([
+            'tenant_id' => $tenant->id, 'supplier_id' => $supplier->id, 'product_id' => $product->id,
+            'warehouse_id' => $warehouse->id, 'batch_no' => 'BATCH-X', 'type' => 'Purchase Return',
+            'qty' => 5, 'unit' => 'Carton', 'amount' => 100,
+        ]);
+
+        $this->assertModelExists($batch);
+        $this->assertSame(12, $batch->fresh()->qty_packs);
+    }
+
     public function test_purchase_return_with_insufficient_stock_is_rejected(): void
     {
         [$tenant, $product, $warehouse] = $this->arrange();

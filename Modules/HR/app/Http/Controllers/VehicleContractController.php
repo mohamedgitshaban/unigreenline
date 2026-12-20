@@ -79,7 +79,7 @@ class VehicleContractController extends Controller
         $contract = $this->find($request, $id);
 
         if ($contract->status === 'closed') {
-            throw new HrRuleException('This contract is already closed.');
+            throw new HrRuleException(__('hr.errors.contract_closed'));
         }
 
         $this->updateRecord($request, $contract, ['status' => 'closed'], 'hr', 'VehicleContract');

@@ -107,13 +107,13 @@ class WorkOrderService
                 $order->refresh();
             }
 
-            $this->assertOrderRunning($order, 'start an operation');
+            $this->assertOrderRunning($order, 'start_operation');
             $locked = $this->lockWorkOrder($workOrder);
 
             if ($locked->status !== 'ready') {
                 throw new ManufacturingRuleException($locked->status === 'pending'
-                    ? "Operation {$locked->name} cannot start yet: the operation before it is not completed."
-                    : "Operation {$locked->name} is {$locked->status} and cannot be started.");
+                    ? __('manufacturing.errors.operation_waiting', ['name' => $locked->name])
+                    : __('manufacturing.errors.operation_cannot_start', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             WorkOrderTimeLog::create(['work_order_id' => $locked->id, 'user_id' => $actor['actor_id'] ?? null, 'started_at' => now()]);
@@ -139,7 +139,7 @@ class WorkOrderService
             $locked = $this->lockWorkOrder($workOrder);
 
             if ($locked->status !== 'in_progress') {
-                throw new ManufacturingRuleException("Operation {$locked->name} is {$locked->status}; only one in progress can be paused.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_cannot_pause', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             $this->closeLog($locked);
@@ -157,11 +157,11 @@ class WorkOrderService
     {
         return DB::transaction(function () use ($workOrder, $actor) {
             $order = $this->lockOrder($workOrder);
-            $this->assertOrderRunning($order, 'resume an operation');
+            $this->assertOrderRunning($order, 'resume_operation');
             $locked = $this->lockWorkOrder($workOrder);
 
             if ($locked->status !== 'paused') {
-                throw new ManufacturingRuleException("Operation {$locked->name} is {$locked->status}; only a paused one can be resumed.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_cannot_resume', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             WorkOrderTimeLog::create(['work_order_id' => $locked->id, 'user_id' => $actor['actor_id'] ?? null, 'started_at' => now()]);
@@ -183,17 +183,17 @@ class WorkOrderService
     {
         return DB::transaction(function () use ($workOrder, $input, $actor) {
             $order = $this->lockOrder($workOrder);
-            $this->assertOrderRunning($order, 'complete an operation');
+            $this->assertOrderRunning($order, 'complete_operation');
             $locked = $this->lockWorkOrder($workOrder);
 
             if (! in_array($locked->status, ['in_progress', 'paused'], true)) {
-                throw new ManufacturingRuleException("Operation {$locked->name} is {$locked->status}; start it before completing it.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_start_first', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             $blocking = $this->quality->blockingFor($locked);
 
             if ($blocking->isNotEmpty()) {
-                throw new ManufacturingRuleException("Quality checks on operation {$locked->name} have not passed.", ['quality_checks' => $blocking->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status])->all()]);
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_quality', ['name' => $locked->name]), ['quality_checks' => $blocking->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status])->all()]);
             }
 
             $upstream = $locked->depends_on_id !== null
@@ -204,7 +204,7 @@ class WorkOrderService
             $processed = (int) ($input['qty_processed'] ?? ($upstream - $rejected));
 
             if ($processed < 0 || $rejected < 0 || $processed + $rejected > $upstream) {
-                throw new ManufacturingRuleException("Operation {$locked->name} can process at most {$upstream} carton(s) — what the operation before it passed on.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_upstream_limit', ['name' => $locked->name, 'upstream' => $upstream]));
             }
 
             $this->closeLog($locked);
@@ -263,7 +263,7 @@ class WorkOrderService
             $locked = $this->lockWorkOrder($workOrder);
 
             if (! in_array($locked->status, ['pending', 'ready'], true)) {
-                throw new ManufacturingRuleException("Operation {$locked->name} is {$locked->status} and can no longer be rescheduled.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_cannot_reschedule', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             $center = $this->scheduler->lockedCenter($locked->work_center_id);
@@ -273,7 +273,7 @@ class WorkOrderService
                 $predecessorEnd = WorkOrder::query()->whereKey($locked->depends_on_id)->value('scheduled_end');
 
                 if ($predecessorEnd !== null && $requested->lt(Carbon::parse($predecessorEnd))) {
-                    throw new ManufacturingRuleException('An operation cannot start before the one it depends on has finished ('.Carbon::parse($predecessorEnd)->toDateTimeString().').');
+                    throw new ManufacturingRuleException(__('manufacturing.errors.operation_before_dependency', ['end' => Carbon::parse($predecessorEnd)->toDateTimeString()]));
                 }
             }
 
@@ -283,7 +283,7 @@ class WorkOrderService
                 $conflicts = $this->scheduler->conflicts($center, $requested, $requested->copy()->addMinutes(max(1, $locked->planned_minutes)), $locked->id);
 
                 throw new ManufacturingRuleException(
-                    "Work center {$center->name} cannot take this operation at {$requested->toDateTimeString()}: ".($conflicts->isNotEmpty() ? 'it is fully booked then.' : 'it is not working then.').' The first free slot starts '.$from->toDateTimeString().'.',
+                    __('manufacturing.errors.work_center_unavailable', ['center' => $center->name, 'at' => $requested->toDateTimeString(), 'reason' => __('manufacturing.errors.work_center_reason.'.($conflicts->isNotEmpty() ? 'booked' : 'closed')), 'next' => $from->toDateTimeString()]),
                     ['next_free_start' => $from->toDateTimeString(), 'conflicts' => $conflicts->map(fn ($w) => ['work_order_id' => $w->id, 'number' => $w->number, 'from' => $w->scheduled_start->toDateTimeString(), 'to' => $w->scheduled_end->toDateTimeString()])->values()->all()],
                 );
             }
@@ -305,7 +305,7 @@ class WorkOrderService
             $locked = $this->lockWorkOrder($workOrder);
 
             if (in_array($locked->status, ['completed', 'cancelled'], true)) {
-                throw new ManufacturingRuleException("Operation {$locked->name} is {$locked->status}; its operator can no longer change.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.operation_operator_locked', ['name' => $locked->name, 'status' => $locked->status]));
             }
 
             $locked->update(['assigned_to' => $userId]);
@@ -395,7 +395,7 @@ class WorkOrderService
     private function assertOrderRunning(ProductionOrder $order, string $what): void
     {
         if ($order->status !== 'in_progress') {
-            throw new ManufacturingRuleException("A manufacturing order that is {$order->status} cannot {$what}.");
+            throw new ManufacturingRuleException(__("manufacturing.errors.order_cannot.{$what}", ['status' => $order->status]));
         }
     }
 

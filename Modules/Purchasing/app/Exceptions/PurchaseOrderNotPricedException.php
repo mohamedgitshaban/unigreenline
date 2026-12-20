@@ -8,9 +8,9 @@ use RuntimeException;
 
 class PurchaseOrderNotPricedException extends RuntimeException
 {
-    public function __construct(string $message = 'This purchase order is pending pricing — an administrator must set the line costs first.')
+    public function __construct(?string $message = null)
     {
-        parent::__construct($message);
+        parent::__construct($message ?? __('purchasing.errors.pending_pricing'));
     }
 
     public function render(Request $request): JsonResponse

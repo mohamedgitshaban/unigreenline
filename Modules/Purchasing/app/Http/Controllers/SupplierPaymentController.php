@@ -20,7 +20,7 @@ class SupplierPaymentController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['supplier', 'createdBy', 'paymentMethod'];
+    private const RELATIONS = ['supplier', 'createdBy', 'paymentMethod', 'purchaseOrder'];
 
     public function index(Request $request)
     {

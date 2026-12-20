@@ -127,7 +127,7 @@ class ExpenseImport extends ImportDefinition
         $tenantId = $this->user->tenant_id;
 
         return PaymentMethods::named($tenantId, trim((string) $name) === '' ? 'bank' : $name)
-            ?? throw new ImportRowException('payment_method', "There is no payment method named \"{$name}\": use one from GET /collections/payment-methods.");
+            ?? throw new ImportRowException('payment_method', __('expenses.import.no_payment_method', ['name' => $name]));
     }
 
     public function persist(array $row, bool $updateExisting): string
@@ -184,11 +184,11 @@ class ExpenseImport extends ImportDefinition
     private function createCategory(array $row): ExpenseCategory
     {
         if (! ($row['derived_category'] ?? false)) {
-            throw new ImportRowException('category', "No expense category named \"{$row['category']}\".");
+            throw new ImportRowException('category', __('expenses.import.no_category', ['name' => $row['category']]));
         }
 
         $account = Account::query()->where('tenant_id', $this->user->tenant_id)->where('code', '6200')->first()
-            ?? throw new ImportRowException('category', 'The chart of accounts has no account 6200 for a new expense category.');
+            ?? throw new ImportRowException('category', __('expenses.import.no_account_6200'));
 
         return ExpenseCategory::create(['tenant_id' => $this->user->tenant_id, 'account_id' => $account->id, 'name' => $row['category'], 'active' => true]);
     }

@@ -19,7 +19,7 @@ class MessageAttachmentController extends Controller
      */
     public function show(MessageAttachment $messageAttachment)
     {
-        abort_unless(Storage::exists($messageAttachment->path), 404, 'This file is no longer available.');
+        abort_unless(Storage::exists($messageAttachment->path), 404, __('chat.errors.file_unavailable'));
 
         $headers = ['Content-Type' => $messageAttachment->mime_type, 'X-Content-Type-Options' => 'nosniff'];
 

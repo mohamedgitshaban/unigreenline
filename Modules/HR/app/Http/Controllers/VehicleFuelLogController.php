@@ -78,7 +78,7 @@ class VehicleFuelLogController extends Controller
         $data = $request->validate($this->rules($request, null));
 
         if (! isset($data['price_per_liter']) && ! isset($data['amount'])) {
-            return response()->json(['message' => 'Give the price per litre or the total amount.', 'errors' => ['amount' => ['Give the price per litre or the total amount.']]], 422);
+            return response()->json(['message' => __('hr.validation.price_or_total'), 'errors' => ['amount' => [__('hr.validation.price_or_total')]]], 422);
         }
 
         $log = $this->fleet->refuel(Vehicle::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($data['vehicle_id']), $data, $request->user());

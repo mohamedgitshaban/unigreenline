@@ -72,7 +72,7 @@ class LeaveRequestController extends Controller
         $this->assertVisible($request, $leaveRequest);
 
         if (! $leaveRequest->isPending()) {
-            throw new HrRuleException('Only a pending request can be deleted.');
+            throw new HrRuleException(__('hr.errors.pending_request_only_delete'));
         }
 
         $leaveRequest->delete();

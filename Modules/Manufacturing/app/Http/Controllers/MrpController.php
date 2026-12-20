@@ -201,7 +201,7 @@ class MrpController extends Controller
         $query = MrpRun::query()->where('tenant_id', $request->user()->tenant_id)->where('status', 'completed');
 
         return ($request->filled('run_id') ? $query->whereKey($request->input('run_id')) : $query->orderByDesc('finished_at')->orderByDesc('id'))->first()
-            ?? throw new ManufacturingRuleException('There is no finished planning run yet. Run planning first.');
+            ?? throw new ManufacturingRuleException(__('manufacturing.errors.no_finished_planning_run'));
     }
 
     /**

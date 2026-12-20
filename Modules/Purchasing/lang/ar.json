@@ -1,0 +1,21 @@
+{
+    "Supplier": "المورّد",
+    "Owed to suppliers": "المستحق للموردين",
+    "Paid to suppliers": "المدفوع للموردين",
+    "Suppliers owed money": "موردون لهم مستحقات",
+    "Payments per day": "المدفوعات اليومية",
+    "Largest amounts owed": "أكبر المبالغ المستحقة",
+    "Owed": "المستحق",
+    "Supplier payables": "مستحقات الموردين",
+    "Purchase orders": "أوامر الشراء",
+    "Purchases": "المشتريات",
+    "Waiting for pricing": "بانتظار التسعير",
+    "Waiting for goods": "بانتظار البضاعة",
+    "Past their expected date": "تجاوزت موعدها المتوقع",
+    "Purchases per day": "المشتريات اليومية",
+    "Purchase orders by status": "أوامر الشراء حسب الحالة",
+    "Top suppliers": "أبرز الموردين",
+    "Orders": "الأوامر",
+    "Purchasing": "المشتريات",
+    "Purchase orders, suppliers and what is owed to them.": "أوامر الشراء والموردون وما هو مستحق لهم."
+}

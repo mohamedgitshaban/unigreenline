@@ -10,7 +10,7 @@ class PurchaseOrderAlreadyReceivedException extends RuntimeException
 {
     public function __construct()
     {
-        parent::__construct('This purchase order has already been received.');
+        parent::__construct(__('purchasing.errors.already_received'));
     }
 
     public function render(Request $request): JsonResponse

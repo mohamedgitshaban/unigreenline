@@ -1,0 +1,15 @@
+{
+    "Unauthenticated.": "لم يتم تسجيل الدخول.",
+    "This action is unauthorized.": "هذا الإجراء غير مصرّح به.",
+    "User does not have the right roles.": "ليس لدى المستخدم الأدوار المطلوبة.",
+    "User does not have the right permissions.": "ليس لدى المستخدم الصلاحيات المطلوبة.",
+    "User does not have any of the necessary access rights.": "ليس لدى المستخدم أي من صلاحيات الوصول اللازمة.",
+    "The given data was invalid.": "البيانات المُدخلة غير صالحة.",
+    "(and :count more error)": "(وخطأ آخر)",
+    "(and :count more errors)": "{2}(وخطآن آخران)|[3,10](و:count أخطاء أخرى)|[11,*](و:count خطأً آخر)",
+    "These credentials do not match our records.": "بيانات الدخول هذه غير مطابقة لسجلاتنا.",
+    "This account is not active.": "هذا الحساب غير نشط.",
+    "Logged out.": "تم تسجيل الخروج.",
+    "Password changed.": "تم تغيير كلمة المرور.",
+    "Something went wrong. Please try again, and give this reference to support if it keeps happening.": "حدث خطأ ما. يرجى المحاولة مرة أخرى، وإذا تكرر ذلك فأعطِ هذا المرجع للدعم الفني."
+}

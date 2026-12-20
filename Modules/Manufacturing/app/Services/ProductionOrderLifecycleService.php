@@ -54,7 +54,7 @@ class ProductionOrderLifecycleService
             $bom = Bom::query()->findOrFail($locked->bom_id);
 
             if (! $bom->isUsableOn()) {
-                throw new ManufacturingRuleException("BoM {$bom->code} is not approved and active, so no order can be confirmed from it.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.bom_not_active_confirm', ['code' => $bom->code]));
             }
 
             $revision = $this->revisions->snapshot($bom, null, $actor['actor_id'] ?? null);
@@ -96,7 +96,7 @@ class ProductionOrderLifecycleService
             $locked = $this->lock($order);
 
             if (! in_array($locked->status, ['confirmed', 'planned', 'in_progress', 'paused'], true)) {
-                throw new ManufacturingRuleException("Materials can only be reserved for a confirmed order, not a {$locked->status} one.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.reserve_confirmed_only', ['status' => $locked->status]));
             }
 
             $shortages = $this->reservations->reserve($locked, $actor['actor_id'] ?? null);
@@ -161,8 +161,8 @@ class ProductionOrderLifecycleService
 
             if (! in_array($from, ['confirmed', 'planned'], true)) {
                 throw new ManufacturingRuleException($from === 'paused'
-                    ? 'This order is paused; resume it instead of starting it.'
-                    : "A manufacturing order that is {$from} cannot be started.");
+                    ? __('manufacturing.errors.order_paused_resume')
+                    : __('manufacturing.errors.order_cannot_start', ['from' => $from]));
             }
 
             OrderStateMachine::assert($from, 'in_progress', $settings->allowed_transitions);
@@ -210,7 +210,7 @@ class ProductionOrderLifecycleService
             $locked = $this->lock($order);
 
             if ($locked->status !== 'paused') {
-                throw new ManufacturingRuleException("A manufacturing order that is {$locked->status} cannot be resumed; only a paused one can.");
+                throw new ManufacturingRuleException(__('manufacturing.errors.order_cannot_resume', ['status' => $locked->status]));
             }
 
             OrderStateMachine::assert('paused', 'in_progress', ManufacturingSetting::forTenant($locked->tenant_id)->allowed_transitions);
@@ -237,7 +237,7 @@ class ProductionOrderLifecycleService
             OrderStateMachine::assert($from, 'cancelled', ManufacturingSetting::forTenant($locked->tenant_id)->allowed_transitions);
 
             if ($locked->hasMovedStock() || $locked->workOrders()->whereIn('status', ['in_progress', 'paused', 'completed'])->exists()) {
-                throw new ManufacturingRuleException('This order has already issued materials, produced output or run an operation, so it cannot be cancelled. Complete it with what was made and record the rest as scrap.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.order_cannot_cancel'));
             }
 
             $this->reservations->release($locked);
@@ -264,7 +264,7 @@ class ProductionOrderLifecycleService
             $settings = ManufacturingSetting::forTenant($locked->tenant_id);
 
             if (! $settings->allow_reopen_cancelled) {
-                throw new ManufacturingRuleException('Reopening cancelled orders is switched off in the manufacturing settings.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.reopen_disabled'));
             }
 
             OrderStateMachine::assert($locked->status, 'draft', $settings->allowed_transitions);
@@ -314,7 +314,7 @@ class ProductionOrderLifecycleService
                 $open = $locked->workOrders()->whereIn('status', WorkOrder::OPEN)->count();
 
                 if ($open > 0) {
-                    throw new ManufacturingRuleException("Complete the work orders first: {$open} still open.");
+                    throw new ManufacturingRuleException(__('manufacturing.errors.work_orders_open', ['open' => $open]));
                 }
 
                 if (($input['produce_remaining'] ?? true) && $locked->remainingQty() > 0) {
@@ -335,7 +335,7 @@ class ProductionOrderLifecycleService
                         'always' => true,
                         'never' => false,
                         default => $input['create_backorder'] ?? throw new ManufacturingRuleException(
-                            "{$remaining} carton(s) were not made. Say whether to keep making them: send create_backorder true (raise a backorder) or false (close the order short).",
+                            __('manufacturing.errors.backorder_decision', ['remaining' => $remaining]),
                             ['remaining_qty_cartons' => $remaining],
                         ),
                     };
@@ -390,15 +390,15 @@ class ProductionOrderLifecycleService
             $locked = $this->lock($order);
 
             if ($locked->status !== 'completed') {
-                throw new ManufacturingRuleException('A backorder can only be raised from a completed order.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.backorder_completed_only'));
             }
 
             if ($locked->remainingQty() <= 0) {
-                throw new ManufacturingRuleException('Everything planned on this order was made, so there is nothing to backorder.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.nothing_to_backorder'));
             }
 
             if ($locked->backorders()->exists()) {
-                throw new ManufacturingRuleException('This order already has a backorder.');
+                throw new ManufacturingRuleException(__('manufacturing.errors.already_has_backorder'));
             }
 
             $settings = ManufacturingSetting::forTenant($locked->tenant_id);
@@ -460,19 +460,19 @@ class ProductionOrderLifecycleService
     private function assertCanComplete(ProductionOrder $order): void
     {
         if ($order->produced_qty_cartons + $order->rejected_qty_cartons <= 0) {
-            throw new ManufacturingRuleException('Nothing has been produced on this order. Cancel it instead.');
+            throw new ManufacturingRuleException(__('manufacturing.errors.nothing_produced'));
         }
 
         $open = $order->workOrders()->whereIn('status', WorkOrder::OPEN)->count();
 
         if ($open > 0) {
-            throw new ManufacturingRuleException("Complete the work orders first: {$open} still open.");
+            throw new ManufacturingRuleException(__('manufacturing.errors.work_orders_open', ['open' => $open]));
         }
 
         $blocking = app(QualityService::class)->blockingForOrder($order);
 
         if ($blocking->isNotEmpty()) {
-            throw new ManufacturingRuleException('Mandatory quality checks have not passed.', ['quality_checks' => $blocking->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status])->all()]);
+            throw new ManufacturingRuleException(__('manufacturing.errors.quality_checks_failed'), ['quality_checks' => $blocking->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'status' => $c->status])->all()]);
         }
     }
 
