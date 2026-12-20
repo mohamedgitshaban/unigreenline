@@ -16,6 +16,9 @@ class StockMovementResource extends JsonResource
             'occurred_at' => $this->occurred_at->toIso8601String(),
             'direction' => $this->direction(),
             'qty_cartons' => $this->qty_cartons,
+            'qty_packs' => $this->qty_packs,
+            'unit_qty' => $this->unit_qty === null ? null : (float) $this->unit_qty,
+            'unit' => $this->unitPayload(),
             'type' => $this->type,
             'type_label' => StockMovement::TYPES[$this->type] ?? $this->type,
             'warehouse' => $this->whenLoaded('warehouse', fn () => $this->warehouse ? ['id' => $this->warehouse->id, 'name' => $this->warehouse->name] : null),
@@ -30,5 +33,21 @@ class StockMovementResource extends JsonResource
             // What the stock cost is shown only to those who see batch costs (the same rule as the batches).
             'unit_cost' => $this->when($request->user()?->hasRole('Administrator'), fn () => $this->unit_cost),
         ];
+    }
+
+    /**
+     * The unit the order was placed in. A pack-level movement that names no unit (a legacy `Pack` line) is shown
+     * in packs; a movement of whole cartons only has none.
+     *
+     * @return array{id: ?string, name: ?string}|null
+     */
+    private function unitPayload(): ?array
+    {
+        /** @var StockMovement $this */
+        if ($this->unit_id !== null) {
+            return ['id' => $this->unit_id, 'name' => $this->unit?->name];
+        }
+
+        return $this->unit_qty === null ? null : ['id' => null, 'name' => 'Pack'];
     }
 }

@@ -152,7 +152,7 @@ class WarehouseActivityController extends Controller
             ],
             'last_7_days' => ['received_cartons' => (int) $week->received, 'issued_cartons' => (int) $week->issued],
             'recent_movements' => StockMovementResource::collection(
-                StockMovement::query()->where('warehouse_id', $warehouse->id)->with(['product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name'])->orderByDesc('occurred_at')->orderByDesc('id')->limit(10)->get()
+                StockMovement::query()->where('warehouse_id', $warehouse->id)->with(['product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name', 'unit:id,name'])->orderByDesc('occurred_at')->orderByDesc('id')->limit(10)->get()
             )->resolve($request),
         ]]);
     }
@@ -476,11 +476,11 @@ class WarehouseActivityController extends Controller
         ]);
 
         $query->where('tenant_id', $request->user()->tenant_id)
-            ->with(['warehouse:id,name', 'product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name'])
+            ->with(['warehouse:id,name', 'product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name', 'unit:id,name'])
             ->when($filters['product_id'] ?? null, fn (Builder $q, $v) => $q->where('product_id', $v))
             ->when($filters['warehouse_id'] ?? null, fn (Builder $q, $v) => $q->where('warehouse_id', $v))
             ->when($filters['type'] ?? null, fn (Builder $q, $v) => $q->whereIn('type', array_filter(explode(',', $v))))
-            ->when($filters['direction'] ?? null, fn (Builder $q, $v) => $q->where('qty_cartons', $v === 'in' ? '>' : '<', 0))
+            ->when($filters['direction'] ?? null, fn (Builder $q, $v) => $v === 'in' ? $q->received() : $q->issued())
             ->when($filters['batch_no'] ?? null, fn (Builder $q, $v) => $q->where('batch_no', $v))
             ->when($filters['reference_type'] ?? null, fn (Builder $q, $v) => $q->where('reference_type', $v))
             ->when($filters['reference_id'] ?? null, fn (Builder $q, $v) => $q->where('reference_id', $v))

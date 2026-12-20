@@ -22,7 +22,7 @@ final class StockMovementContext
     /**
      * @template T
      *
-     * @param  array{type?: string, reference_type?: ?string, reference_id?: ?string, counterpart_warehouse_id?: ?string, notes?: ?string}  $context
+     * @param  array{type?: string, reference_type?: ?string, reference_id?: ?string, counterpart_warehouse_id?: ?string, notes?: ?string, unit_id?: ?string, unit_qty?: ?float}  $context  `unit_id` and `unit_qty` (signed) say which unit an order was placed in and how many of it moved.
      * @param  Closure(): T  $callback
      * @return T
      */

@@ -7,32 +7,34 @@ use Modules\Inventory\Models\StockMovement;
 use Modules\Inventory\Support\StockMovementContext;
 
 /**
- * Writes the stock ledger: every change to a batch's quantity — a new batch, or cartons added or taken —
- * becomes a {@see StockMovement}, typed by the surrounding {@see StockMovementContext}.
+ * Writes the stock ledger: every change to a batch's quantity — a new batch, or cartons or loose packs added or
+ * taken — becomes a {@see StockMovement} holding the change of both columns, typed (and given the unit the order
+ * was placed in) by the surrounding {@see StockMovementContext}.
  */
 class InventoryBatchObserver
 {
     public function created(InventoryBatch $batch): void
     {
-        if ($batch->qty_cartons > 0) {
-            $this->record($batch, $batch->qty_cartons);
+        if ($batch->qty_cartons > 0 || $batch->qty_packs > 0) {
+            $this->record($batch, (int) $batch->qty_cartons, (int) $batch->qty_packs);
         }
     }
 
     public function updated(InventoryBatch $batch): void
     {
-        if (! $batch->wasChanged('qty_cartons')) {
+        if (! $batch->wasChanged(['qty_cartons', 'qty_packs'])) {
             return;
         }
 
-        $delta = $batch->qty_cartons - (int) $batch->getOriginal('qty_cartons');
+        $deltaCartons = (int) $batch->qty_cartons - (int) $batch->getOriginal('qty_cartons');
+        $deltaPacks = (int) $batch->qty_packs - (int) $batch->getOriginal('qty_packs');
 
-        if ($delta !== 0) {
-            $this->record($batch, $delta);
+        if ($deltaCartons !== 0 || $deltaPacks !== 0) {
+            $this->record($batch, $deltaCartons, $deltaPacks);
         }
     }
 
-    private function record(InventoryBatch $batch, int $delta): void
+    private function record(InventoryBatch $batch, int $deltaCartons, int $deltaPacks): void
     {
         $context = StockMovementContext::current();
 
@@ -42,7 +44,10 @@ class InventoryBatchObserver
             'product_id' => $batch->product_id,
             'batch_id' => $batch->id,
             'batch_no' => $batch->batch_no,
-            'qty_cartons' => $delta,
+            'qty_cartons' => $deltaCartons,
+            'qty_packs' => $deltaPacks,
+            'unit_id' => $context['unit_id'] ?? null,
+            'unit_qty' => $context['unit_qty'] ?? null,
             'unit_cost' => $batch->cost_per_carton ?? 0,
             'is_free_gift' => (bool) $batch->is_free_gift,
             'type' => $context['type'] ?? 'adjustment',
