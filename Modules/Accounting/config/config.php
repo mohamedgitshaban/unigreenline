@@ -19,6 +19,7 @@ return [
         '1100' => ['kind' => 'header', 'used_by' => []],
         '1110' => ['kind' => 'posted', 'used_by' => ['Collections paid in cash', 'Expense payments (cash)', 'Supplier payments (cash)', 'Payroll payments (cash)', 'Invoice import (amount already paid)']],
         '1120' => ['kind' => 'posted', 'used_by' => ['Collections by bank / other methods', 'Expense payments (bank)', 'Supplier payments (bank)', 'Payroll payments (bank)']],
+        '1130' => ['kind' => 'posted', 'used_by' => ['Collections taken by a sales rep, until finance confirms them (confirmed: moved to cash or bank; rejected or deleted: reversed)']],
         '1200' => ['kind' => 'posted', 'used_by' => ['Sales invoices', 'Invoice import', 'Collections', 'Invoice void', 'Sales returns (credit to the customer)']],
         '1300' => ['kind' => 'posted', 'used_by' => ['Purchase receipts', 'Manual goods receipts', 'Cost of goods sold on delivery', 'Stock write-offs (Recap)', 'Manufacturing', 'Purchase returns', 'Sales returns put back in stock']],
         '1350' => ['kind' => 'posted', 'used_by' => ['Manufacturing (materials and conversion cost in progress, when WIP accounting is on)']],

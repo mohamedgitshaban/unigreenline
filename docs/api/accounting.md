@@ -63,7 +63,7 @@ with child accounts, or an account with journal lines. Another tenant's account
 is **404**.
 
 **System accounts** (auto-posting looks these up by code; never deleted or
-re-coded/re-typed): `1110` Cash, `1120` Bank, `1200` Accounts Receivable, `1300`
+re-coded/re-typed): `1110` Cash, `1120` Bank, 🆕 `1130` Collections Held by Sales Reps (what a rep collected, until finance confirms it), `1200` Accounts Receivable, `1300`
 Inventory, 🆕 `1350` Work in Progress (manufacturing, only when WIP accounting is on),
 🆕 `1400` VAT Receivable (input VAT), `2100` Accounts Payable, 🆕 `2200`
 Salaries Payable, 🆕 `2210` Payroll Taxes & Insurance Payable, `2300` VAT

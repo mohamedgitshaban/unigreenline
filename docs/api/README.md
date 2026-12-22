@@ -17,6 +17,7 @@ navigable, if that's easier to share with the frontend dev than raw markdown fil
 > The same flags are on the matching requests in the Postman collection
 > (`🆕` / `🔄` in the request name). Summary of this update:
 >
+> - 🆕 **Warehouse readiness, finance-confirmed collections, journal references, administrator edit/delete in any state** — one page for the front end → [frontend-sales-workflow.md](./frontend-sales-workflow.md)
 > - 🆕 **Roles & permissions API** — create roles, pick permissions (incl. edit/delete per module), assign users → [admin.md](./admin.md#roles--permissions)
 > - 🆕 **Edit & delete endpoints** across the API, gated by `{module}.edit` / `{module}.delete` → [Editing and deleting](#editing-and-deleting-records--new)
 > - 🆕 **Spreadsheet import** for customers, products, suppliers, warehouses and invoices → [Importing](#importing-from-a-spreadsheet--new)
