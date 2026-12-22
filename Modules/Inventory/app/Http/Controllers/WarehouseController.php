@@ -228,7 +228,7 @@ class WarehouseController extends Controller
         $batches = DB::transaction(fn () => collect($request->validated('items'))->map(fn (array $item) => $receipts->receive(
             $item + ['tenant_id' => $warehouse->tenant_id, 'warehouse_id' => $warehouse->id],
             ['actor_id' => $request->user()->id, 'actor_name' => $request->user()->name, 'ip_address' => $request->ip()],
-            'Opening stock',
+            'opening_stock',
         ))->each->load('product'));
 
         return InventoryBatchResource::collection($batches)->response()->setStatusCode(201);

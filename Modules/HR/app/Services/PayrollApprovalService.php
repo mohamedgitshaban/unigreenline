@@ -5,6 +5,7 @@ namespace Modules\HR\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Services\AuditLogService;
 use Modules\HR\Exceptions\HrRuleException;
@@ -52,7 +53,7 @@ class PayrollApprovalService
             $entry = $earned <= 0 ? null : $this->journalPosting->post(
                 $locked->tenant_id,
                 $locked->id,
-                "Payroll {$locked->period}",
+                new JournalLabel('accounting.journal.payroll_approved', ['period' => $locked->period], 'payroll_run'),
                 array_values(array_filter([
                     ['account_code' => '6100', 'debit' => $earned],
                     ['account_code' => '2210', 'credit' => $withheld],
@@ -98,7 +99,7 @@ class PayrollApprovalService
             $entry = $net <= 0 ? null : $this->journalPosting->post(
                 $locked->tenant_id,
                 $locked->id,
-                "Payroll {$locked->period} paid",
+                new JournalLabel('accounting.journal.payroll_paid', ['period' => $locked->period], 'payroll_run'),
                 [
                     ['account_code' => '2200', 'debit' => $net],
                     ['account_code' => $method->account->code, 'credit' => $net],

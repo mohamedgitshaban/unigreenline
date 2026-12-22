@@ -14,6 +14,7 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\MarksOrdersReady;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 class SalesOrderFreeQuantityTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, MarksOrdersReady, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -52,6 +53,7 @@ class SalesOrderFreeQuantityTest extends TestCase
         $gift = $this->giftStock(2);
 
         $id = $this->order(qty: 5, freeQty: 1)->assertCreated()->json('data.id');
+        $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
         $this->assertSame(5, $this->regular->fresh()->qty_cartons);
@@ -63,6 +65,7 @@ class SalesOrderFreeQuantityTest extends TestCase
         $gift = $this->giftStock(2);
 
         $id = $this->order(qty: 10, freeQty: 2, unit: 'Pack')->assertCreated()->json('data.id');
+        $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
         $this->assertSame(9, $this->regular->fresh()->qty_cartons);
@@ -118,6 +121,7 @@ class SalesOrderFreeQuantityTest extends TestCase
     {
         return $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [[
                 'product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id,

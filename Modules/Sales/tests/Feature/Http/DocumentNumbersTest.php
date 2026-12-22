@@ -110,6 +110,7 @@ class DocumentNumbersTest extends TestCase
     {
         return $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertCreated()->json('data');

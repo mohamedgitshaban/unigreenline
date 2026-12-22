@@ -11,6 +11,11 @@ return [
         'delivery_has_collections' => 'تم تحصيل أموال على فاتورة هذا الطلب. اعكس التحصيلات أولاً.',
         'delivery_has_returns' => 'تم إرجاع بضاعة على فاتورة هذا الطلب، لذلك لم يعد إلغاؤه ممكناً.',
         'delivery_batch_missing' => 'لم تعد إحدى التشغيلات التي سحب منها هذا الطلب المخزون موجودة، لذلك لا يمكن إعادة المخزون تلقائياً.',
+        'stock_used_since' => 'تم استخدام جزء من المخزون الذي حرّكه هذا المستند بعد ذلك، لذلك لا يمكن استرجاعه.',
+        'credit_used_since' => 'استخدم العميل الرصيد الذي منحه هذا المرتجع، لذلك لا يمكن حذفه.',
+        'override_returns_block_edit' => 'احذف المرتجعات المسجلة على هذا الطلب قبل تغيير أصنافه.',
+        'override_collections_exceed_total' => 'دفع العميل :paid على هذا الطلب، وهو أكثر من إجماليه الجديد :total. احذف التحصيلات أو خفّضها أولاً.',
+        'override_purchase_return' => 'يمكن هنا حذف مرتجعات المبيعات فقط.',
         'invoice_already_void' => 'هذه الفاتورة ملغاة بالفعل.',
         'invoice_goods_dispatched' => 'غادرت بضاعة هذه الفاتورة المخزن. ألغِ تسليمها بدلاً من ذلك، فهذا يعيد المخزون أيضاً.',
         'invoice_has_collections' => 'لا يمكن إلغاء فاتورة عليها تحصيلات.',
@@ -18,6 +23,13 @@ return [
         'invoice_fully_paid' => 'هذه الفاتورة مسددة بالكامل بالفعل.',
         'void_invoice_collected' => 'لا يمكن تحصيل فاتورة ملغاة.',
         'collection_exceeds_balance' => 'مبلغ التحصيل يتجاوز الرصيد المتبقي من الفاتورة.',
+        'collection_not_pending' => 'لا يمكن تأكيد أو رفض إلا التحصيل المعلّق.',
+        'order_not_ready' => 'لم يؤكد المخزن أن جميع أصناف هذا الطلب جاهزة.',
+        'order_already_invoiced' => 'تم إصدار فاتورة لهذا الطلب بالفعل.',
+        'order_cancelled' => 'هذا الطلب ملغى.',
+        'line_not_on_order' => 'أحد هذه الأصناف ليس ضمن هذا الطلب.',
+        'line_already_in_warehouse' => 'الصنف موجود بالفعل في هذا المخزن.',
+        'other_warehouse_short' => 'لا يتوفر في هذا المخزن ما يكفي من هذا الصنف: المتاح :available :unit والمطلوب :needed :unit.',
         'amount_exceeds_owed' => 'المبلغ أكبر من المستحق على هذا العميل (:owed).',
         'void_invoice_returns' => 'لا يمكن إجراء مرتجعات على فاتورة ملغاة.',
         'invoice_without_lines' => 'ليس لهذه الفاتورة بنود يمكن الإرجاع عليها (فهي مستوردة). سجّل المرتجع دون فاتورة بدلاً من ذلك.',
@@ -51,7 +63,35 @@ return [
         'no_payment_method' => 'لا توجد طريقة دفع باسم ":name": استخدم إحدى الطرق من GET /collections/payment-methods.',
         'ambiguous_customer' => 'هناك أكثر من عميل باسم ":name"؛ أدخل رمز العميل.',
     ],
+    'units' => [
+        'carton' => 'كرتونة',
+        'pack' => 'علبة',
+    ],
     'notifications' => [
+        'order_ready' => [
+            'title' => 'الطلب جاهز للفوترة',
+            'body' => ':order (:customer): جميع الأصناف جاهزة في المخزن.',
+        ],
+        'order_short' => [
+            'title' => 'صنف ناقص في المخزن',
+            'body' => ':order (:customer): لا يستطيع المخزن تجهيز :items. يمكن للمسؤول نقله إلى مخزن آخر.',
+        ],
+        'order_reassigned' => [
+            'title' => 'تم نقل صنف إلى مخزن آخر',
+            'body' => ':order (:customer): تم نقل :items إلى :warehouse ويلزم تجهيزه هناك.',
+        ],
+        'collection_pending' => [
+            'title' => 'تحصيل بانتظار تأكيدك',
+            'body' => 'حصّل :rep مبلغ :amount من :customer (:collection). أكّد عند وصول المبلغ إليك.',
+        ],
+        'collection_confirmed' => [
+            'title' => 'تم تأكيد التحصيل',
+            'body' => 'أكدت الإدارة المالية استلام :amount من :customer (:collection).',
+        ],
+        'collection_rejected' => [
+            'title' => 'تم رفض التحصيل',
+            'body' => 'لم تستلم الإدارة المالية :amount من :customer (:collection): :reason',
+        ],
         'credit_warning' => [
             'title' => 'العميل يقترب من حد الائتمان',
             'body' => 'سيصل :customer إلى :percent% من حد الائتمان الخاص به بهذا الطلب.',

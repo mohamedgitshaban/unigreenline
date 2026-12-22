@@ -20,6 +20,8 @@ class SalesOrderResource extends JsonResource
             'sales_rep' => UserResource::make($this->salesRep),
             'warehouse' => WarehouseResource::make($this->warehouse),
             'status' => $this->status,
+            // Where the warehouse is with it: pending, ready (every item) or short (an item the warehouse lacks). Only a ready order can be invoiced.
+            'readiness' => $this->readiness(),
             // The method a cash sale is paid by; null means the order is on credit.
             'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'grace_period' => $this->grace_period,

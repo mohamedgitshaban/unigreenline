@@ -29,7 +29,7 @@ class Account extends Model
      *
      * @var array<int, string>
      */
-    public const SYSTEM_CODES = ['1110', '1120', '1200', '1300', '1350', '1400', '1590', '1600', '2100', '2200', '2210', '2300', '2400', '2500', '3300', '4100', '4300', '4400', '5100', '5200', '6100', '6300', '6400', '6500', '6600', '6700'];
+    public const SYSTEM_CODES = ['1110', '1120', '1130', '1200', '1300', '1350', '1400', '1590', '1600', '2100', '2200', '2210', '2300', '2400', '2500', '3300', '4100', '4300', '4400', '5100', '5200', '6100', '6300', '6400', '6500', '6600', '6700'];
 
     /** The system accounts money is paid or received through; a payment method can point at these, not at the other system accounts. */
     public const PAYMENT_CODES = ['1110', '1120'];

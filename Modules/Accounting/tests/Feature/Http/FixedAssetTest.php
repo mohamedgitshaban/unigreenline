@@ -13,11 +13,12 @@ use Modules\Core\Models\Notification;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class FixedAssetTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -157,6 +158,44 @@ class FixedAssetTest extends TestCase
 
         $future = $lines->last();
         $this->postJson("/api/v1/fixed-assets/{$id}/depreciations/{$future->id}/post")->assertUnprocessable();
+    }
+
+    public function test_the_entries_of_an_asset_name_it_and_return_it_in_full(): void
+    {
+        $date = now()->subMonths(2)->startOfMonth()->toDateString();
+        $id = $this->create(['acquisition_date' => $date]);
+        $number = FixedAsset::query()->findOrFail($id)->number;
+        $this->postJson("/api/v1/fixed-assets/{$id}/activate", ['acquisition_account_code' => '1120'])->assertOk();
+        $first = FixedAssetDepreciation::query()->where('fixed_asset_id', $id)->orderBy('sequence')->firstOrFail();
+        $this->postJson("/api/v1/fixed-assets/{$id}/depreciations/{$first->id}/post")->assertOk();
+        $dueDate = $first->depreciation_date->toDateString();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $id, 'ref_type' => 'fixed_asset', 'description' => "Acquisition of asset {$number} Centrifuge", 'description_key' => 'accounting.journal.asset_acquisition',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $id, 'ref_type' => 'fixed_asset', 'description' => "Depreciation of {$number} Centrifuge to {$dueDate}", 'description_key' => 'accounting.journal.asset_depreciation',
+        ]);
+        $entries = $this->journalEntriesOf($this->tenant, $id, 'ar');
+        $this->assertEqualsCanonicalizing(["اقتناء الأصل {$number} Centrifuge", "إهلاك {$number} Centrifuge حتى {$dueDate}"], $entries->pluck('description')->all());
+        $this->assertSame($number, $entries->first()['reference']['number']);
+        $this->assertSame($id, $entries->first()['reference']['document']['id']);
+    }
+
+    public function test_the_entries_of_a_sold_and_of_a_scrapped_asset_say_which(): void
+    {
+        $sold = $this->create(['acquisition_date' => '2026-01-01', 'original_value' => 12000]);
+        $soldNumber = FixedAsset::query()->findOrFail($sold)->number;
+        $scrapped = $this->create(['name' => 'Broken', 'acquisition_date' => '2026-01-01', 'original_value' => 3000, 'duration_periods' => 3]);
+        $scrappedNumber = FixedAsset::query()->findOrFail($scrapped)->number;
+        $this->postJson("/api/v1/fixed-assets/{$sold}/activate")->assertOk();
+        $this->postJson("/api/v1/fixed-assets/{$scrapped}/activate")->assertOk();
+        Sanctum::actingAs($this->user('Owner'));
+        $this->postJson("/api/v1/fixed-assets/{$sold}/dispose", ['date' => '2026-02-28', 'sale_value' => 5000, 'proceeds_account_code' => '1120'])->assertOk();
+        $this->postJson("/api/v1/fixed-assets/{$scrapped}/dispose", ['date' => '2026-01-31'])->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', ['ref' => $sold, 'description' => "Sale of asset {$soldNumber} Centrifuge", 'description_key' => 'accounting.journal.asset_sale']);
+        $this->assertDatabaseHas('journal_entries', ['ref' => $scrapped, 'description' => "Disposal of asset {$scrappedNumber} Broken", 'description_key' => 'accounting.journal.asset_disposal']);
     }
 
     public function test_a_line_that_is_not_due_yet_is_refused(): void

@@ -10,6 +10,7 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Purchasing\Models\Supplier;
+use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Services\ProcessReturnService;
 use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
@@ -69,6 +70,19 @@ class ReturnAccountingTest extends TestCase
         $this->assertSame('-300.00', $this->balance('2100'));   // payable reduced (debit on a liability)
         $this->assertSame('-300.00', $this->balance('1300'));   // inventory reduced
         $this->assertSame('-700.00', $supplier->fresh()->balance);
+    }
+
+    public function test_a_purchase_return_is_worded_as_one_in_the_ledger_naming_the_return(): void
+    {
+        $supplier = Supplier::factory()->recycle($this->tenant)->create(['balance' => -1000]);
+        InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->create(['batch_no' => 'B2', 'qty_cartons' => 10]);
+
+        $this->process(['type' => 'Purchase Return', 'supplier_id' => $supplier->id, 'batch_no' => 'B2', 'qty' => 3, 'amount' => 300]);
+
+        $return = ReturnRecord::query()->firstOrFail();
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $return->id, 'ref_type' => 'return', 'description' => "Purchase return {$return->number}", 'description_key' => 'accounting.journal.purchase_return',
+        ]);
     }
 
     /**

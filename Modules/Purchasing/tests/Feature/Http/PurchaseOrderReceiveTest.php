@@ -15,11 +15,12 @@ use Modules\Inventory\Models\Warehouse;
 use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Models\PurchaseOrderLine;
 use Modules\Purchasing\Models\Supplier;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class PurchaseOrderReceiveTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsJournal, RefreshDatabase;
 
     public function test_purchasing_role_receives_the_order_and_adds_stock(): void
     {
@@ -39,6 +40,30 @@ class PurchaseOrderReceiveTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('data.status', 'received');
         $this->assertDatabaseHas('inventory_batches', ['batch_no' => 'BATCH-001', 'product_id' => $product->id]);
+    }
+
+    public function test_receiving_posts_an_entry_naming_the_purchase_order_by_number_and_returning_it_in_full(): void
+    {
+        [$tenant, $po, $line] = $this->arrange();
+        $po->update(['po_number' => 'PO-0007']);
+        $user = User::factory()->recycle($tenant)->create();
+        $user->assignRole('Purchasing');
+        Sanctum::actingAs($user);
+        Account::factory()->recycle($tenant)->create(['code' => '1300', 'type' => 'Asset']);
+        Account::factory()->recycle($tenant)->create(['code' => '2100', 'type' => 'Liability']);
+
+        $this->postJson("/api/v1/purchase-orders/{$po->id}/receive", [
+            'receipts' => [['line_id' => $line->id, 'batch_no' => 'BATCH-001', 'exp_date' => '2027-12-31']],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $po->id, 'ref_type' => 'purchase_order', 'description' => 'Goods receipt for purchase order PO-0007',
+            'description_key' => 'accounting.journal.goods_receipt',
+        ]);
+        $entry = $this->journalEntriesOf($tenant, $po->id, 'ar')->sole();
+        $this->assertSame('استلام بضاعة لأمر الشراء PO-0007', $entry['description']);
+        $this->assertSame('PO-0007', $entry['reference']['number']);
+        $this->assertSame($po->id, $entry['reference']['document']['id']);
     }
 
     public function test_receiving_records_the_supplier_invoice_and_its_file(): void

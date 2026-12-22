@@ -4,18 +4,21 @@ namespace Modules\Sales\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
-use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Services\FefoStockService;
 use Modules\Sales\Exceptions\InvalidStatusTransitionException;
+use Modules\Sales\Exceptions\OrderNotReadyException;
 use Modules\Sales\Models\Delivery;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Support\StockLines;
 
 /**
  * Drives the sales order status lifecycle (spec §5.1, §5.4, §6):
+ *  - → invoiced or delivered needs the warehouse to have marked every item ready
  *  - draft/picking → invoiced or delivered deducts stock (idempotent via
  *    stock_deducted) and auto-creates the invoice (idempotent — skipped if
  *    one already exists for this order) with its journal entry
@@ -53,6 +56,11 @@ class UpdateSalesOrderStatusService
 
         return DB::transaction(function () use ($order, $oldStatus, $newStatus, $actor) {
             if (in_array($newStatus, ['invoiced', 'delivered'], true)) {
+                // The warehouse has to say every item is ready before the order is invoiced and the stock leaves.
+                if ($order->lines()->where('fulfilment_status', '!=', SalesOrderLine::FULFILMENT_READY)->exists()) {
+                    throw new OrderNotReadyException;
+                }
+
                 $this->deductStockIfNeeded($order, $actor);
                 $this->createInvoiceIfNeeded($order, $actor);
             }
@@ -106,14 +114,12 @@ class UpdateSalesOrderStatusService
      * of zero and so add nothing. Done in the same step as the deduction, so
      * a repeated transition (stock_deducted) can never post it twice.
      *
-     * @param  array<int, array{batch_id: string, cartons_taken: int}>  $deductions
+     * @param  array<int, array{batch_id: string, cost: float}>  $deductions
      * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
      */
     private function postCostOfGoodsSold(SalesOrder $order, array $deductions, array $actor): void
     {
-        $costs = InventoryBatch::query()->whereIn('id', array_column($deductions, 'batch_id'))->pluck('cost_per_carton', 'id');
-
-        $cost = round(array_sum(array_map(fn (array $d) => $d['cartons_taken'] * (float) $costs[$d['batch_id']], $deductions)), 2);
+        $cost = round(array_sum(array_column($deductions, 'cost')), 2);
 
         if ($cost <= 0) {
             return;
@@ -122,7 +128,7 @@ class UpdateSalesOrderStatusService
         $this->journalPosting->post(
             $order->tenant_id,
             $order->id,
-            "Cost of goods sold for sales order {$order->id}",
+            new JournalLabel('accounting.journal.cost_of_goods_sold', ['order' => $order->number ?? $order->id], 'sales_order'),
             [
                 ['account_code' => '5100', 'debit' => $cost],
                 ['account_code' => '1300', 'credit' => $cost],
@@ -133,7 +139,8 @@ class UpdateSalesOrderStatusService
 
     private function createInvoiceIfNeeded(SalesOrder $order, array $actor): void
     {
-        if ($order->invoices()->exists()) {
+        // A voided invoice (the order was re-issued by an administrator) is replaced by a new one.
+        if ($order->invoices()->where('status', '!=', 'void')->exists()) {
             return;
         }
 
@@ -173,7 +180,7 @@ class UpdateSalesOrderStatusService
             $this->journalPosting->post(
                 $order->tenant_id,
                 $invoice->id,
-                "Invoice for sales order {$order->id}",
+                new JournalLabel('accounting.journal.invoice_issued', ['invoice' => $invoice->number ?? $invoice->id, 'order' => $order->number ?? $order->id], 'invoice'),
                 $lines,
                 $actor['actor_id'] ?? null,
             );
@@ -198,7 +205,7 @@ class UpdateSalesOrderStatusService
 
     private function upsertDelivery(SalesOrder $order): void
     {
-        $invoice = $order->invoices()->latest()->first();
+        $invoice = $order->invoices()->where('status', '!=', 'void')->latest()->first();
 
         Delivery::query()->updateOrCreate(
             ['so_id' => $order->id],

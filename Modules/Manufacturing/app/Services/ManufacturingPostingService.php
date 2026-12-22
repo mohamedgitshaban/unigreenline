@@ -5,6 +5,7 @@ namespace Modules\Manufacturing\Services;
 use Illuminate\Support\Carbon;
 use Modules\Accounting\Models\JournalEntry;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Manufacturing\Models\ProductionOrder;
 
 /**
@@ -36,7 +37,7 @@ class ManufacturingPostingService
             return null;
         }
 
-        return $this->post($order, "Materials issued to {$this->label($order)}", [
+        return $this->post($order, 'materials_issued', [], [
             ['account_code' => '1350', 'debit' => $value],
             ['account_code' => '1300', 'credit' => $value],
         ], $userId);
@@ -51,7 +52,7 @@ class ManufacturingPostingService
             return null;
         }
 
-        return $this->post($order, "Production scrap on {$this->label($order)}", [
+        return $this->post($order, 'production_scrap', [], [
             ['account_code' => '6300', 'debit' => $value],
             ['account_code' => '1300', 'credit' => $value],
         ], $userId);
@@ -66,7 +67,7 @@ class ManufacturingPostingService
             return null;
         }
 
-        return $this->post($order, "Operation {$operationName} on {$this->label($order)}", [
+        return $this->post($order, 'operation_cost', ['operation' => $operationName], [
             ['account_code' => '1350', 'debit' => $value],
             ['account_code' => '6400', 'credit' => $value],
         ], $userId);
@@ -98,7 +99,7 @@ class ManufacturingPostingService
                 ['account_code' => '6400', 'credit' => round($value - $materialPortion, 2)],
             ];
 
-        return $this->post($order, "Finished goods received from {$this->label($order)}", $lines, $userId);
+        return $this->post($order, 'finished_goods_received', [], $lines, $userId);
     }
 
     /**
@@ -115,16 +116,18 @@ class ManufacturingPostingService
 
         $inventory = $order->wip_accounting ? '1350' : '1300';
 
-        return $this->post($order, "Manufacturing variance on {$this->label($order)}", $amount > 0
+        return $this->post($order, 'manufacturing_variance', [], $amount > 0
             ? [['account_code' => '5200', 'debit' => $amount], ['account_code' => $inventory, 'credit' => $amount]]
             : [['account_code' => $inventory, 'debit' => -$amount], ['account_code' => '5200', 'credit' => -$amount]],
             $userId);
     }
 
     /**
+     * @param  string  $key  A line of `accounting.journal`; the order's number is always one of its values.
+     * @param  array<string, mixed>  $params
      * @param  array<int, array{account_code: string, debit?: float, credit?: float}>  $lines
      */
-    private function post(ProductionOrder $order, string $description, array $lines, ?string $userId): ?JournalEntry
+    private function post(ProductionOrder $order, string $key, array $params, array $lines, ?string $userId): ?JournalEntry
     {
         $lines = array_values(array_filter($lines, fn (array $line) => ($line['debit'] ?? 0) > 0 || ($line['credit'] ?? 0) > 0));
 
@@ -132,7 +135,9 @@ class ManufacturingPostingService
             return null;
         }
 
-        return $this->journal->post($order->tenant_id, $order->id, $description, $lines, $userId, Carbon::now());
+        $label = new JournalLabel("accounting.journal.{$key}", ['order' => $this->label($order)] + $params, 'production_order');
+
+        return $this->journal->post($order->tenant_id, $order->id, $label, $lines, $userId, Carbon::now());
     }
 
     private function label(ProductionOrder $order): string

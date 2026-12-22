@@ -12,11 +12,12 @@ use Modules\Core\Models\Notification;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class LoanTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -158,6 +159,42 @@ class LoanTest extends TestCase
         $this->assertEquals(0, $this->balance('2400'));
         $this->assertEquals(0, $this->balance('1120'));
         $this->postJson("/api/v1/loans/{$id}/installments/3/pay")->assertUnprocessable();
+    }
+
+    public function test_the_entries_of_a_loan_name_it_and_return_it_in_full(): void
+    {
+        $id = $this->agree();
+        $number = Loan::query()->findOrFail($id)->number;
+        $this->postJson("/api/v1/loans/{$id}/activate", ['account_code' => '1120'])->assertOk();
+        $this->postJson("/api/v1/loans/{$id}/installments/1/pay")->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $id, 'ref_type' => 'loan', 'description' => "Loan received {$number} Bank loan", 'description_key' => 'accounting.journal.loan_received',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $id, 'ref_type' => 'loan', 'description' => "Instalment 1 of loan {$number}", 'description_key' => 'accounting.journal.loan_instalment_paid',
+        ]);
+        $entries = $this->journalEntriesOf($this->tenant, $id, 'ar');
+        $this->assertEqualsCanonicalizing(["قرض مستلم {$number} Bank loan", "القسط 1 من القرض {$number}"], $entries->pluck('description')->all());
+        $this->assertSame($number, $entries->first()['reference']['number']);
+        $this->assertSame($id, $entries->first()['reference']['document']['id']);
+    }
+
+    public function test_the_entries_of_a_loan_we_granted_and_of_early_repayments_say_so(): void
+    {
+        $granted = $this->agree(['kind' => 'granted', 'name' => 'Staff advance', 'principal' => 3000, 'periods' => 3, 'counterparty_name' => 'Sara']);
+        $grantedNumber = Loan::query()->findOrFail($granted)->number;
+        $this->postJson("/api/v1/loans/{$granted}/activate", ['account_code' => '1110'])->assertOk();
+
+        $borrowed = $this->agree(['principal' => 10000]);
+        $borrowedNumber = Loan::query()->findOrFail($borrowed)->number;
+        $this->postJson("/api/v1/loans/{$borrowed}/activate", ['account_code' => '1120'])->assertOk();
+        $this->postJson("/api/v1/loans/{$borrowed}/installments/1/pay")->assertOk();
+        Sanctum::actingAs($this->user('Owner'));
+        $this->postJson("/api/v1/loans/{$borrowed}/early-repayment", ['amount' => 2000, 'mode' => 'reduce_term', 'payment_account_code' => '1120'])->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', ['ref' => $granted, 'description' => "Loan granted {$grantedNumber} Staff advance", 'description_key' => 'accounting.journal.loan_granted']);
+        $this->assertDatabaseHas('journal_entries', ['ref' => $borrowed, 'description' => "Early repayment on loan {$borrowedNumber}", 'description_key' => 'accounting.journal.loan_early_repayment']);
     }
 
     public function test_a_loan_we_granted_runs_the_other_way(): void

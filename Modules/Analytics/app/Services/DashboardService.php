@@ -39,6 +39,7 @@ class DashboardService
             ->count();
 
         $collectedAmount = Collection::query()
+            ->counted()
             ->where('tenant_id', $tenantId)
             ->whereBetween('payment_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->sum('amount');

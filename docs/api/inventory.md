@@ -203,6 +203,7 @@ Every change to the quantity of a batch is a line of the ledger: cartons in (pos
 | `goods_receipt` / `purchase_receipt` | manual receipt (`/inventory/grn`) / purchase-order receipt (reference = the order) |
 | `transfer_in` / `transfer_out` | between warehouses (reference = the transfer; `counterpart_warehouse` = the other side) |
 | `sale` / `sale_return` | sales deduction (reference = the sales order) / customer return put back |
+| `sale_cancel` / `sale_return_cancel` | a sale put back (cancelled delivery, or an administrator deleting or re-issuing the order; reference = the sales order) / a customer return taken out again (an administrator deleted it; reference = the return) |
 | `return_to_supplier` | purchase return |
 | `write_off` | approved recap (reference = the recap) |
 | `production_consumption` / `production_output` / `production_by_product` | manufacturing |

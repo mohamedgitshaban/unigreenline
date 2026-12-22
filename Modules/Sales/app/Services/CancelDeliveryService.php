@@ -3,12 +3,7 @@
 namespace Modules\Sales\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Services\AuditLogService;
-use Modules\Inventory\Models\InventoryBatch;
-use Modules\Inventory\Models\StockMovement;
-use Modules\Inventory\Models\Warehouse;
-use Modules\Inventory\Support\StockMovementContext;
 use Modules\Sales\Exceptions\DeliveryNotCancellableException;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\Delivery;
@@ -25,17 +20,20 @@ use Modules\Sales\Models\SalesOrder;
 class CancelDeliveryService
 {
     public function __construct(
-        private readonly VoidInvoiceService $voidInvoice,
-        private readonly JournalPostingService $journalPosting,
+        private readonly ReverseSaleService $reverseSale,
+        private readonly UnwindSalesChainService $unwind,
         private readonly AuditLogService $auditLog,
     ) {}
 
     /**
+     * `$override` is for an administrator: the collections and returns made against the order are undone and removed
+     * first, instead of the cancellation being refused.
+     *
      * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
      */
-    public function cancel(Delivery $delivery, ?string $reason = null, array $actor = []): Delivery
+    public function cancel(Delivery $delivery, ?string $reason = null, array $actor = [], bool $override = false): Delivery
     {
-        return DB::transaction(function () use ($delivery, $reason, $actor) {
+        return DB::transaction(function () use ($delivery, $reason, $actor, $override) {
             $locked = Delivery::query()->whereKey($delivery->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'cancelled') {
@@ -51,29 +49,22 @@ class CancelDeliveryService
             $invoices = $order->invoices()->get();
             $invoiceIds = $invoices->pluck('id');
 
-            if (Collection::query()->whereIn('invoice_id', $invoiceIds)->exists()) {
-                throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_collections'));
+            if ($override) {
+                $this->unwind->removeReturns($invoiceIds, $actor);
+                $this->unwind->removeCollections($invoiceIds, $actor);
+            } else {
+                if (Collection::query()->counted()->whereIn('invoice_id', $invoiceIds)->exists()) {
+                    throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_collections'));
+                }
+
+                if (ReturnRecord::query()->whereIn('invoice_id', $invoiceIds)->exists()) {
+                    throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_returns'));
+                }
             }
 
-            if (ReturnRecord::query()->whereIn('invoice_id', $invoiceIds)->exists()) {
-                throw new DeliveryNotCancellableException(__('sales.errors.delivery_has_returns'));
-            }
+            $this->reverseSale->reverse($order, $reason, $actor);
 
-            $movements = StockMovement::query()
-                ->where('tenant_id', $order->tenant_id)
-                ->where('reference_type', 'sales_order')
-                ->where('reference_id', $order->id)
-                ->where('type', 'sale')
-                ->get();
-
-            $this->restoreStock($movements, $order, $reason, $actor);
-            $this->reverseCostOfGoodsSold($movements, $order, $actor);
-
-            foreach ($invoices->where('status', '!=', 'void') as $invoice) {
-                $this->voidInvoice->void($invoice, $actor, cancelling: true);
-            }
-
-            $order->update(['status' => 'cancelled', 'stock_deducted' => false]);
+            $order->update(['status' => 'cancelled']);
             $locked->update([
                 'status' => 'cancelled',
                 'notes' => trim(($locked->notes ? $locked->notes."\n" : '').'Cancelled'.($reason ? ": {$reason}" : '')),
@@ -95,61 +86,5 @@ class CancelDeliveryService
 
             return $locked->fresh();
         });
-    }
-
-    /**
-     * Puts back, batch by batch, the cartons the order took.
-     *
-     * @param  \Illuminate\Support\Collection<int, StockMovement>  $movements
-     * @param  array{actor_id?: ?string}  $actor
-     */
-    private function restoreStock($movements, SalesOrder $order, ?string $reason, array $actor): void
-    {
-        $touchedWarehouses = [];
-
-        foreach ($movements->groupBy('batch_id') as $batchId => $rows) {
-            $batch = InventoryBatch::query()->whereKey($batchId)->lockForUpdate()->first();
-
-            if ($batch === null) {
-                throw new DeliveryNotCancellableException(__('sales.errors.delivery_batch_missing'));
-            }
-
-            StockMovementContext::run(
-                ['type' => 'sale_cancel', 'reference_type' => 'sales_order', 'reference_id' => $order->id, 'user_id' => $actor['actor_id'] ?? null, 'notes' => $reason],
-                fn () => $batch->increment('qty_cartons', -$rows->sum('qty_cartons')),
-            );
-
-            $touchedWarehouses[$batch->warehouse_id] = true;
-        }
-
-        foreach (array_keys($touchedWarehouses) as $warehouseId) {
-            Warehouse::find($warehouseId)?->recalculateStockValue();
-        }
-    }
-
-    /**
-     * The mirror image of the cost entry posted when the stock left, at the unit cost the ledger recorded then.
-     *
-     * @param  \Illuminate\Support\Collection<int, StockMovement>  $movements
-     * @param  array{actor_id?: ?string}  $actor
-     */
-    private function reverseCostOfGoodsSold($movements, SalesOrder $order, array $actor): void
-    {
-        $cost = round($movements->sum(fn (StockMovement $movement) => -$movement->qty_cartons * (float) $movement->unit_cost), 2);
-
-        if ($cost <= 0) {
-            return;
-        }
-
-        $this->journalPosting->post(
-            $order->tenant_id,
-            $order->id,
-            "Cancelled delivery: reversal of cost of goods sold for sales order {$order->number}",
-            [
-                ['account_code' => '1300', 'debit' => $cost],
-                ['account_code' => '5100', 'credit' => $cost],
-            ],
-            $actor['actor_id'] ?? null,
-        );
     }
 }

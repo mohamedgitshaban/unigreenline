@@ -112,7 +112,7 @@ class RoleManagementTest extends TestCase
         $this->actingAsRole('Auditor');
 
         $this->getJson('/api/v1/roles')->assertOk()->assertJsonCount(12, 'data');
-        $response = $this->getJson('/api/v1/permissions')->assertOk()->assertJsonPath('resources.sales.collections.0', 'collections.create');
+        $response = $this->getJson('/api/v1/permissions')->assertOk()->assertJsonPath('resources.sales.collections.0', 'collections.confirm');
         $this->assertEqualsCanonicalizing(['POST /api/v1/invoices/{id}/collect', 'POST /api/v1/collections', 'GET /api/v1/customers/{id}/open-invoices', 'POST /api/v1/customers/{id}/collections'], $response->json('endpoints')['collections.create']);
         $this->assertContains('expenses.view', $response->json('data.expenses'));
     }

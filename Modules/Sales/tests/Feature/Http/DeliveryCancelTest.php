@@ -94,12 +94,13 @@ class DeliveryCancelTest extends TestCase
         $this->assertDatabaseHas('deliveries', ['id' => $delivery['id'], 'status' => 'delivered']);
     }
 
-    public function test_a_delivery_with_goods_already_returned_is_refused(): void
+    public function test_a_delivery_with_goods_already_returned_is_refused_to_everyone_but_the_administrator(): void
     {
         $delivery = $this->deliveredSale();
         $this->actingAsRole('Administrator');
         $line = $this->getJson("/api/v1/invoices/{$delivery['invoice_id']}/lines")->json('data.0.id');
         $this->postJson("/api/v1/invoices/{$delivery['invoice_id']}/returns", ['type' => 'Sales Return', 'restocked' => true, 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertCreated();
+        $this->actingAsRole('Warehouse Manager');
 
         $this->postJson("/api/v1/deliveries/{$delivery['id']}/cancel")
             ->assertUnprocessable()
@@ -119,10 +120,10 @@ class DeliveryCancelTest extends TestCase
         $this->assertSame(10, $this->batch->fresh()->qty_cartons);
     }
 
-    public function test_an_invoice_whose_goods_left_the_warehouse_cannot_simply_be_voided(): void
+    public function test_an_invoice_whose_goods_left_the_warehouse_cannot_simply_be_voided_by_anyone_but_the_administrator(): void
     {
         $delivery = $this->deliveredSale();
-        $this->actingAsRole('Administrator');
+        $this->actingAsRole('Accountant')->givePermissionTo('invoices.void');
 
         $this->postJson("/api/v1/invoices/{$delivery['invoice_id']}/void")
             ->assertUnprocessable()
@@ -153,6 +154,7 @@ class DeliveryCancelTest extends TestCase
 
         $order = $this->postJson('/api/v1/sales-orders/deliver', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertCreated()->json('data');

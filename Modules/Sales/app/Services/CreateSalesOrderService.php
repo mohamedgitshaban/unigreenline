@@ -16,6 +16,7 @@ use Modules\Inventory\Services\FefoStockService;
 use Modules\Inventory\Services\UnitConverter;
 use Modules\Sales\Exceptions\CreditLimitExceededException;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Support\CartonCalculator;
 use Modules\Sales\Support\StockLines;
 
@@ -111,6 +112,7 @@ class CreateSalesOrderService
                     'free_qty' => $line['free_qty'],
                     'is_gift' => $line['is_gift'],
                     'subtotal' => $line['subtotal'],
+                    'fulfilment_status' => SalesOrderLine::FULFILMENT_PENDING,
                 ]);
             }
 
@@ -209,6 +211,7 @@ class CreateSalesOrderService
                 $line['product_id'],
                 $line['is_gift'] ? $line['gift_cartons'] : $line['regular_cartons'],
                 $line['is_gift'],
+                $line['is_gift'] ? $line['gift_packs'] : $line['regular_packs'],
             );
 
             if ($warehouseId === null) {
@@ -244,7 +247,7 @@ class CreateSalesOrderService
     }
 
     /**
-     * @param  array<int, array{product_id: string, warehouse_id: string, gift?: bool, needed: int, available: int}>  $shortfalls
+     * @param  array<int, array{product_id: string, warehouse_id: string, gift?: bool, needed: int, available: int, unit?: string}>  $shortfalls
      */
     private function alertGiftShortage(string $tenantId, array $shortfalls, ?string $ownerId): void
     {
@@ -319,6 +322,7 @@ class CreateSalesOrderService
         $tax = round($subtotal * (float) $product->tax_pct / 100, 2);
 
         $needs = CartonCalculator::stockNeeds($isGift, $line['qty'], $freeQty, $unit, $product->carton_qty, $explicitBase);
+        $packNeeds = CartonCalculator::packStockNeeds($isGift, $line['qty'], $freeQty, $unit, $product->carton_qty, $explicitBase);
 
         return [
             'product_id' => $line['product_id'],
@@ -336,6 +340,8 @@ class CreateSalesOrderService
             'tax' => $tax,
             'regular_cartons' => $needs['regular'],
             'gift_cartons' => $needs['gift'],
+            'regular_packs' => $packNeeds['regular'],
+            'gift_packs' => $packNeeds['gift'],
             'cartons_needed' => $needs['regular'] + $needs['gift'],
         ];
     }

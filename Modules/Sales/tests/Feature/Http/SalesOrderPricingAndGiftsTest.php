@@ -16,11 +16,12 @@ use Modules\Inventory\Models\Unit;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Inventory\Services\ProductUnitService;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\MarksOrdersReady;
 use Tests\TestCase;
 
 class SalesOrderPricingAndGiftsTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, MarksOrdersReady, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -96,6 +97,8 @@ class SalesOrderPricingAndGiftsTest extends TestCase
             ->assertJsonPath('data.lines_count', 1)
             ->json('data.id');
 
+        $this->markOrderReady($id);
+
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
         $this->assertSame(2, $batch->fresh()->qty_cartons);
     }
@@ -114,6 +117,8 @@ class SalesOrderPricingAndGiftsTest extends TestCase
             ->json('data.id');
 
         $this->assertDatabaseHas('sales_order_lines', ['so_id' => $id, 'is_gift' => 1, 'unit_price' => '0.00', 'subtotal' => '0.00']);
+
+        $this->markOrderReady($id);
 
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -147,6 +152,7 @@ class SalesOrderPricingAndGiftsTest extends TestCase
 
         return $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($this->tenant),
             'lines' => $lines,
         ]);

@@ -8,6 +8,7 @@ use Modules\Accounting\Exceptions\UnknownAccountCodeException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalEntry;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Models\Tenant;
 use Tests\TestCase;
 
@@ -105,6 +106,47 @@ class JournalPostingServiceTest extends TestCase
         ]);
 
         $this->assertSame('150.00', $ap->fresh()->balance);
+    }
+
+    public function test_a_label_stores_its_key_values_and_type_with_the_english_text_beside_them(): void
+    {
+        app('translator')->addLines(['accounting.sample_label' => 'Sample :number'], 'en');
+        $tenant = Tenant::factory()->create();
+        Account::factory()->recycle($tenant)->create(['code' => '1200', 'type' => 'Asset']);
+        Account::factory()->recycle($tenant)->create(['code' => '4100', 'type' => 'Revenue']);
+
+        $entry = $this->service()->post($tenant->id, 'ref-1', new JournalLabel('accounting.sample_label', ['number' => 'INV-7'], 'invoice'), [
+            ['account_code' => '1200', 'debit' => 100],
+            ['account_code' => '4100', 'credit' => 100],
+        ]);
+
+        $this->assertDatabaseHas('journal_entries', [
+            'id' => $entry->id,
+            'ref' => 'ref-1',
+            'ref_type' => 'invoice',
+            'description' => 'Sample INV-7',
+            'description_key' => 'accounting.sample_label',
+        ]);
+        $this->assertSame(['number' => 'INV-7'], $entry->fresh()->description_params);
+    }
+
+    public function test_a_plain_description_is_stored_without_a_key_or_type(): void
+    {
+        $tenant = Tenant::factory()->create();
+        Account::factory()->recycle($tenant)->create(['code' => '1200', 'type' => 'Asset']);
+        Account::factory()->recycle($tenant)->create(['code' => '4100', 'type' => 'Revenue']);
+
+        $entry = $this->service()->post($tenant->id, 'ref-2', 'Written by hand', [
+            ['account_code' => '1200', 'debit' => 100],
+            ['account_code' => '4100', 'credit' => 100],
+        ]);
+
+        $this->assertDatabaseHas('journal_entries', [
+            'id' => $entry->id,
+            'description' => 'Written by hand',
+            'description_key' => null,
+            'ref_type' => null,
+        ]);
     }
 
     private function service(): JournalPostingService

@@ -12,11 +12,12 @@ use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Models\Supplier;
 use Modules\Purchasing\Models\SupplierPayment;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class SupplierPaymentTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -45,6 +46,23 @@ class SupplierPaymentTest extends TestCase
         $this->assertSame('-400.00', $this->balance('2100'));   // debit on a liability
         $this->assertSame('-400.00', $this->balance('1120'));   // credit on an asset
         $this->assertDatabaseHas('audit_log', ['entity_type' => 'SupplierPayment', 'operation' => 'INSERT']);
+    }
+
+    public function test_a_payment_entry_names_the_supplier_and_returns_the_payment_in_full(): void
+    {
+        $this->supplier->update(['name' => 'Interpharma']);
+        $this->actingAsRole('Accountant');
+
+        $paymentId = $this->postJson('/api/v1/supplier-payments', ['supplier_id' => $this->supplier->id, 'amount' => 400, 'payment_method_id' => $this->paymentMethodId($this->tenant)])
+            ->assertCreated()->json('data.id');
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $paymentId, 'ref_type' => 'supplier_payment', 'description' => 'Payment to supplier Interpharma',
+            'description_key' => 'accounting.journal.supplier_payment',
+        ]);
+        $entry = $this->journalEntriesOf($this->tenant, $paymentId, 'ar')->sole();
+        $this->assertSame('دفعة للمورد Interpharma', $entry['description']);
+        $this->assertSame($paymentId, $entry['reference']['document']['id']);
     }
 
     public function test_cash_payments_use_the_cash_account(): void

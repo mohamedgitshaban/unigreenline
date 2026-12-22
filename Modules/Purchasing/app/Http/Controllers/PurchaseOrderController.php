@@ -30,7 +30,7 @@ class PurchaseOrderController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
-    private const RELATIONS = [
+    public const RELATIONS = [
         'supplier',
         'warehouse',
         'warehouse.manager',

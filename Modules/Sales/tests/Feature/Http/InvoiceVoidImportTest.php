@@ -57,6 +57,23 @@ class InvoiceVoidImportTest extends TestCase
         $this->assertDatabaseHas('audit_log', ['entity_type' => 'Invoice', 'operation' => 'IMPORT']);
     }
 
+    public function test_the_entries_of_an_imported_invoice_name_the_invoice_and_its_payment(): void
+    {
+        $this->actingAsRole('Administrator');
+        $csv = "Customer,Issued Date,Due Date,Subtotal,Tax Amount,Paid\nNile Clinic,2026-01-12,2099-02-12,500,0,200\n";
+
+        $this->postJson('/api/v1/invoices/import', ['file' => UploadedFile::fake()->createWithContent('invoices.csv', $csv)])->assertOk();
+
+        $invoice = Invoice::query()->firstOrFail();
+        $this->assertSame('INV-000001', $invoice->number);
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $invoice->id, 'ref_type' => 'invoice', 'description' => 'Imported invoice INV-000001', 'description_key' => 'accounting.journal.imported_invoice',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $invoice->id, 'ref_type' => 'invoice', 'description' => 'Imported payment on invoice INV-000001', 'description_key' => 'accounting.journal.imported_payment',
+        ]);
+    }
+
     public function test_a_bad_row_rejects_the_whole_file_and_reports_the_row(): void
     {
         $this->actingAsRole('Administrator');
@@ -123,9 +140,9 @@ class InvoiceVoidImportTest extends TestCase
         $this->postJson("/api/v1/invoices/{$invoice->id}/void")->assertUnprocessable();
     }
 
-    public function test_an_invoice_with_collections_cannot_be_voided(): void
+    public function test_an_invoice_with_collections_cannot_be_voided_by_anyone_but_the_administrator(): void
     {
-        $this->actingAsRole('Administrator');
+        $this->actingAsRole('Accountant')->givePermissionTo('invoices.void');
         $invoice = Invoice::factory()->recycle($this->tenant)->create(['customer_id' => $this->customer->id, 'paid' => 100, 'balance' => 900, 'status' => 'partial']);
         Collection::factory()->recycle($this->tenant)->create(['invoice_id' => $invoice->id, 'customer_id' => $this->customer->id]);
 

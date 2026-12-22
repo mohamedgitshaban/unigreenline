@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Lang;
 use Modules\Core\Database\Factories\NotificationFactory;
+use Modules\Core\Support\TranslatableLine;
 
 #[Fillable([
     'tenant_id', 'user_id', 'actor_id', 'type', 'title', 'body', 'translation_key', 'translation_params', 'icon', 'link_module', 'link_entity', 'link_id', 'link_url', 'unread',
@@ -94,43 +95,7 @@ class Notification extends Model
      */
     private static function line(string $key, array $params, string $locale): string
     {
-        return Lang::get($key, self::resolve($params, $locale), $locale);
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $params
-     * @return array<array-key, mixed>
-     */
-    private static function resolve(array $params, string $locale): array
-    {
-        return array_map(fn (mixed $value) => self::resolveParam($value, $locale), $params);
-    }
-
-    private static function resolveParam(mixed $value, string $locale): mixed
-    {
-        if (! is_array($value)) {
-            return $value;
-        }
-
-        if (isset($value['term'])) {
-            if (! Lang::has($value['term'], $locale)) {
-                return $value['default'] ?? $value['term'];
-            }
-
-            return Lang::get($value['term'], self::resolve($value['params'] ?? [], $locale), $locale);
-        }
-
-        if (isset($value['attribute'])) {
-            $key = "validation.attributes.{$value['attribute']}";
-
-            return Lang::has($key, $locale) ? Lang::get($key, [], $locale) : str_replace('_', ' ', $value['attribute']);
-        }
-
-        if (isset($value['list'])) {
-            return implode(Lang::get('core.list_separator', [], $locale), self::resolve($value['list'], $locale));
-        }
-
-        return $value;
+        return TranslatableLine::render($key, $params, $locale);
     }
 
     protected static function newFactory(): NotificationFactory

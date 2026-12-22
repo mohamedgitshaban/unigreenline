@@ -6,6 +6,8 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Modules\Accounting\Support\JournalReferenceRegistry;
+use Modules\Accounting\Support\JournalReferenceType;
 use Modules\Core\Dashboards\Dashboard;
 use Modules\Core\Dashboards\DashboardRegistry;
 use Modules\Core\Notifications\ChangeNotificationRegistry;
@@ -15,6 +17,7 @@ use Modules\Inventory\Console\Commands\GenerateLowStockAlerts;
 use Modules\Inventory\Dashboards\FlowSection;
 use Modules\Inventory\Dashboards\MovementsSection;
 use Modules\Inventory\Dashboards\StockSection;
+use Modules\Inventory\Http\Resources\InventoryBatchResource;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
@@ -86,6 +89,11 @@ class InventoryServiceProvider extends ModuleServiceProvider
         Gate::policy(Transfer::class, TransferPolicy::class);
 
         InventoryBatch::observe(InventoryBatchObserver::class);
+
+        app(JournalReferenceRegistry::class)->register(new JournalReferenceType(
+            'stock_batch', 'accounting.journal_types.stock_batch', InventoryBatch::class, InventoryBatchResource::class, 'warehouses.view',
+            ['product', 'warehouse'], fn (InventoryBatch $batch): ?string => $batch->batch_no,
+        ));
 
         // A product keeps its pack unit's name beside the unit, so renaming the unit renames it on its products.
         Unit::updated(function (Unit $unit) {

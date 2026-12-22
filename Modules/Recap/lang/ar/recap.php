@@ -9,5 +9,12 @@ return [
     'validation' => [
         'no_warehouse_access' => 'ليس لديك صلاحية الوصول إلى هذا المخزن.',
     ],
+    'reasons' => [
+        'expired' => 'منتهي الصلاحية',
+        'damaged' => 'تالف',
+        'lost' => 'مفقود',
+        'recall' => 'سحب من السوق',
+        'other' => 'أخرى',
+    ],
 
 ];

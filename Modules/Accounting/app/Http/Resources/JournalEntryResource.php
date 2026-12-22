@@ -14,7 +14,9 @@ class JournalEntryResource extends JsonResource
             'id' => $this->id,
             'created_by' => UserResource::make($this->createdBy),
             'ref' => $this->ref,
-            'description' => $this->description,
+            // Set by JournalReferenceResolver: the kind of document, its number and the document itself, or null.
+            'reference' => $this->resource->getAttribute('reference'),
+            'description' => $this->localizedDescription(),
             'entry_date' => $this->entry_date->toDateString(),
             'type' => $this->type,
             'posted' => $this->posted,

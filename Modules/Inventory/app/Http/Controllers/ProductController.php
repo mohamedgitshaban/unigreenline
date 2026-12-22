@@ -138,7 +138,7 @@ class ProductController extends Controller
                 $this->receipts->receive(
                     $openingStock + ['tenant_id' => $product->tenant_id, 'product_id' => $product->id],
                     ['actor_id' => $request->user()->id, 'actor_name' => $request->user()->name, 'ip_address' => $request->ip()],
-                    'Opening stock',
+                    'opening_stock',
                 );
             }
 

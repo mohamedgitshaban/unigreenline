@@ -25,6 +25,7 @@ class AccountSeeder extends Seeder
         ['code' => '1100', 'name' => 'Current Assets', 'type' => 'Asset', 'level' => 2, 'parent' => '1000'],
         ['code' => '1110', 'name' => 'Cash', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1120', 'name' => 'Bank', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
+        ['code' => '1130', 'name' => 'Collections Held by Sales Reps', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1200', 'name' => 'Accounts Receivable', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1300', 'name' => 'Inventory', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],
         ['code' => '1350', 'name' => 'Work in Progress', 'type' => 'Asset', 'level' => 3, 'parent' => '1100'],

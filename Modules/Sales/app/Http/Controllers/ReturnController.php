@@ -12,6 +12,7 @@ use Modules\Sales\Http\Requests\StoreReturnRequest;
 use Modules\Sales\Http\Resources\ReturnRecordResource;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
+use Modules\Sales\Services\AdminSalesOverrideService;
 use Modules\Sales\Services\ProcessInvoiceReturnService;
 use Modules\Sales\Services\ProcessReturnService;
 
@@ -19,7 +20,7 @@ class ReturnController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = [
+    public const RELATIONS = [
         'invoice',
         'invoice.salesOrder',
         'invoice.salesOrder.customer',
@@ -90,6 +91,27 @@ class ReturnController extends Controller
         $this->authorize('view', $returnRecord);
 
         return new ReturnRecordResource($returnRecord);
+    }
+
+    /**
+     * Deletes a sales return in any state, putting back what it did to stock, the invoice, the customer and the books
+     * (DELETE /returns/{id}). Needs `returns.delete`, which only the Administrator role has unless it is granted by name.
+     */
+    public function destroy(Request $request, string $id, AdminSalesOverrideService $adminOverride)
+    {
+        $returnRecord = ReturnRecord::query()
+            ->where('tenant_id', $request->user()->tenant_id)
+            ->findOrFail($id);
+
+        $this->authorize('view', $returnRecord);
+
+        $adminOverride->deleteReturn($returnRecord, [
+            'actor_id' => $request->user()->id,
+            'actor_name' => $request->user()->name,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return response()->noContent();
     }
 
     public function store(StoreReturnRequest $request)

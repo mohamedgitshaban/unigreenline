@@ -153,6 +153,20 @@ class WarehouseListsTest extends TestCase
         $this->assertSame('400.00', Account::query()->where('tenant_id', $this->tenant->id)->where('code', '3300')->first()->balance);
     }
 
+    public function test_an_opening_stock_entry_says_so_in_the_ledger_and_names_the_batch(): void
+    {
+        $this->ensureLedgerAccounts($this->tenant);
+        $product = Product::factory()->recycle($this->tenant)->create();
+
+        $batchId = $this->postJson("/api/v1/warehouses/{$this->warehouse->id}/opening-stock", ['items' => [
+            ['product_id' => $product->id, 'batch_no' => 'OB-1', 'qty_cartons' => 10, 'cost_per_carton' => 20, 'exp_date' => '2028-01-31'],
+        ]])->assertCreated()->json('data.0.id');
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $batchId, 'ref_type' => 'stock_batch', 'description' => 'Opening stock, batch OB-1', 'description_key' => 'accounting.journal.opening_stock',
+        ]);
+    }
+
     public function test_opening_stock_with_one_bad_line_enters_nothing(): void
     {
         $this->ensureLedgerAccounts($this->tenant);

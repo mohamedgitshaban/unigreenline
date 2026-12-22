@@ -9,6 +9,7 @@ use Modules\Accounting\Http\Resources\JournalEntryResource;
 use Modules\Accounting\Http\Resources\JournalLineResource;
 use Modules\Accounting\Models\JournalEntry;
 use Modules\Accounting\Services\ManualJournalEntryService;
+use Modules\Accounting\Support\JournalReferenceResolver;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
@@ -29,7 +30,7 @@ class JournalEntryController extends Controller
      */
     private const LINE_RELATIONS = ['account.parent.parent.parent'];
 
-    public function index(Request $request)
+    public function index(Request $request, JournalReferenceResolver $references)
     {
         $this->authorize('viewAny', JournalEntry::class);
 
@@ -63,11 +64,12 @@ class JournalEntryController extends Controller
         }
 
         $entries = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $references->attach($entries->getCollection(), $request->user());
 
         return JournalEntryResource::collection($entries);
     }
 
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $id, JournalReferenceResolver $references)
     {
         $journalEntry = JournalEntry::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -76,6 +78,7 @@ class JournalEntryController extends Controller
             ->findOrFail($id);
 
         $this->authorize('view', $journalEntry);
+        $references->attach([$journalEntry], $request->user());
 
         return new JournalEntryResource($journalEntry);
     }
@@ -106,9 +109,11 @@ class JournalEntryController extends Controller
      * A manual entry (opening balances, capital, fixed assets, other income,
      * corrections). Balanced, dated, on leaf accounts; immutable once posted.
      */
-    public function store(StoreJournalEntryRequest $request, ManualJournalEntryService $manualEntries)
+    public function store(StoreJournalEntryRequest $request, ManualJournalEntryService $manualEntries, JournalReferenceResolver $references)
     {
         $entry = $manualEntries->create($request->user()->tenant_id, $request->validated(), $this->actor($request));
+
+        $references->attach([$entry], $request->user());
 
         return (new JournalEntryResource($entry->load(self::RELATIONS)->loadCount('lines')))->response()->setStatusCode(201);
     }
@@ -117,13 +122,15 @@ class JournalEntryController extends Controller
      * Cancels a manual entry by posting its mirror image. Optional `entry_date`
      * (defaults to today) is the reversal's date.
      */
-    public function reverse(Request $request, string $id, ManualJournalEntryService $manualEntries)
+    public function reverse(Request $request, string $id, ManualJournalEntryService $manualEntries, JournalReferenceResolver $references)
     {
         $entry = JournalEntry::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
 
         $request->validate(['entry_date' => ['sometimes', 'date']]);
 
         $reversal = $manualEntries->reverse($entry, $request->input('entry_date'), $this->actor($request));
+
+        $references->attach([$reversal], $request->user());
 
         return new JournalEntryResource($reversal->load(self::RELATIONS)->loadCount('lines'));
     }

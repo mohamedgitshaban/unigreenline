@@ -4,6 +4,7 @@ namespace Modules\Purchasing\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
@@ -59,7 +60,7 @@ class RecordSupplierPaymentService
             $entry = $this->journalPosting->post(
                 $payment->tenant_id,
                 $payment->id,
-                "Payment to supplier {$supplier->name}",
+                new JournalLabel('accounting.journal.supplier_payment', ['supplier' => $supplier->name], 'supplier_payment'),
                 [
                     ['account_code' => '2100', 'debit' => $amount],
                     ['account_code' => $method->account->code, 'credit' => $amount],

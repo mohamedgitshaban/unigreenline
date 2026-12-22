@@ -5,6 +5,7 @@ namespace Modules\Sales\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Models\CustomerCredit;
@@ -43,7 +44,7 @@ class RecordCustomerCreditService
             $this->journalPosting->post(
                 $customer->tenant_id,
                 $credit->id,
-                "Customer credit from {$customer->name}",
+                new JournalLabel('accounting.journal.customer_credit_received', ['customer' => $customer->name], 'customer_credit'),
                 [
                     ['account_code' => $method->account->code, 'debit' => $amount],
                     ['account_code' => '2500', 'credit' => $amount],

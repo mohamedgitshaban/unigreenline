@@ -11,11 +11,12 @@ use Modules\Core\Models\User;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Recap\Models\Recap;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class RecapTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -74,6 +75,23 @@ class RecapTest extends TestCase
         $this->assertDatabaseHas('journal_lines', ['journal_entry_id' => $journalId, 'account_code' => '6300', 'debit' => '300.00']);
         $this->assertDatabaseHas('journal_lines', ['journal_entry_id' => $journalId, 'account_code' => '1300', 'credit' => '300.00']);
         $this->assertDatabaseHas('audit_log', ['entity_type' => 'Recap', 'entity_id' => $recap->id, 'operation' => 'APPROVE']);
+    }
+
+    public function test_the_write_off_entry_names_its_reason_in_the_readers_language_and_returns_the_recap_in_full(): void
+    {
+        $this->actingAsRole('Warehouse Manager');
+        $batch = $this->batch(['qty_cartons' => 10, 'cost_per_carton' => '50.00']);
+        $recap = $this->draftRecap($batch, 2);
+        $recap->update(['reason' => 'damaged']);
+
+        $this->postJson("/api/v1/recaps/{$recap->id}/approve")->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $recap->id, 'ref_type' => 'recap', 'description' => 'Stock write-off (damaged)', 'description_key' => 'accounting.journal.recap_write_off',
+        ]);
+        $entry = $this->journalEntriesOf($this->tenant, $recap->id, 'ar')->sole();
+        $this->assertSame('شطب مخزون (تالف)', $entry['description']);
+        $this->assertSame($recap->id, $entry['reference']['document']['id']);
     }
 
     public function test_approving_is_refused_when_the_batch_no_longer_holds_enough_stock(): void

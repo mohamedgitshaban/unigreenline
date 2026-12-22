@@ -5,6 +5,7 @@ namespace Modules\Purchasing\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\Product;
@@ -112,7 +113,7 @@ class ReceivePurchaseOrderService
             $this->journalPosting->post(
                 $po->tenant_id,
                 $po->id,
-                "Goods receipt for purchase order {$po->id}",
+                new JournalLabel('accounting.journal.goods_receipt', ['order' => $po->po_number ?? $po->id], 'purchase_order'),
                 // Stock is booked at its cost (the batches carry cost per carton excluding tax) and the
                 // tax paid to the supplier goes to the VAT Receivable (input VAT) account, to be
                 // offset against VAT Payable — not buried in the inventory value.

@@ -20,6 +20,7 @@ use Modules\Sales\Http\Resources\SalesOrderResource;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Printing\SalesDocuments;
+use Modules\Sales\Services\AdminSalesOverrideService;
 use Modules\Sales\Services\CreateAndDeliverSalesOrderService;
 use Modules\Sales\Services\CreateSalesOrderService;
 use Modules\Sales\Services\DeleteSalesOrderService;
@@ -31,7 +32,7 @@ class SalesOrderController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = [
+    public const RELATIONS = [
         'customer',
         'paymentMethod',
         'customer.salesRep',
@@ -53,6 +54,7 @@ class SalesOrderController extends Controller
         private readonly UpdateSalesOrderStatusService $updateStatus,
         private readonly UpdateSalesOrderService $updateOrder,
         private readonly DeleteSalesOrderService $deleteOrder,
+        private readonly AdminSalesOverrideService $adminOverride,
         private readonly DataScope $scope,
         private readonly DocumentNumberService $numbers,
     ) {}
@@ -65,7 +67,7 @@ class SalesOrderController extends Controller
             ->where('tenant_id', $request->user()->tenant_id)
             ->visibleTo($request->user());
 
-        $query->with(self::RELATIONS)->withCount(['lines', 'invoices']);
+        $query->with(self::RELATIONS)->withCount(['lines', 'invoices'])->withReadiness();
 
         $this->applyFilters($request, $query, ['id', 'number', 'notes', 'customer.name', 'salesRep.name', 'warehouse.name']);
 
@@ -146,7 +148,7 @@ class SalesOrderController extends Controller
             ->where('customer_id', $customer->id)
             ->visibleTo($request->user())
             ->with(self::RELATIONS)
-            ->withCount(['lines', 'invoices']);
+            ->withCount(['lines', 'invoices'])->withReadiness();
 
         $this->applyFilters($request, $query, ['id', 'notes']);
 
@@ -201,7 +203,7 @@ class SalesOrderController extends Controller
         return SalesOrder::query()
             ->where('tenant_id', $request->user()->tenant_id)
             ->with($relations)
-            ->withCount(['lines', 'invoices'])
+            ->withCount(['lines', 'invoices'])->withReadiness()
             ->findOrFail($id);
     }
 
@@ -209,7 +211,9 @@ class SalesOrderController extends Controller
     {
         abort_unless($salesOrder->tenant_id === $request->user()->tenant_id, 404);
 
-        $order = $this->updateOrder->update($salesOrder, $request->validated(), $this->actor($request));
+        $order = AdminSalesOverrideService::appliesTo($request->user())
+            ? $this->adminOverride->updateOrder($salesOrder, $request->validated(), $this->actor($request))
+            : $this->updateOrder->update($salesOrder, $request->validated(), $this->actor($request));
 
         return new SalesOrderResource($this->findForTenant($request, $order->id));
     }
@@ -220,7 +224,11 @@ class SalesOrderController extends Controller
 
         $this->authorize('delete', $salesOrder);
 
-        $this->deleteOrder->delete($salesOrder, $this->actor($request));
+        if (AdminSalesOverrideService::appliesTo($request->user())) {
+            $this->adminOverride->deleteOrder($salesOrder, $this->actor($request));
+        } else {
+            $this->deleteOrder->delete($salesOrder, $this->actor($request));
+        }
 
         return response()->noContent();
     }

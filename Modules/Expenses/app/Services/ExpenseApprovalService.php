@@ -4,6 +4,7 @@ namespace Modules\Expenses\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Services\AuditLogService;
 use Modules\Expenses\Exceptions\ExpenseNotDraftException;
@@ -35,7 +36,7 @@ class ExpenseApprovalService
             $entry = $this->journalPosting->post(
                 $locked->tenant_id,
                 $locked->id,
-                "Expense {$locked->id}: {$locked->category->name}",
+                new JournalLabel('accounting.journal.expense_approved', ['category' => $locked->category->name], 'expense'),
                 [
                     ['account_code' => $locked->category->account->code, 'debit' => $amount],
                     ['account_code' => $method->account->code, 'credit' => $amount],

@@ -4,6 +4,7 @@ namespace Modules\Purchasing\Imports;
 
 use Illuminate\Support\Carbon;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Inventory\Models\InventoryBatch;
@@ -200,7 +201,7 @@ class PurchaseOrderImport extends ImportDefinition
             app(JournalPostingService::class)->post(
                 $tenantId,
                 $order->id,
-                "{$note} (imported, booked as opening balance)",
+                new JournalLabel('accounting.journal.imported_purchase_order', ['order' => $row['number']], 'purchase_order'),
                 [['account_code' => '1300', 'debit' => $value], ['account_code' => '3300', 'credit' => $value]],
                 $this->user->id,
                 $delivered,

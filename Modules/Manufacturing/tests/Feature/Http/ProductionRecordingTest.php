@@ -8,6 +8,7 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Manufacturing\Models\Bom;
 use Modules\Manufacturing\Models\ProductionOrder;
 use Modules\Manufacturing\Tests\ManufacturingTestCase;
+use Tests\Concerns\ReadsJournal;
 
 /**
  * Worked example used throughout: one run makes 10 cartons of Tonic from 5 cartons of
@@ -16,6 +17,8 @@ use Modules\Manufacturing\Tests\ManufacturingTestCase;
  */
 class ProductionRecordingTest extends ManufacturingTestCase
 {
+    use ReadsJournal;
+
     private Bom $bom;
 
     private $tonic;
@@ -363,6 +366,31 @@ class ProductionRecordingTest extends ManufacturingTestCase
         $this->assertSame([['5200', 80.0, 0.0], ['1350', 0.0, 80.0]], end($entries));
         $ledger = $this->ledger($order->id);
         $this->assertEqualsWithDelta($ledger['1350']['debit'], $ledger['1350']['credit'], 0.001);
+    }
+
+    public function test_work_in_progress_entries_name_the_order_by_number_and_return_it_in_full(): void
+    {
+        $this->putJson('/api/v1/manufacturing/settings', ['consumption_policy' => 'manual', 'backorder_policy' => 'never', 'wip_accounting' => true])->assertOk();
+        $order = $this->confirmed();
+        $this->postJson("/api/v1/production-orders/{$order->id}/consume-materials", ['lines' => [
+            ['product_id' => $this->herb->id, 'cartons' => 5], ['product_id' => $this->bottle->id, 'cartons' => 3],
+        ]])->assertOk();
+        $this->postJson("/api/v1/production-orders/{$order->id}/record-production", ['qty' => 5, 'exp_date' => $this->future()])->assertOk();
+        $this->postJson("/api/v1/production-orders/{$order->id}/complete", ['produce_remaining' => false])->assertOk();
+
+        $number = $order->number;
+        $this->assertNotNull($number);
+        foreach ([
+            'materials_issued' => "Materials issued to {$number}",
+            'finished_goods_received' => "Finished goods received from {$number}",
+            'manufacturing_variance' => "Manufacturing variance on {$number}",
+        ] as $key => $english) {
+            $this->assertDatabaseHas('journal_entries', ['ref' => $order->id, 'ref_type' => 'production_order', 'description' => $english, 'description_key' => "accounting.journal.{$key}"]);
+        }
+        $entries = $this->journalEntriesOf($this->tenant, $order->id, 'ar');
+        $this->assertContains("صرف مواد إلى أمر الإنتاج {$number}", $entries->pluck('description')->all());
+        $this->assertSame($number, $entries->first()['reference']['number']);
+        $this->assertSame($order->id, $entries->first()['reference']['document']['id']);
     }
 
     public function test_closing_short_asks_what_to_do_with_the_rest_by_default(): void

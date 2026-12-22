@@ -23,7 +23,7 @@ class PayrollRunController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['createdBy', 'approvedBy', 'paymentMethod'];
+    public const RELATIONS = ['createdBy', 'approvedBy', 'paymentMethod'];
 
     public function __construct(
         private readonly GeneratePayrollService $generate,

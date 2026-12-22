@@ -11,6 +11,7 @@ use Modules\Accounting\Models\AssetCategory;
 use Modules\Accounting\Models\FixedAsset;
 use Modules\Accounting\Models\FixedAssetDepreciation;
 use Modules\Accounting\Support\DepreciationScheduleCalculator;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Models\User;
 use Modules\Core\Services\AuditLogService;
 use Throwable;
@@ -164,7 +165,7 @@ class FixedAssetService
 
             if ($acquisitionAccountCode !== null && (float) $locked->original_value > 0) {
                 $entry = $this->journal->post(
-                    $locked->tenant_id, $locked->id, "Acquisition of asset {$locked->number} {$locked->name}",
+                    $locked->tenant_id, $locked->id, new JournalLabel('accounting.journal.asset_acquisition', ['number' => $locked->number, 'name' => $locked->name], 'fixed_asset'),
                     [
                         ['account_code' => $locked->asset_account_code, 'debit' => (float) $locked->original_value],
                         ['account_code' => $acquisitionAccountCode, 'credit' => (float) $locked->original_value],
@@ -397,7 +398,7 @@ class FixedAssetService
             ], fn (array $line) => ($line['debit'] ?? 0) > 0 || ($line['credit'] ?? 0) > 0));
 
             $entry = $this->journal->post(
-                $locked->tenant_id, $locked->id, ($sale > 0 ? 'Sale' : 'Disposal')." of asset {$locked->number} {$locked->name}",
+                $locked->tenant_id, $locked->id, new JournalLabel($sale > 0 ? 'accounting.journal.asset_sale' : 'accounting.journal.asset_disposal', ['number' => $locked->number, 'name' => $locked->name], 'fixed_asset'),
                 $lines, $actor->id, $date,
             );
 
@@ -467,7 +468,7 @@ class FixedAssetService
     {
         $entry = (float) $line->amount > 0
             ? $this->journal->post(
-                $asset->tenant_id, $asset->id, "Depreciation of {$asset->number} {$asset->name} to {$line->depreciation_date->toDateString()}",
+                $asset->tenant_id, $asset->id, new JournalLabel('accounting.journal.asset_depreciation', ['number' => $asset->number, 'name' => $asset->name, 'date' => $line->depreciation_date->toDateString()], 'fixed_asset'),
                 [
                     ['account_code' => $asset->expense_account_code, 'debit' => (float) $line->amount],
                     ['account_code' => $asset->accumulated_account_code, 'credit' => (float) $line->amount],

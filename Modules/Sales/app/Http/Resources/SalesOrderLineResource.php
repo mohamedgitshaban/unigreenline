@@ -5,6 +5,7 @@ namespace Modules\Sales\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
+use Modules\Core\Http\Resources\UserResource;
 use Modules\Inventory\Http\Resources\ProductResource;
 
 class SalesOrderLineResource extends JsonResource
@@ -25,6 +26,11 @@ class SalesOrderLineResource extends JsonResource
             'discount_pct' => $this->discount_pct,
             'free_qty' => $this->free_qty,
             'subtotal' => $this->subtotal,
+            // The warehouse's word on this item: pending, ready, or short (with a note on how much is there).
+            'fulfilment_status' => $this->fulfilment_status,
+            'fulfilment_note' => $this->fulfilment_note,
+            'fulfilment_by' => $this->whenLoaded('fulfilmentBy', fn () => UserResource::make($this->fulfilmentBy)),
+            'fulfilment_at' => $this->fulfilment_at?->toIso8601String(),
             // Only on an invoice's lines: how many of this line's units can still be returned.
             'returnable_qty' => $this->whenHas('returnable_qty'),
             // On an order's or invoice's lines once the stock has left: the batches it was drawn from, and whether any is older

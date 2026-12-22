@@ -5,6 +5,7 @@ namespace Modules\Sales\Imports;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
@@ -288,7 +289,7 @@ class InvoiceImport extends ImportDefinition
         $journal->post(
             $this->user->tenant_id,
             $invoice->id,
-            "Imported invoice {$invoice->id}",
+            new JournalLabel('accounting.journal.imported_invoice', ['invoice' => $invoice->number ?? $invoice->id], 'invoice'),
             array_values(array_filter([
                 ['account_code' => '1200', 'debit' => $total],
                 ['account_code' => '4100', 'credit' => $subtotal],
@@ -302,7 +303,7 @@ class InvoiceImport extends ImportDefinition
             $journal->post(
                 $this->user->tenant_id,
                 $invoice->id,
-                "Imported payment on invoice {$invoice->id}",
+                new JournalLabel('accounting.journal.imported_payment', ['invoice' => $invoice->number ?? $invoice->id], 'invoice'),
                 [['account_code' => '1110', 'debit' => $paid], ['account_code' => '1200', 'credit' => $paid]],
                 $this->user->id,
                 $invoice->issued_date,
@@ -414,7 +415,7 @@ class InvoiceImport extends ImportDefinition
         $journal = app(JournalPostingService::class);
 
         if ($subtotal > 0) {
-            $journal->post($tenantId, $invoice->id, "Imported invoice {$row['number']}", [
+            $journal->post($tenantId, $invoice->id, new JournalLabel('accounting.journal.imported_invoice', ['invoice' => $row['number']], 'invoice'), [
                 ['account_code' => '1200', 'debit' => $subtotal],
                 ['account_code' => '4100', 'credit' => $subtotal],
             ], $this->user->id, $date);
@@ -423,7 +424,7 @@ class InvoiceImport extends ImportDefinition
         $cost = $this->takeStock($order, $lines, $warehouseId, $date, $row['number']);
 
         if ($cost > 0) {
-            $journal->post($tenantId, $order->id, "Cost of goods sold for imported invoice {$row['number']}", [
+            $journal->post($tenantId, $order->id, new JournalLabel('accounting.journal.cost_of_goods_sold_imported', ['invoice' => $row['number']], 'sales_order'), [
                 ['account_code' => '5100', 'debit' => $cost],
                 ['account_code' => '1300', 'credit' => $cost],
             ], $this->user->id, $date);

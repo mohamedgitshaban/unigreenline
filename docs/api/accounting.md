@@ -158,28 +158,66 @@ already been reversed. Another tenant's entry is **404**.
 
 ## `GET /api/v1/journal-entries`
 
-Paginated, includes `lines_count`. 🔄 Each entry now has `type` (`system` / `manual` / `reversal`), `reversal_of` and `reversed_at`. Optional `?start_date=&end_date=` filter
+Paginated, includes `lines_count`. Each entry has `type` (`system` / `manual` / `reversal`), `reversal_of` and `reversed_at`. Optional `?start_date=&end_date=` filter
 on `entry_date`.
+
+🔄 **`description` is translated.** Entries posted by a business flow are stored as a language key plus its values and
+are worded in the language of the request (`Accept-Language: ar` or `en`), naming documents by their **number**, never
+their id: `"Invoice INV00007 for sales order SO00012"` / `"الفاتورة INV00007 لأمر البيع SO00012"`. A manual entry keeps
+the text it was typed with, whatever the language. The English text is also kept in the database, so searching and
+exporting still work on it.
+
+🔄 **`reference` carries everything about the document behind the entry.** `ref` is still the document's id (or the
+free text of a manual entry); `reference` is `null` for a manual entry and an object otherwise:
 
 ```json
 {
   "data": [
     {
-      "id": "01m...", "created_by": "01m...", "ref": "<invoice id>",
-      "description": "Invoice for sales order ...", "entry_date": "2026-09-20", "posted": true,
-      "lines_count": 3
+      "id": "01m...", "created_by": { "...": "" }, "ref": "01m...(invoice id)",
+      "description": "Invoice INV00007 for sales order SO00012", "entry_date": "2026-09-20", "type": "system", "posted": true,
+      "lines_count": 3,
+      "reference": {
+        "type": "invoice",
+        "type_label": "Invoice",
+        "id": "01m...(invoice id)",
+        "number": "INV00007",
+        "document": { "id": "01m...", "number": "INV00007", "total": "741.00", "customer": { "...": "" }, "...": "" }
+      }
     }
   ]
 }
 ```
-There's no `POST` here — entries only come from business events auto-posting
-(invoice creation, collections, PO receiving).
+
+- `type` is one of `invoice`, `collection`, `sales_order`, `return`, `customer_credit`, `purchase_order`,
+  `supplier_payment`, `stock_batch`, `expense`, `payroll_run`, `recap`, `production_order`, `loan`, `fixed_asset`;
+  `type_label` is its name in the language of the request.
+- `document` is the document's **own API resource**, exactly as its own `GET .../{id}` returns it. It is `null` when the
+  document no longer exists, belongs to another company, or the viewer may not see it — the viewer needs the document's
+  own view permission (`invoices.view`, `payroll-runs.view`, ...) **and** to pass its policy where it has one. `type`,
+  `type_label` and `number` are still shown, so the entry stays readable. An expense is known by its `reference`, a
+  payroll run by its period, a stock batch by its batch number; a write-off and a customer credit have no number.
+- The list costs the same number of queries however many entries it returns.
+
+Entries posted before this change are brought up to date once with
+
+```bash
+php artisan accounting:backfill-journal-references --dry-run   # what would change
+php artisan accounting:backfill-journal-references
+```
+
+which finds each entry's document among the types above, sets its type, and rewords the entries whose old sentence it
+recognises (the stored English text then names document numbers instead of ids). Manual entries are never touched, an
+entry whose sentence is not recognised keeps its text, and it is safe to run again.
+
+There's no `POST` here for business events — those entries only come from auto-posting (invoice creation,
+collections, PO receiving); `POST /journal-entries` above is for manual ones.
 
 ---
 
 ## `GET /api/v1/journal-entries/{id}`
 
-A single entry with `lines_count`. **404** — the entry belongs to another account.
+A single entry with `lines_count`, its translated `description` and its `reference`. **404** — the entry belongs to another account.
 
 ## `GET /api/v1/journal-entries/{id}/lines`
 

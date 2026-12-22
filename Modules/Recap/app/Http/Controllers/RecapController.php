@@ -26,7 +26,7 @@ class RecapController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['warehouse', 'lines.product', 'createdBy', 'approvedBy'];
+    public const RELATIONS = ['warehouse', 'lines.product', 'createdBy', 'approvedBy'];
 
     public function __construct(
         private readonly CreateRecapService $createRecap,

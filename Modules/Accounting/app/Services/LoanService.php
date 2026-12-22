@@ -10,6 +10,7 @@ use Modules\Accounting\Exceptions\AccountingRuleException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\Loan;
 use Modules\Accounting\Models\LoanInstallment;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\LoanScheduleCalculator;
 use Modules\Core\Models\User;
 use Modules\Core\Services\AuditLogService;
@@ -155,7 +156,7 @@ class LoanService
             $amount = (float) $locked->principal;
 
             $entry = $this->journal->post(
-                $locked->tenant_id, $locked->id, ($locked->kind === 'borrowed' ? 'Loan received ' : 'Loan granted ')."{$locked->number} {$locked->name}",
+                $locked->tenant_id, $locked->id, new JournalLabel($locked->kind === 'borrowed' ? 'accounting.journal.loan_received' : 'accounting.journal.loan_granted', ['number' => $locked->number, 'name' => $locked->name], 'loan'),
                 $locked->kind === 'borrowed'
                     ? [['account_code' => $accountCode, 'debit' => $amount], ['account_code' => $locked->principal_account_code, 'credit' => $amount]]
                     : [['account_code' => $locked->principal_account_code, 'debit' => $amount], ['account_code' => $accountCode, 'credit' => $amount]],
@@ -205,7 +206,7 @@ class LoanService
             $this->assertAccountsExist($locked->tenant_id, [$code]);
             $date = CarbonImmutable::parse($data['payment_date'] ?? now())->startOfDay();
 
-            $entry = $this->postRepayment($locked, $code, (float) $installment->principal_amount, (float) $installment->interest_amount, $date, "Instalment {$sequence} of loan {$locked->number}", $actor);
+            $entry = $this->postRepayment($locked, $code, (float) $installment->principal_amount, (float) $installment->interest_amount, $date, new JournalLabel('accounting.journal.loan_instalment_paid', ['sequence' => $sequence, 'number' => $locked->number], 'loan'), $actor);
 
             $installment->forceFill(['status' => 'paid', 'paid_on' => $date, 'payment_account_code' => $code, 'journal_entry_id' => $entry?->id, 'paid_by' => $actor->id])->save();
 
@@ -257,7 +258,7 @@ class LoanService
                 $days = max(0, (int) CarbonImmutable::parse($since)->startOfDay()->diffInDays($date, false));
                 $interest = round($outstanding * (float) $locked->annual_rate_pct / 100 * $days / 365, 2);
 
-                $this->postRepayment($locked, $code, $outstanding, $interest, $date, "Early payoff of loan {$locked->number}", $actor);
+                $this->postRepayment($locked, $code, $outstanding, $interest, $date, new JournalLabel('accounting.journal.loan_early_payoff', ['number' => $locked->number], 'loan'), $actor);
                 $locked->installments()->where('status', 'planned')->delete();
                 $locked->forceFill(['outstanding_principal' => 0, 'interest_paid' => round((float) $locked->interest_paid + $interest, 2), 'status' => 'closed', 'closed_at' => now()])->save();
                 $this->audit($actor, $locked, 'UPDATE', null, ['early' => 'payoff', 'principal' => (string) $outstanding, 'interest' => (string) $interest]);
@@ -272,7 +273,7 @@ class LoanService
             }
 
             $first = $planned->first() ?? throw new AccountingRuleException(__('accounting.errors.no_instalments_left'));
-            $this->postRepayment($locked, $code, $amount, 0.0, $date, "Early repayment on loan {$locked->number}", $actor);
+            $this->postRepayment($locked, $code, $amount, 0.0, $date, new JournalLabel('accounting.journal.loan_early_repayment', ['number' => $locked->number], 'loan'), $actor);
 
             $newOutstanding = round($outstanding - $amount, 2);
             $rate = LoanScheduleCalculator::periodRate((float) $locked->annual_rate_pct, $locked->period_months);
@@ -378,7 +379,7 @@ class LoanService
     /**
      * Posts what is paid (borrowed) or collected (granted) against the loan: the principal against the loan account and the interest against its own.
      */
-    private function postRepayment(Loan $loan, string $accountCode, float $principal, float $interest, CarbonImmutable $date, string $description, User $actor): ?object
+    private function postRepayment(Loan $loan, string $accountCode, float $principal, float $interest, CarbonImmutable $date, JournalLabel $description, User $actor): ?object
     {
         $total = round($principal + $interest, 2);
 

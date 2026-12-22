@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 use Modules\CRM\Models\Customer;
@@ -177,7 +178,11 @@ class ProcessReturnService
         $this->journalPosting->post(
             $return->tenant_id,
             $return->id,
-            "{$return->type} {$return->id}",
+            new JournalLabel(
+                $return->type === 'Purchase Return' ? 'accounting.journal.purchase_return' : 'accounting.journal.sales_return',
+                ['return' => $return->number ?? $return->id],
+                'return',
+            ),
             $lines,
             $data['actor_id'] ?? null,
             $return->return_date,

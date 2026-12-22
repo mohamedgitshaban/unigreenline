@@ -40,6 +40,7 @@ class InvoiceResource extends JsonResource
                 'id' => $collection->id,
                 'number' => $collection->number,
                 'amount' => $collection->amount,
+                'status' => $collection->status,
                 'payment_method' => $collection->relationLoaded('paymentMethod') ? PaymentMethodResource::summary($collection->paymentMethod) : null,
                 'reference' => $collection->reference,
                 'payment_date' => $collection->payment_date->toDateString(),

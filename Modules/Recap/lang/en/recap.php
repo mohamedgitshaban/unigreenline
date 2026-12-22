@@ -9,5 +9,12 @@ return [
     'validation' => [
         'no_warehouse_access' => 'You do not have access to this warehouse.',
     ],
+    'reasons' => [
+        'expired' => 'expired',
+        'damaged' => 'damaged',
+        'lost' => 'lost',
+        'recall' => 'recall',
+        'other' => 'other',
+    ],
 
 ];

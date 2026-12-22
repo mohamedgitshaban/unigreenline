@@ -8,7 +8,9 @@ use Modules\Accounting\Exceptions\UnknownAccountCodeException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\PaymentMethod;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Accounting\Support\PaymentMethods;
+use Modules\Core\Models\User;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 use Modules\Sales\Exceptions\InvalidCollectionAmountException;
@@ -21,12 +23,19 @@ use Modules\Sales\Models\Invoice;
  * is already fully paid; otherwise updates the invoice, decrements the
  * customer's AR balance (floored at 0), and auto-posts the journal entry
  * (§5.3) — all atomically.
+ *
+ * What a sales rep collects is not the company's money until finance says it received it: the invoice and the
+ * customer's balance are settled at once, but the collection is pending and the money sits in "Collections Held by
+ * Sales Reps" (1130) instead of the cash or bank account. A collection taken by someone who can confirm collections
+ * themselves (finance, an administrator), by no one in particular (an import), or that brings in no money (a discount)
+ * needs no confirmation.
  */
 class CreateCollectionService
 {
     public function __construct(
         private readonly JournalPostingService $journalPosting,
         private readonly AuditLogService $auditLog,
+        private readonly CollectionConfirmationNotifier $notifier,
     ) {}
 
     /**
@@ -56,6 +65,7 @@ class CreateCollectionService
 
         return DB::transaction(function () use ($invoice, $amount, $data) {
             [$method, $account] = $this->methodAndAccount($invoice, $data);
+            $pending = $this->needsFinanceConfirmation($data);
 
             $newPaid = round((float) $invoice->paid + $amount, 2);
             // What a return already took off the invoice stays off: the balance is what is billed less paid less returned.
@@ -82,6 +92,7 @@ class CreateCollectionService
                 'payment_method_id' => $method?->id,
                 'collected_by' => $data['collected_by'] ?? null,
                 'amount' => $amount,
+                'status' => $pending ? Collection::STATUS_PENDING : Collection::STATUS_CONFIRMED,
                 'reference' => $data['reference'] ?? null,
                 'payment_date' => $data['payment_date'] ?? BusinessDate::todayString(),
                 'notes' => $data['notes'] ?? null,
@@ -93,9 +104,9 @@ class CreateCollectionService
             $this->journalPosting->post(
                 $invoice->tenant_id,
                 $collection->id,
-                "Collection for invoice {$invoice->id}",
+                new JournalLabel('accounting.journal.collection_received', ['collection' => $collection->number ?? $collection->id, 'invoice' => $invoice->number ?? $invoice->id], 'collection'),
                 [
-                    ['account_code' => $account->code, 'debit' => $amount],
+                    ['account_code' => $pending ? ConfirmCollectionService::HELD_ACCOUNT : $account->code, 'debit' => $amount],
                     ['account_code' => '1200', 'credit' => $amount],
                 ],
                 $data['actor_id'] ?? null,
@@ -115,8 +126,26 @@ class CreateCollectionService
                 'ip_address' => $data['ip_address'] ?? null,
             ]);
 
+            if ($pending) {
+                $this->notifier->askFinance($collection);
+            }
+
             return $collection;
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function needsFinanceConfirmation(array $data): bool
+    {
+        if (! empty($data['debit_account_code']) || empty($data['collected_by'])) {
+            return false;
+        }
+
+        $collector = User::query()->find($data['collected_by']);
+
+        return $collector !== null && ! $collector->can('collections.confirm');
     }
 
     /**

@@ -13,11 +13,12 @@ use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Sales\Models\SalesOrder;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\MarksOrdersReady;
 use Tests\TestCase;
 
 class SalesOrderUpdateDeleteTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, MarksOrdersReady, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -74,9 +75,9 @@ class SalesOrderUpdateDeleteTest extends TestCase
         $this->assertSame('100.00', $order->fresh()->subtotal);
     }
 
-    public function test_only_draft_orders_can_be_edited_or_deleted(): void
+    public function test_only_draft_orders_can_be_edited_or_deleted_by_anyone_but_the_administrator(): void
     {
-        $this->actingAsRole('Administrator');
+        $this->actingAsRole('Sales Manager')->givePermissionTo('sales-orders.delete');
         $order = $this->draftOrder(['status' => 'invoiced']);
 
         $this->putJson("/api/v1/sales-orders/{$order->id}", ['notes' => 'x'])
@@ -130,6 +131,7 @@ class SalesOrderUpdateDeleteTest extends TestCase
         // 8 cartons: only 5 exist in the second warehouse, so it must be 3 + 5 across two lines.
         $id = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($this->tenant),
             'lines' => [
                 ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 3, 'unit' => 'Carton', 'unit_price' => 100],
@@ -140,6 +142,8 @@ class SalesOrderUpdateDeleteTest extends TestCase
             ->json('data.id');
 
         $this->assertDatabaseHas('sales_order_lines', ['so_id' => $id, 'warehouse_id' => $second->id, 'qty' => 5]);
+
+        $this->markOrderReady($id);
 
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -155,6 +159,7 @@ class SalesOrderUpdateDeleteTest extends TestCase
 
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($this->tenant),
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $second->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 100]],
         ])->assertUnprocessable()->assertJsonPath('shortfalls.0.warehouse_id', $second->id);

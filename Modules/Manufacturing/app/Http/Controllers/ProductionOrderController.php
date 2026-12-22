@@ -25,7 +25,7 @@ class ProductionOrderController extends Controller
 {
     use Exportable, Filterable, Sortable;
 
-    private const RELATIONS = ['bom.product', 'bomRevision', 'warehouse', 'assignee', 'components.product', 'workOrders', 'outputs', 'consumptions', 'createdBy', 'completedBy'];
+    public const RELATIONS = ['bom.product', 'bomRevision', 'warehouse', 'assignee', 'components.product', 'workOrders', 'outputs', 'consumptions', 'createdBy', 'completedBy'];
 
     private const LIST_RELATIONS = ['bom.product', 'warehouse', 'assignee', 'createdBy', 'completedBy'];
 

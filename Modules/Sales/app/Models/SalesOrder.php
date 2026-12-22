@@ -66,6 +66,42 @@ class SalesOrder extends Model
         return $this->belongsTo(PaymentMethod::class);
     }
 
+    /**
+     * Adds what readiness() needs to a list of orders in two counts instead of a query per order.
+     *
+     * @param  Builder<SalesOrder>  $query
+     */
+    #[Scope]
+    protected function withReadiness(Builder $query): void
+    {
+        $query->withCount([
+            'lines as pending_lines_count' => fn ($lines) => $lines->where('fulfilment_status', SalesOrderLine::FULFILMENT_PENDING),
+            'lines as short_lines_count' => fn ($lines) => $lines->where('fulfilment_status', SalesOrderLine::FULFILMENT_SHORT),
+        ]);
+    }
+
+    /**
+     * Where the warehouse is with this order: `ready` when every item is ready, `short` when any item is short,
+     * otherwise `pending`. Only a `ready` order can be invoiced.
+     */
+    public function readiness(): string
+    {
+        if (array_key_exists('short_lines_count', $this->attributes)) {
+            $short = (int) $this->attributes['short_lines_count'];
+            $pending = (int) ($this->attributes['pending_lines_count'] ?? 0);
+        } else {
+            $statuses = ($this->relationLoaded('lines') ? $this->lines : $this->lines()->get(['fulfilment_status']))->pluck('fulfilment_status');
+            $short = $statuses->filter(fn ($status) => $status === SalesOrderLine::FULFILMENT_SHORT)->count();
+            $pending = $statuses->filter(fn ($status) => $status === SalesOrderLine::FULFILMENT_PENDING)->count();
+        }
+
+        return match (true) {
+            $short > 0 => SalesOrderLine::FULFILMENT_SHORT,
+            $pending > 0 => SalesOrderLine::FULFILMENT_PENDING,
+            default => SalesOrderLine::FULFILMENT_READY,
+        };
+    }
+
     public function isOnCredit(): bool
     {
         return $this->payment_method_id === null;

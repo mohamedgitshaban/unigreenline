@@ -24,7 +24,7 @@ class FixedAssetController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
-    private const RELATIONS = ['category', 'assignedUser'];
+    public const RELATIONS = ['category', 'assignedUser'];
 
     /** Everything a single asset's page shows, including its depreciation board (for the next line due). */
     private const DETAIL = ['category', 'assignedUser', 'depreciations'];

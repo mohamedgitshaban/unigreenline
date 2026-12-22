@@ -87,6 +87,19 @@ class SalesOrderStoreAndDeliverTest extends TestCase
         $this->assertDatabaseMissing('journal_entries', ['tenant_id' => $this->tenant->id, 'entry_date' => '2026-12-14']);
     }
 
+    public function test_a_sale_without_an_order_date_returns_422_and_saves_nothing(): void
+    {
+        $this->actingAsRole('Sales Manager');
+        $payload = $this->payload();
+        unset($payload['order_date']);
+
+        $this->postJson('/api/v1/sales-orders/deliver', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['order_date']);
+
+        $this->assertDatabaseCount('sales_orders', 0);
+    }
+
     public function test_a_delivery_recorded_now_cannot_be_dated_in_the_future(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-14 23:30:00', 'UTC'));
@@ -157,6 +170,7 @@ class SalesOrderStoreAndDeliverTest extends TestCase
     {
         return $overrides + [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ];

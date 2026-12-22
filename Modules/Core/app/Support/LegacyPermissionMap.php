@@ -82,6 +82,14 @@ class LegacyPermissionMap
         // Undoes a sale (stock back, cost and invoice reversed): never given by the grid, only granted by name to the
         // people who run the warehouse and the books.
         'deliveries.cancel' => 'manage',
+        // Says finance received what a sales rep collected (or that it did not): never given by the grid, only granted by name
+        // to the people who keep the books.
+        'collections.confirm' => 'manage',
+        'collections.reject' => 'manage',
+        // Deletes a collection or a return in any state, undoing what it did: never given by the grid, only granted by name
+        // (the Administrator role has it by being the administrator).
+        'collections.delete' => 'manage',
+        'returns.delete' => 'manage',
     ];
 
     /**

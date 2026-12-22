@@ -5,6 +5,8 @@ namespace Modules\Sales\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Modules\Accounting\Support\JournalReferenceRegistry;
+use Modules\Accounting\Support\JournalReferenceType;
 use Modules\Core\Dashboards\Dashboard;
 use Modules\Core\Dashboards\DashboardRegistry;
 use Modules\Core\Notifications\ChangeNotificationRegistry;
@@ -15,7 +17,17 @@ use Modules\Sales\Console\Commands\RepairReturns;
 use Modules\Sales\Dashboards\DeliveriesSection;
 use Modules\Sales\Dashboards\InvoicesSection;
 use Modules\Sales\Dashboards\OrdersSection;
+use Modules\Sales\Http\Controllers\CollectionController;
+use Modules\Sales\Http\Controllers\InvoiceController;
+use Modules\Sales\Http\Controllers\ReturnController;
+use Modules\Sales\Http\Controllers\SalesOrderController;
+use Modules\Sales\Http\Resources\CollectionResource;
+use Modules\Sales\Http\Resources\CustomerCreditResource;
+use Modules\Sales\Http\Resources\InvoiceResource;
+use Modules\Sales\Http\Resources\ReturnRecordResource;
+use Modules\Sales\Http\Resources\SalesOrderResource;
 use Modules\Sales\Models\Collection;
+use Modules\Sales\Models\CustomerCredit;
 use Modules\Sales\Models\Delivery;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
@@ -78,12 +90,25 @@ class SalesServiceProvider extends ModuleServiceProvider
         Gate::policy(ReturnRecord::class, ReturnRecordPolicy::class);
 
         $this->announceChanges(app(ChangeNotificationRegistry::class));
+        $this->registerJournalReferences(app(JournalReferenceRegistry::class));
 
         $dashboards = app(DashboardRegistry::class);
         $dashboards->register(new Dashboard('sales', 'Sales', 'sales-dashboard.view', 'Orders, invoices, collections and deliveries.'));
         foreach ([OrdersSection::class, InvoicesSection::class, DeliveriesSection::class] as $section) {
             $dashboards->section('sales', app($section));
         }
+    }
+
+    /**
+     * The sales documents a journal entry can come from, shown in full on the entry.
+     */
+    private function registerJournalReferences(JournalReferenceRegistry $registry): void
+    {
+        $registry->register(new JournalReferenceType('invoice', 'accounting.journal_types.invoice', Invoice::class, InvoiceResource::class, 'invoices.view', [...InvoiceController::RELATIONS, 'collections.paymentMethod']));
+        $registry->register(new JournalReferenceType('collection', 'accounting.journal_types.collection', Collection::class, CollectionResource::class, 'collections.view', CollectionController::RELATIONS));
+        $registry->register(new JournalReferenceType('sales_order', 'accounting.journal_types.sales_order', SalesOrder::class, SalesOrderResource::class, 'sales-orders.view', SalesOrderController::RELATIONS));
+        $registry->register(new JournalReferenceType('return', 'accounting.journal_types.return', ReturnRecord::class, ReturnRecordResource::class, 'returns.view', ReturnController::RELATIONS));
+        $registry->register(new JournalReferenceType('customer_credit', 'accounting.journal_types.customer_credit', CustomerCredit::class, CustomerCreditResource::class, 'collections.view', ['customer', 'paymentMethod', 'collectedBy']));
     }
 
     /**

@@ -48,6 +48,16 @@ class CustomerCollectionTest extends TestCase
         Sanctum::actingAs($user);
     }
 
+    public function test_a_customer_payment_without_a_payment_method_goes_to_the_cash_account(): void
+    {
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 300])
+            ->assertCreated()
+            ->assertJsonPath('data.0.payment_method.id', $this->paymentMethodId($this->tenant))
+            ->assertJsonPath('data.0.account.code', '1110');
+
+        $this->assertDatabaseHas('invoices', ['id' => $this->overdue->id, 'status' => 'paid', 'balance' => '0.00']);
+    }
+
     public function test_a_payment_is_spread_over_the_oldest_invoices_first(): void
     {
         $this->travelTo('2026-11-10 09:00:00');
@@ -103,11 +113,21 @@ class CustomerCollectionTest extends TestCase
         $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 600, 'payment_method_id' => $this->paymentMethodId($this->tenant)])->assertCreated()->assertJsonCount(3, 'data');
     }
 
-    public function test_the_amount_and_method_are_required(): void
+    public function test_only_the_amount_is_required(): void
     {
         $this->postJson("/api/v1/customers/{$this->customer->id}/collections", [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['amount', 'payment_method_id']);
+            ->assertJsonValidationErrors(['amount'])
+            ->assertJsonMissingValidationErrors(['payment_method_id']);
+    }
+
+    public function test_a_payment_method_the_company_does_not_have_is_refused(): void
+    {
+        $this->postJson("/api/v1/customers/{$this->customer->id}/collections", ['amount' => 100, 'payment_method_id' => 'not-a-method'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['payment_method_id']);
+
+        $this->assertDatabaseCount('collections', 0);
     }
 
     public function test_a_role_without_collection_rights_is_forbidden(): void

@@ -40,6 +40,30 @@ class CollectionStoreTest extends TestCase
         $this->assertSame('paid', $invoice->fresh()->status);
     }
 
+    public function test_collection_without_a_payment_method_goes_to_the_cash_account(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->recycle($tenant)->create();
+        $user->assignRole('Accountant');
+        Sanctum::actingAs($user);
+
+        $this->ensureLedgerAccounts($tenant);
+
+        $customer = Customer::factory()->recycle($tenant)->create();
+        $invoice = Invoice::factory()->recycle([$tenant, $customer])->create(['total' => 500, 'balance' => 500, 'paid' => 0]);
+
+        $response = $this->postJson('/api/v1/collections', [
+            'invoice_id' => $invoice->id,
+            'amount' => 500,
+        ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.payment_method.id', $this->paymentMethodId($tenant));
+        $response->assertJsonPath('data.account.code', '1110');
+        $this->assertSame('paid', $invoice->fresh()->status);
+    }
+
     public function test_amount_over_balance_returns_422(): void
     {
         $this->seed(RolePermissionSeeder::class);

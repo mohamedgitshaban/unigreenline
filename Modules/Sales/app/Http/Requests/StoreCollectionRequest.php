@@ -26,8 +26,8 @@ class StoreCollectionRequest extends FormRequest
             'customer_id' => ['sometimes', 'string', Rule::exists('customers', 'id')->where('tenant_id', $tenantId)],
             'invoice_id' => ['required', 'string', Rule::exists('invoices', 'id')->where('tenant_id', $tenantId)],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            // How the customer paid, from GET /collections/payment-methods; the money goes to that method's account.
-            'payment_method_id' => ['required', 'string', PaymentMethods::rule($tenantId)],
+            // How the customer paid, from GET /collections/payment-methods; the money goes to that method's account. Left out, the company's cash method.
+            'payment_method_id' => ['nullable', 'string', PaymentMethods::rule($tenantId)],
             'reference' => ['nullable', 'string', 'max:255'],
             'payment_date' => ['sometimes', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],

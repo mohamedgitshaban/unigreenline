@@ -15,6 +15,7 @@ use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\MarksOrdersReady;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  */
 class SalesOrderCheckoutTest extends TestCase
 {
-    use EnsuresLedgerAccounts, RefreshDatabase;
+    use EnsuresLedgerAccounts, MarksOrdersReady, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -229,6 +230,7 @@ class SalesOrderCheckoutTest extends TestCase
         $this->actingAsRole('Sales Manager');
         $source = $this->postOrder(['lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 6, 'unit' => 'Carton', 'unit_price' => 100]]])->json('data');
         $this->postOrder(['lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 6, 'unit' => 'Carton', 'unit_price' => 100]]])->assertCreated();
+        $this->markOrderReady($source['id']);
         $this->putJson('/api/v1/sales-orders/'.$source['id'].'/status', ['status' => 'invoiced'])->assertOk();
 
         $this->postJson('/api/v1/sales-orders/'.$source['id'].'/duplicate')
@@ -278,6 +280,7 @@ class SalesOrderCheckoutTest extends TestCase
     {
         return $overrides + [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ];

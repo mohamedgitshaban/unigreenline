@@ -30,7 +30,34 @@ class CartonCalculator
     }
 
     /**
-     * What a line takes from each kind of stock. An ordinary line pays for `qty` out of regular stock and its
+     * How many packs, the product's smallest unit, a line takes. A sale takes exactly this many from stock; only the
+     * count of whole cartons (`cartonsNeeded`) rounds up, for the places that still plan in cartons.
+     */
+    public static function packsNeeded(int $qty, int $freeQty, string $unit, int $productCartonQty, ?int $baseQty = null): int
+    {
+        return ($qty + $freeQty) * ($baseQty ?? ($unit === 'Carton' ? $productCartonQty : 1));
+    }
+
+    /**
+     * What a line takes from each kind of stock, in packs: the paid quantity from regular stock and the free
+     * quantity from gift stock (a gift line takes everything from gift stock).
+     *
+     * @return array{regular: int, gift: int}
+     */
+    public static function packStockNeeds(bool $isGift, int $qty, int $freeQty, string $unit, int $productCartonQty, ?int $baseQty = null): array
+    {
+        if ($isGift) {
+            return ['regular' => 0, 'gift' => self::packsNeeded($qty, $freeQty, $unit, $productCartonQty, $baseQty)];
+        }
+
+        return [
+            'regular' => self::packsNeeded($qty, 0, $unit, $productCartonQty, $baseQty),
+            'gift' => $freeQty > 0 ? self::packsNeeded($freeQty, 0, $unit, $productCartonQty, $baseQty) : 0,
+        ];
+    }
+
+    /**
+     * What a line takes from each kind of stock, in whole cartons. An ordinary line pays for `qty` out of regular stock and its
      * free quantity comes out of gift stock; a gift line takes everything from gift stock. Paid and free
      * quantities round up to whole cartons separately, since they come from different batches.
      *

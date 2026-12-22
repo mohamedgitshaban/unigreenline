@@ -19,6 +19,13 @@ class CollectionResource extends JsonResource
             'customer' => CustomerResource::make($this->customer),
             'collected_by' => UserResource::make($this->collectedBy),
             'amount' => $this->amount,
+            // pending (waiting for finance to confirm it received the money), confirmed, or rejected (undone).
+            'status' => $this->status,
+            'confirmed_by' => $this->whenLoaded('confirmedBy', fn () => UserResource::make($this->confirmedBy)),
+            'confirmed_at' => $this->confirmed_at?->toIso8601String(),
+            'rejected_by' => $this->whenLoaded('rejectedBy', fn () => UserResource::make($this->rejectedBy)),
+            'rejected_at' => $this->rejected_at?->toIso8601String(),
+            'rejection_reason' => $this->rejection_reason,
             'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'account' => $this->whenLoaded('account', fn () => $this->account ? [
                 'id' => $this->account->id,

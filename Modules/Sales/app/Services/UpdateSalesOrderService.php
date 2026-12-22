@@ -7,6 +7,7 @@ use Modules\Core\Services\AuditLogService;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Exceptions\SalesOrderLockedException;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Support\CartonCalculator;
 
 /**
@@ -36,6 +37,21 @@ class UpdateSalesOrderService
                 throw new SalesOrderLockedException;
             }
 
+            return $this->apply($locked, $data, $actor);
+        });
+    }
+
+    /**
+     * Writes the changes to an order the caller has locked and allowed to change, whatever its status: a draft by
+     * {@see update()}, anything else by an administrator ({@see AdminSalesOverrideService}). `$checkStock` is false
+     * for an edit of an order whose stock has already left, where what is on the shelf says nothing about it.
+     *
+     * @param  array<string, mixed>  $data  Validated request data, `lines` optional.
+     * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
+     */
+    public function apply(SalesOrder $locked, array $data, array $actor = [], bool $checkStock = true): SalesOrder
+    {
+        return DB::transaction(function () use ($locked, $data, $actor, $checkStock) {
             $lines = $data['lines'] ?? null;
             unset($data['lines']);
 
@@ -69,14 +85,16 @@ class UpdateSalesOrderService
                 $priced['total'] = round($subtotal + $priced['tax'] - $priced['discount'] + $shipping, 2);
             }
 
-            $this->pricing->assertCanFulfil(
-                Customer::findOrFail($fields['customer_id']),
-                $fields['payment_method_id'] === null,
-                $priced['total'],
-                $computedLines,
-                $computedLines[0]['warehouse_id'] ?? $fields['warehouse_id'],
-                $locked->sales_rep_id,
-            );
+            if ($checkStock) {
+                $this->pricing->assertCanFulfil(
+                    Customer::findOrFail($fields['customer_id']),
+                    $fields['payment_method_id'] === null,
+                    $priced['total'],
+                    $computedLines,
+                    $computedLines[0]['warehouse_id'] ?? $fields['warehouse_id'],
+                    $locked->sales_rep_id,
+                );
+            }
 
             $changes = array_merge($data, [
                 'subtotal' => $priced['subtotal'], 'tax_amount' => $priced['tax'], 'total' => $priced['total'],
@@ -113,6 +131,8 @@ class UpdateSalesOrderService
                         'free_qty' => $line['free_qty'],
                         'is_gift' => $line['is_gift'],
                         'subtotal' => $line['subtotal'],
+                        // New items go back to the warehouse to be prepared.
+                        'fulfilment_status' => SalesOrderLine::FULFILMENT_PENDING,
                     ]);
                 }
             }
@@ -139,7 +159,7 @@ class UpdateSalesOrderService
      * Existing lines in the shape the availability check wants, for edits
      * that only touch the header (e.g. switching warehouse).
      *
-     * @return array<int, array{product_id: string, warehouse_id: ?string, regular_cartons: int, gift_cartons: int}>
+     * @return array<int, array{product_id: string, warehouse_id: ?string, unit: string, unit_id: ?string, base_qty: ?int, regular_cartons: int, gift_cartons: int, regular_packs: int, gift_packs: int}>
      */
     private function existingLinesAsPriced(SalesOrder $order): array
     {
@@ -147,12 +167,20 @@ class UpdateSalesOrderService
             $needs = CartonCalculator::stockNeeds(
                 (bool) $line->is_gift, $line->qty, $line->free_qty, $line->unit, $line->product->carton_qty, $line->base_qty
             );
+            $packNeeds = CartonCalculator::packStockNeeds(
+                (bool) $line->is_gift, $line->qty, $line->free_qty, $line->unit, $line->product->carton_qty, $line->base_qty
+            );
 
             return [
                 'product_id' => $line->product_id,
                 'warehouse_id' => $line->warehouse_id,
+                'unit' => $line->unit,
+                'unit_id' => $line->unit_id,
+                'base_qty' => $line->base_qty,
                 'regular_cartons' => $needs['regular'],
                 'gift_cartons' => $needs['gift'],
+                'regular_packs' => $packNeeds['regular'],
+                'gift_packs' => $packNeeds['gift'],
             ];
         })->all();
     }

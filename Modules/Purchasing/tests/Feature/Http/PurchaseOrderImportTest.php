@@ -16,11 +16,12 @@ use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Models\Supplier;
 use Tests\Concerns\BuildsWorkbooks;
 use Tests\Concerns\EnsuresLedgerAccounts;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class PurchaseOrderImportTest extends TestCase
 {
-    use BuildsWorkbooks, EnsuresLedgerAccounts, RefreshDatabase;
+    use BuildsWorkbooks, EnsuresLedgerAccounts, ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -31,6 +32,25 @@ class PurchaseOrderImportTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->tenant = Tenant::factory()->create();
         $this->ensureLedgerAccounts($this->tenant);
+    }
+
+    public function test_the_entry_of_an_imported_order_names_the_order_and_returns_it_in_full(): void
+    {
+        $this->actingAsRole('Administrator');
+        Supplier::factory()->recycle($this->tenant)->create(['name' => 'Interpharma']);
+        Product::factory()->recycle($this->tenant)->create(['sku' => 'IP-110894']);
+        Warehouse::factory()->recycle($this->tenant)->create(['name' => 'Main Warehouse']);
+        $template = $this->get('/api/v1/purchase-orders/import-template')->assertOk();
+
+        $this->postJson('/api/v1/purchase-orders/import', ['file' => $this->templateAsUpload($template)])->assertOk();
+
+        $order = PurchaseOrder::query()->firstOrFail();
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $order->id, 'ref_type' => 'purchase_order', 'description' => 'Production order MO-0114-505 (imported, booked as opening balance)',
+            'description_key' => 'accounting.journal.imported_purchase_order',
+        ]);
+        $entry = $this->journalEntriesOf($this->tenant, $order->id)->sole();
+        $this->assertSame($order->id, $entry['reference']['document']['id']);
     }
 
     public function test_the_template_downloads_and_imports_back_as_it_is(): void

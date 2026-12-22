@@ -33,7 +33,7 @@ class StoreSalesOrderRequest extends FormRequest
             // The warehouse lines draw from when a line does not name its own.
             'warehouse_id' => ['nullable', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'order_date' => ['sometimes', 'date'],
+            'order_date' => ['required', 'date'],
             // When the customer wants the goods. The delivery keeps the actual date.
             'delivery_date' => ['nullable', 'date'],
 

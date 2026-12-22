@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Exceptions\JournalEntryNotReversibleException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 
@@ -83,7 +84,7 @@ class ManualJournalEntryService
             $reversal = $this->journalPosting->post(
                 $locked->tenant_id,
                 $locked->ref ?? 'MANUAL',
-                "Reversal of: {$locked->description}",
+                new JournalLabel('accounting.journal.reversal_of', ['description' => $locked->description]),
                 $lines,
                 $actor['actor_id'] ?? null,
                 Carbon::parse($entryDate ?? BusinessDate::todayString()),

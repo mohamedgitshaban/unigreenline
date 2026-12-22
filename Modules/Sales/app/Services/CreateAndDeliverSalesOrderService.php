@@ -5,6 +5,7 @@ namespace Modules\Sales\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Services\AuditLogService;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 
 /**
  * Creates a sales order and delivers it in one atomic step — for the
@@ -35,6 +36,8 @@ class CreateAndDeliverSalesOrderService
 
         return DB::transaction(function () use ($data, $delivery, $actor) {
             $order = $this->createSalesOrder->create($data);
+            // A counter sale is handed over on the spot: there is no separate preparation step to wait for.
+            $order->lines()->update(['fulfilment_status' => SalesOrderLine::FULFILMENT_READY]);
             $order = $this->updateStatus->transition($order, 'delivered', $actor);
 
             $details = array_filter([

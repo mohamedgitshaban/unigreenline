@@ -34,6 +34,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-20',
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
@@ -42,6 +43,60 @@ class SalesOrderStoreTest extends TestCase
 
         $response->assertCreated();
         $response->assertJsonPath('data.sales_rep.id', $rep->id);
+        $response->assertJsonPath('data.order_date', '2026-12-20');
+    }
+
+    public function test_order_without_an_order_date_returns_422(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $tenant = Tenant::factory()->create();
+        $rep = User::factory()->recycle($tenant)->create();
+        $rep->assignRole('Sales Rep');
+        Sanctum::actingAs($rep);
+
+        $customer = Customer::factory()->recycle($tenant)->create();
+        $warehouse = Warehouse::factory()->recycle($tenant)->create();
+        $warehouse->users()->attach($rep);
+        $product = Product::factory()->recycle($tenant)->create();
+        InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
+
+        $response = $this->postJson('/api/v1/sales-orders', [
+            'customer_id' => $customer->id,
+            'lines' => [
+                ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
+            ],
+        ]);
+
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors(['order_date']);
+        $this->assertDatabaseCount('sales_orders', 0);
+    }
+
+    public function test_order_without_a_payment_method_is_created_on_credit(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $tenant = Tenant::factory()->create();
+        $rep = User::factory()->recycle($tenant)->create();
+        $rep->assignRole('Sales Rep');
+        Sanctum::actingAs($rep);
+
+        $customer = Customer::factory()->recycle($tenant)->create();
+        $warehouse = Warehouse::factory()->recycle($tenant)->create();
+        $warehouse->users()->attach($rep);
+        $product = Product::factory()->recycle($tenant)->create();
+        InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
+
+        $response = $this->postJson('/api/v1/sales-orders', [
+            'customer_id' => $customer->id,
+            'order_date' => '2026-12-20',
+            'lines' => [
+                ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
+            ],
+        ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.payment_method', null);
+        $this->assertDatabaseHas('sales_orders', ['customer_id' => $customer->id, 'payment_method_id' => null]);
     }
 
     public function test_sales_rep_cannot_create_an_order_under_another_reps_name(): void
@@ -60,6 +115,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'sales_rep_id' => $otherRep->id,
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
@@ -87,6 +143,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
@@ -119,6 +176,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
@@ -141,6 +199,7 @@ class SalesOrderStoreTest extends TestCase
 
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],
@@ -164,6 +223,7 @@ class SalesOrderStoreTest extends TestCase
 
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'warehouse_id' => $other->id,
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
@@ -186,6 +246,7 @@ class SalesOrderStoreTest extends TestCase
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => $this->paymentMethodId($tenant),
             'lines' => [
                 ['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'qty' => 5, 'unit' => 'Carton', 'unit_price' => 65],

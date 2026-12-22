@@ -4,6 +4,7 @@ namespace Modules\Sales\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Sales\Exceptions\InvoiceNotVoidableException;
 use Modules\Sales\Models\Invoice;
@@ -41,7 +42,7 @@ class VoidInvoiceService
                 throw new InvoiceNotVoidableException(__('sales.errors.invoice_goods_dispatched'));
             }
 
-            if ((float) $locked->paid > 0 || $locked->collections()->exists()) {
+            if ((float) $locked->paid > 0 || $locked->collections()->counted()->exists()) {
                 throw new InvoiceNotVoidableException(__('sales.errors.invoice_has_collections'));
             }
 
@@ -52,7 +53,7 @@ class VoidInvoiceService
             $this->journalPosting->post(
                 $locked->tenant_id,
                 $locked->id,
-                "Void of invoice {$locked->id}",
+                new JournalLabel('accounting.journal.invoice_voided', ['invoice' => $locked->number ?? $locked->id], 'invoice'),
                 array_values(array_filter([
                     ['account_code' => '4100', 'debit' => round($total - $tax - $shipping, 2)],
                     ['account_code' => '4200', 'debit' => $shipping],

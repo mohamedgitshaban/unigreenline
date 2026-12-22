@@ -11,6 +11,11 @@ return [
         'delivery_has_collections' => 'Money was collected against this order\'s invoice. Reverse the collections first.',
         'delivery_has_returns' => 'Goods were returned against this order\'s invoice, so it can no longer be cancelled.',
         'delivery_batch_missing' => 'A batch this order took stock from no longer exists, so the stock cannot be put back automatically.',
+        'stock_used_since' => 'Some of the stock this document moved has been used since, so it cannot be taken back.',
+        'credit_used_since' => 'The customer has already used the credit this return gave, so it cannot be deleted.',
+        'override_returns_block_edit' => 'Delete the returns made against this order before changing its items.',
+        'override_collections_exceed_total' => 'The customer already paid :paid on this order, which is more than its new total of :total. Delete or lower the collections first.',
+        'override_purchase_return' => 'Only sales returns can be deleted here.',
         'invoice_already_void' => 'This invoice is already void.',
         'invoice_goods_dispatched' => 'The goods for this invoice have left the warehouse. Cancel its delivery instead, which also returns the stock.',
         'invoice_has_collections' => 'An invoice with collections against it cannot be voided.',
@@ -18,6 +23,13 @@ return [
         'invoice_fully_paid' => 'This invoice is already fully paid.',
         'void_invoice_collected' => 'A void invoice cannot be collected.',
         'collection_exceeds_balance' => 'Collection amount exceeds the invoice\'s remaining balance.',
+        'collection_not_pending' => 'Only a pending collection can be confirmed or rejected.',
+        'order_not_ready' => 'The warehouse has not confirmed that every item of this order is ready.',
+        'order_already_invoiced' => 'This order has already been invoiced.',
+        'order_cancelled' => 'This order is cancelled.',
+        'line_not_on_order' => 'One of these items is not on this order.',
+        'line_already_in_warehouse' => 'The item is already in that warehouse.',
+        'other_warehouse_short' => 'That warehouse does not have enough of this item: :available :unit available, :needed :unit needed.',
         'amount_exceeds_owed' => 'The amount is more than this customer owes (:owed).',
         'void_invoice_returns' => 'A void invoice cannot take returns.',
         'invoice_without_lines' => 'This invoice has no lines to return against (it was imported). Record the return without an invoice instead.',
@@ -51,7 +63,35 @@ return [
         'no_payment_method' => 'There is no payment method named ":name": use one from GET /collections/payment-methods.',
         'ambiguous_customer' => 'More than one customer is named ":name"; give the customer code.',
     ],
+    'units' => [
+        'carton' => 'cartons',
+        'pack' => 'packs',
+    ],
     'notifications' => [
+        'order_ready' => [
+            'title' => 'Order ready to invoice',
+            'body' => ':order (:customer): the warehouse has every item ready.',
+        ],
+        'order_short' => [
+            'title' => 'Item short in the warehouse',
+            'body' => ':order (:customer): the warehouse cannot prepare :items. An administrator can move it to another warehouse.',
+        ],
+        'order_reassigned' => [
+            'title' => 'Item moved to another warehouse',
+            'body' => ':order (:customer): :items was moved to :warehouse and needs to be prepared there.',
+        ],
+        'collection_pending' => [
+            'title' => 'Collection waiting for your confirmation',
+            'body' => ':rep collected :amount from :customer (:collection). Confirm once the money has reached you.',
+        ],
+        'collection_confirmed' => [
+            'title' => 'Collection confirmed',
+            'body' => 'Finance confirmed it received :amount from :customer (:collection).',
+        ],
+        'collection_rejected' => [
+            'title' => 'Collection rejected',
+            'body' => 'Finance did not receive :amount from :customer (:collection): :reason',
+        ],
         'credit_warning' => [
             'title' => 'Customer approaching credit limit',
             'body' => ':customer would reach :percent% of their credit limit with this order.',

@@ -20,6 +20,7 @@ use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Printing\SalesDocuments;
+use Modules\Sales\Services\AdminSalesOverrideService;
 use Modules\Sales\Services\VoidInvoiceService;
 use Modules\Sales\Support\BatchesUsed;
 use Modules\Sales\Support\ReturnableQuantities;
@@ -28,7 +29,7 @@ class InvoiceController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, Sortable;
 
-    private const RELATIONS = [
+    public const RELATIONS = [
         'salesOrder',
         'paymentMethod',
         'salesOrder.customer',
@@ -244,7 +245,7 @@ class InvoiceController extends Controller
      * Invoices are never deleted; "delete" means void (reversing journal
      * entry, balance given back to the customer).
      */
-    public function void(Request $request, string $id, VoidInvoiceService $voidInvoice)
+    public function void(Request $request, string $id, VoidInvoiceService $voidInvoice, AdminSalesOverrideService $adminOverride)
     {
         $invoice = Invoice::query()
             ->where('tenant_id', $request->user()->tenant_id)
@@ -252,11 +253,17 @@ class InvoiceController extends Controller
 
         $this->authorize('void', $invoice);
 
-        $voidInvoice->void($invoice, [
+        $actor = [
             'actor_id' => $request->user()->id,
             'actor_name' => $request->user()->name,
             'ip_address' => $request->ip(),
-        ]);
+        ];
+
+        if (AdminSalesOverrideService::appliesTo($request->user())) {
+            $adminOverride->voidInvoice($invoice, $actor);
+        } else {
+            $voidInvoice->void($invoice, $actor);
+        }
 
         return $this->show($request, $id);
     }

@@ -112,13 +112,15 @@ class CollectionPaymentMethodsTest extends TestCase
         $this->assertDatabaseCount('collections', 0);
     }
 
-    public function test_the_old_method_and_account_fields_are_no_longer_taken(): void
+    public function test_the_old_method_and_account_fields_are_ignored(): void
     {
         $invoice = $this->invoice();
 
-        $this->postJson('/api/v1/collections', ['invoice_id' => $invoice->id, 'amount' => 40, 'method' => 'Cash', 'account_id' => $this->bank->id])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('payment_method_id');
+        $this->postJson('/api/v1/collections', ['invoice_id' => $invoice->id, 'amount' => 40, 'method' => 'Bank Transfer', 'account_id' => $this->bank->id])
+            ->assertCreated()
+            ->assertJsonPath('data.account.code', '1110');
+
+        $this->assertEquals(0, $this->bank->fresh()->balance, 'the account named in the old field is ignored; with no method named it is the cash method');
     }
 
     public function test_a_collection_names_its_payment_method(): void

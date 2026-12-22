@@ -85,6 +85,8 @@ Requires `sales-orders.create`. Validates stock availability (FEFO, no deduction
 and, for an order **on credit** (no `payment_method_id`), that the order wouldn't push the customer
 over their `credit_limit` — **before writing anything**. A customer without a `credit_limit` (`null`) has unlimited credit and is never refused.
 
+🔄 `order_date` is **required** (a date; **422** on `order_date` when it is missing) — on `POST /sales-orders` and on the quick-sale endpoints (`POST /sales-orders/deliver`, `POST /invoices/quick-sale`). `payment_method_id` stays optional: left out or `null`, the order is on credit.
+
 **Request**
 ```json
 {
@@ -218,7 +220,7 @@ optional `delivery` block:
 
 ```json
 {
-  "customer_id": "01m...", "warehouse_id": "01m...", "payment_method_id": "01m...cash",
+  "customer_id": "01m...", "warehouse_id": "01m...", "order_date": "2026-10-12", "payment_method_id": "01m...cash",
   "lines": [ { "product_id": "01m...", "qty": 4, "unit": "Carton", "unit_price": 100 } ],
   "delivery": {
     "driver": "Hassan", "delivery_date": "2026-10-12",
@@ -343,9 +345,82 @@ record is created (or updated) with `status: "delivered"` and a real
 `GET /sales-orders/{id}/invoices`) and `delivery` (`null` until the order
 actually reaches `delivered`). This is the only sales-order endpoint that
 includes `delivery`.
-**422** — invalid transition, or insufficient stock (same shortfall shape
-as order creation).
+**422** — invalid transition, insufficient stock (same shortfall shape
+as order creation), or 🆕 **the warehouse has not confirmed every item is ready** (see below).
 **403** — Sales Rep on someone else's order, or missing `sales-orders.change-status`.
+
+---
+
+## Warehouse readiness: ready before invoiced 🆕 NEW
+
+Before an order can go to `invoiced` or `delivered`, **the warehouse must say every item is ready** — or say an item is short so an administrator can
+move it to another warehouse. Each order line carries `fulfilment_status` (`pending`, `ready`, `short`), `fulfilment_note`, `fulfilment_by`,
+`fulfilment_at`; the order carries `readiness` (on `GET /sales-orders` and `/sales-orders/{id}`): `ready` when every item is ready, `short` when any
+item is short, otherwise `pending`.
+
+- A new order (and any item added by editing an order) starts `pending`. Editing an order's items sends it back to the warehouse.
+- `PUT /sales-orders/{id}/status` to `invoiced` / `delivered` is **422** ("The warehouse has not confirmed that every item of this order is ready.")
+  until every line is `ready`. Nothing changes — no stock leaves, no invoice.
+- **Not required** for a counter sale (`POST /sales-orders/deliver`, `/invoices/quick-sale`: the goods are handed over on the spot), and orders that
+  existed before this was introduced are treated as ready.
+
+### `GET /api/v1/order-preparations`
+
+Requires `order-preparations.view`. The warehouse's work queue: draft/picking orders with items still to prepare **in the warehouses the user works
+in** (assigned to, manages, or reports into; Administrator and Owner see all). Each order lists only the items in the user's warehouses, plus the
+order's overall `readiness`. `?state=pending` (an item not looked at yet) or `?state=short`. Paginated (`per_page`). `GET /order-preparations/{id}`
+is one order (**403** if none of its items are in the user's warehouses).
+
+### `POST /api/v1/order-preparations/{id}/ready`
+
+Requires `order-preparations.prepare` (Warehouse Manager, Warehouse Employee, Administrator). Marks the user's items ready (all of theirs not yet ready,
+or just `{ "line_ids": ["01m..."] }`). When this makes the **whole** order ready the rep is notified (`order.ready`). **200** — the order.
+**403** — none of the (named) items are in the user's warehouses. **422** — the order is already invoiced/delivered or cancelled, or a `line_id` is not on it.
+
+### `POST /api/v1/order-preparations/{id}/short`
+
+Requires `order-preparations.prepare`. Body: `{ "lines": [{ "line_id": "01m...", "note": "Only 2 cartons left" }] }` (at least one). The items become
+`short`, the order's `readiness` is `short`, and the rep and everyone who can move items (`order-preparations.reassign`) are notified (`order.short`).
+**200** — the order. **403** / **422** as above.
+
+### `POST /api/v1/order-preparations/{id}/lines/{line}/reassign`
+
+Requires `order-preparations.reassign` (Administrator, Owner). Body: `{ "warehouse_id": "01m..." }`. Moves **that item** to another warehouse — which must
+have enough of it (**422** otherwise, naming what it has and what is needed, in cartons or packs) and not be the one it is already in. The item goes back
+to `pending` (its note cleared) for the new warehouse to prepare; that warehouse's manager and staff and the rep are notified (`order.reassigned`).
+Only an order that is not yet invoiced can be changed (**422** otherwise). **200** — the order.
+
+---
+
+## Administrator: edit and delete in any state 🆕 NEW
+
+An **Administrator** (the role, not a permission) can edit or delete a sales order, invoice, delivery, collection or return **in any state**. Everyone
+else keeps the old rules (only a draft order can be edited or deleted; a delivery with collections cannot be cancelled...). Whatever the document did is
+undone with it, so stock, the books, the customer's balance and the invoice always agree. All of it happens in one transaction: if any step cannot be
+undone, **nothing changes** and the answer is **422** with the reason.
+
+| Request (Administrator) | What happens |
+|---|---|
+| `DELETE /sales-orders/{id}` | Any state. Its returns, collections, delivery and stock movement are reversed (stock back in the batches it came from, cost of sale reversed, invoice voided, customer's balance restored) and the order is deleted. Its invoices stay, **void**, with `so_id: null` (invoices are never hard-deleted). |
+| `PUT /sales-orders/{id}` on an `invoiced` / `delivered` order | The order is **re-issued**: the sale is reversed, the change applied, stock taken again, a **new invoice** issued (the old one is void), the order is back at the status it had (a delivery keeps its date), and the collections are put back on the new invoice with the same numbers, amounts, collectors and finance state. The items are marked `ready`: an edit does not send it back to the warehouse. |
+| `PUT /sales-orders/{id}` that changes no item, price, discount, customer, warehouse, payment method or grace period (notes, dates, rep) | Made in place; nothing else is touched. |
+| `PUT /sales-orders/{id}` on a draft, picking or cancelled order | As for a draft: nothing was dispatched, so there is nothing to undo. |
+| `DELETE /collections/{id}` 🆕 | Permission `collections.delete` (only the Administrator role has it unless it is granted by name). Any state (pending, confirmed, rejected): the invoice's `paid` / `balance` / `status`, the customer's balance and the books (cash, bank or 1130 held) go back as before it. **204**. |
+| `DELETE /returns/{id}` 🆕 | Permission `returns.delete` (same). A sales return in any state: the goods it put back are taken out of stock again, the invoice's `returned_total` / `balance` / `status`, the customer's balance (or the credit it gave him) and the credit note's entry are put back. **204**. A purchase return is **422**. |
+| `POST /deliveries/{id}/cancel` | Goes through even with collections or returns on the order's invoice: they are undone and removed first. |
+| `POST /invoices/{id}/void` | An invoice whose goods have left cancels its order and delivery too (stock back, cost reversed); collections and returns are undone and removed first. |
+
+**Refused (422), nothing changed:**
+
+- Editing items or prices of an order that has **returns** against it: "Delete the returns made against this order before changing its items." (Delete the
+  returns, edit, then record them again.)
+- A re-issue whose **new total is below what was already collected**: delete or lower the collections first.
+- Stock a return put back, or a sale opened (loose packs), that has been **sold on since**: it cannot be taken back.
+
+A removed collection or return leaves its own **audit log** entry (`DELETE`) with what it was; a deleted order too. Journal entries are never deleted: each
+reversal is a new entry (`Collection … deleted: reversal of the receipt`, `Sales return … deleted…`, `Cancelled delivery: reversal of cost of goods sold…`),
+so the ledger shows both and nets to zero. Money that was **really received** for a deleted or cancelled sale is not paid back by this: refund it
+outside the system.
 
 ---
 
@@ -584,7 +659,7 @@ journal entry and the aging report work as for a single-invoice payment.
 { "amount": 450, "payment_method_id": "01m...", "reference": null, "payment_date": null, "notes": null }
 ```
 
-🔄 `payment_method_id` (**required**, from `GET /collections/payment-methods`) is how the customer paid; every collection created books to that method's account. `payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
+🔄 `payment_method_id` (optional, from `GET /collections/payment-methods`; left out, the default method — Cash) is how the customer paid; every collection created books to that method's account. `payment_date` left out is **today** (the day it is entered); send it for a back-dated receipt. **201** — the collections created,
 in the order they were paid. **422** — an `amount` larger than what the customer owes (`The amount is more than this customer owes
 (600.00).`) and nothing changes; a payment is never kept as credit on account. Another company's customer is **404**.
 
@@ -638,7 +713,7 @@ invoice.
 ```json
 { "invoice_id": "01m...", "amount": 300, "payment_method_id": "01m...", "reference": null, "payment_date": "2026-09-18", "notes": null }
 ```
-🔄 `payment_method_id` is **required** (a method from `GET /collections/payment-methods`); it replaces `method` and `account_id`. 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
+🔄 `payment_method_id` is optional (a method from `GET /collections/payment-methods`; left out, the default method — Cash); it replaces `method` and `account_id`. 🆕 `customer_id` is optional: when sent, the invoice must be one of that customer's (**422** on `invoice_id` otherwise) — the collection form sends both. `search` on `GET /collections` also matches the invoice number.
 
 On success: the invoice's `paid`/`balance`/`status` update, the customer's
 AR `balance` decreases by `amount` (floored at 0 — never goes negative even
@@ -648,6 +723,37 @@ balanced journal entry posts: Dr the payment method's account (Cash 1110 for Cas
 **201** — the created collection.
 **422** — `amount` ≤ 0, `amount` exceeds the invoice's remaining balance,
 or the invoice is already `paid`.
+
+### Finance confirms what a sales rep collects 🆕 NEW
+
+What a sales rep collects is only a **request** until finance says it received the money. Every collection (and every collection resource) carries
+`status`: `pending` (waiting for finance), `confirmed`, or `rejected`, with `confirmed_by` / `confirmed_at`, `rejected_by` / `rejected_at` and
+`rejection_reason`.
+
+- A collection taken by someone who **cannot confirm collections** (a Sales Rep, a Sales Manager) is `pending`. The invoice's `paid` / `balance` /
+  `status` and the customer's balance move at once, as for any collection, but the money is posted to **Collections Held by Sales Reps (1130)**
+  instead of cash or bank (Dr 1130, Cr Accounts Receivable 1200) — it is the rep's balance until finance has it.
+- A collection taken by someone who **can** confirm (Accountant, Owner, Administrator), by an import, or one that brings in no money (a discount)
+  is `confirmed` straight away and posts to the payment method's account as before.
+- Everyone with `collections.confirm` is notified (`collection.pending`) when a collection is waiting; the rep is told (`collection.confirmed` /
+  `collection.rejected`) what finance decided.
+
+### `POST /api/v1/collections/{id}/confirm`
+
+Requires `collections.confirm` (Accountant, Owner, Administrator). Finance has the money: it moves from 1130 to the payment method's account
+(Dr that account, Cr 1130) and the collection becomes `confirmed`. **200** — the collection. **422** — it is not `pending`.
+
+### `POST /api/v1/collections/{id}/reject`
+
+Requires `collections.reject`. Body: `{ "reason": "The rep never handed it in" }` (**required**). Finance did not receive the money: the collection is
+undone — the invoice is open for that amount again (`paid` / `balance` / `status`), the customer owes it again (not for a cash invoice), the books get
+the opposite entry (Dr 1200, Cr 1130) — and kept as `rejected` with the reason. A rejected collection no longer counts anywhere (statement, dashboards)
+and no longer stops its invoice or delivery from being voided or cancelled. **200** — the collection. **422** — it is not `pending`, or no `reason`.
+
+### `GET /api/v1/collections/held`
+
+Requires `collections.view`. What is still waiting for finance, per rep: `{ "data": [{ "collected_by": {user}, "collections_count": 2, "total": "500.00" }], "total": "500.00" }`.
+A rep sees their own (and their team's); finance sees everyone's. List the collections themselves with `GET /collections?filter[status]=pending`.
 
 ---
 

@@ -13,11 +13,12 @@ use Modules\Core\Models\User;
 use Modules\Expenses\Models\Expense;
 use Modules\Expenses\Models\ExpenseCategory;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Concerns\ReadsJournal;
 use Tests\TestCase;
 
 class ExpenseApprovalTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsJournal, RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -52,6 +53,23 @@ class ExpenseApprovalTest extends TestCase
         $this->assertSame('300.00', $this->expenseAccount->fresh()->balance);
         $this->assertSame('5000.00', Account::query()->where('code', '1110')->first()->balance);
         $this->assertDatabaseHas('audit_log', ['entity_type' => 'Expense', 'entity_id' => $expense->id, 'operation' => 'APPROVE']);
+    }
+
+    public function test_the_approval_entry_names_the_category_and_returns_the_expense_in_full(): void
+    {
+        $this->actingAsRole('Accountant');
+        $category = ExpenseCategory::factory()->recycle($this->tenant)->create(['account_id' => $this->expenseAccount->id, 'name' => 'Office rent']);
+        $expense = $this->expense(['category_id' => $category->id, 'reference' => 'RCPT-77']);
+
+        $this->postJson("/api/v1/expenses/{$expense->id}/approve")->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $expense->id, 'ref_type' => 'expense', 'description' => 'Expense: Office rent', 'description_key' => 'accounting.journal.expense_approved',
+        ]);
+        $entry = $this->journalEntriesOf($this->tenant, $expense->id, 'ar')->sole();
+        $this->assertSame('مصروف: Office rent', $entry['description']);
+        $this->assertSame('RCPT-77', $entry['reference']['number']);
+        $this->assertSame($expense->id, $entry['reference']['document']['id']);
     }
 
     public function test_an_approved_expense_cannot_be_approved_again(): void

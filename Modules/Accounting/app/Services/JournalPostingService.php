@@ -8,6 +8,7 @@ use Modules\Accounting\Exceptions\UnbalancedJournalEntryException;
 use Modules\Accounting\Exceptions\UnknownAccountCodeException;
 use Modules\Accounting\Models\Account;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Support\BusinessDate;
 
 /**
@@ -15,6 +16,9 @@ use Modules\Core\Support\BusinessDate;
  * events call post() with account codes, not account ids — the codes in
  * config('accounting.seed_codes') are the contract auto-posting logic
  * depends on staying stable.
+ *
+ * A description is plain text, or a {@see JournalLabel}: a language key with its values and the kind of document
+ * `$ref` is. A label is stored as it is and its English text is kept in `description`.
  */
 class JournalPostingService
 {
@@ -24,7 +28,7 @@ class JournalPostingService
     public function post(
         string $tenantId,
         string $ref,
-        string $description,
+        string|JournalLabel $description,
         array $lines,
         ?string $createdBy = null,
         ?DateTimeInterface $entryDate = null,
@@ -38,14 +42,19 @@ class JournalPostingService
             throw new UnbalancedJournalEntryException($totalDebits, $totalCredits);
         }
 
-        return DB::transaction(function () use ($tenantId, $ref, $description, $lines, $createdBy, $entryDate, $type, $reversalOf) {
+        $label = $description instanceof JournalLabel ? $description : null;
+
+        return DB::transaction(function () use ($tenantId, $ref, $description, $label, $lines, $createdBy, $entryDate, $type, $reversalOf) {
             $entry = JournalEntry::create([
                 'tenant_id' => $tenantId,
                 'created_by' => $createdBy,
                 'ref' => $ref,
+                'ref_type' => $label?->refType,
                 'type' => $type,
                 'reversal_of' => $reversalOf,
-                'description' => $description,
+                'description' => $label?->english() ?? $description,
+                'description_key' => $label?->key,
+                'description_params' => $label?->params,
                 'entry_date' => $entryDate ?? BusinessDate::today(),
                 'posted' => true,
             ]);

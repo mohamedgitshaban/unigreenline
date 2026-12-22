@@ -107,6 +107,7 @@ class LocalizedMessagesTest extends TestCase
     {
         return $this->withHeaders($headers)->postJson('/api/v1/sales-orders', $overrides + [
             'customer_id' => $this->customer->id,
+            'order_date' => '2026-12-15',
             'payment_method_id' => null,
             'lines' => [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 4, 'unit' => 'Carton', 'unit_price' => 100]],
         ]);

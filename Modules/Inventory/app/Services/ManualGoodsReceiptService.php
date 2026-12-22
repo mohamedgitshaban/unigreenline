@@ -4,6 +4,7 @@ namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Support\StockMovementContext;
@@ -24,10 +25,11 @@ class ManualGoodsReceiptService
     /**
      * @param  array{tenant_id: string, product_id: string, warehouse_id: string, batch_no: string, qty_cartons: int, cost_per_carton: float|int|string, exp_date: string, mfg_date?: ?string, rcv_date?: ?string}  $data
      * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
+     * @param  string  $journalKey  The wording of the ledger entry, a line of `accounting.journal` (`goods_receipt_manual` or `opening_stock`).
      */
-    public function receive(array $data, array $actor = [], string $description = 'Manual goods receipt'): InventoryBatch
+    public function receive(array $data, array $actor = [], string $journalKey = 'goods_receipt_manual'): InventoryBatch
     {
-        return DB::transaction(function () use ($data, $actor, $description) {
+        return DB::transaction(function () use ($data, $actor, $journalKey) {
             $batch = StockMovementContext::run(
                 ['type' => 'goods_receipt', 'user_id' => $actor['actor_id'] ?? null],
                 fn () => $this->goodsReceipt->receive($data),
@@ -39,7 +41,7 @@ class ManualGoodsReceiptService
                 $this->journalPosting->post(
                     $data['tenant_id'],
                     $batch->id,
-                    "{$description}, batch {$batch->batch_no}",
+                    new JournalLabel("accounting.journal.{$journalKey}", ['batch' => $batch->batch_no], 'stock_batch'),
                     [
                         ['account_code' => '1300', 'debit' => $value],
                         ['account_code' => '3300', 'credit' => $value],

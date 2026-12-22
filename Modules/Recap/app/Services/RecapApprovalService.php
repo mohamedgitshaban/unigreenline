@@ -4,6 +4,7 @@ namespace Modules\Recap\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Accounting\Services\JournalPostingService;
+use Modules\Accounting\Support\JournalLabel;
 use Modules\Core\Services\AuditLogService;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Warehouse;
@@ -61,7 +62,7 @@ class RecapApprovalService
                 $entry = $this->journalPosting->post(
                     $locked->tenant_id,
                     $locked->id,
-                    "Stock write-off ({$locked->reason}) {$locked->id}",
+                    new JournalLabel('accounting.journal.recap_write_off', ['reason' => ['term' => "recap.reasons.{$locked->reason}", 'default' => $locked->reason]], 'recap'),
                     [
                         ['account_code' => '6300', 'debit' => $total],
                         ['account_code' => '1300', 'credit' => $total],

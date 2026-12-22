@@ -11,11 +11,14 @@ use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\ServesLookups;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
+use Modules\Core\Http\Resources\UserResource;
+use Modules\Core\Models\User;
 use Modules\Core\Printing\DocumentPrinter;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Models\Customer;
 use Modules\Sales\Exceptions\InvalidCollectionAmountException;
 use Modules\Sales\Http\Requests\CollectInvoiceRequest;
+use Modules\Sales\Http\Requests\RejectCollectionRequest;
 use Modules\Sales\Http\Requests\StoreCollectionRequest;
 use Modules\Sales\Http\Requests\StoreCustomerCollectionRequest;
 use Modules\Sales\Http\Resources\CollectionResource;
@@ -23,14 +26,17 @@ use Modules\Sales\Imports\CollectionImport;
 use Modules\Sales\Models\Collection;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Printing\SalesDocuments;
+use Modules\Sales\Services\AdminSalesOverrideService;
+use Modules\Sales\Services\ConfirmCollectionService;
 use Modules\Sales\Services\CreateCollectionService;
 use Modules\Sales\Services\CreateCustomerCollectionService;
+use Modules\Sales\Services\RejectCollectionService;
 
 class CollectionController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, ServesLookups, Sortable;
 
-    private const RELATIONS = [
+    public const RELATIONS = [
         'account',
         'paymentMethod',
         'invoice',
@@ -57,6 +63,8 @@ class CollectionController extends Controller
         'collectedBy',
         'collectedBy.roles.permissions',
         'collectedBy.permissions',
+        'confirmedBy',
+        'rejectedBy',
     ];
 
     public function __construct(private readonly CreateCollectionService $createCollection, private readonly DataScope $scope) {}
@@ -185,6 +193,61 @@ class CollectionController extends Controller
         return CollectionResource::collection($collections);
     }
 
+    /**
+     * What sales reps have collected and finance has not yet confirmed (GET /collections/held): per rep, how many
+     * collections and how much, with the overall total. A rep sees their own (and their team's); finance sees everyone's.
+     */
+    public function held(Request $request)
+    {
+        $this->authorize('viewAny', Collection::class);
+
+        $query = Collection::query()
+            ->where('tenant_id', $request->user()->tenant_id)
+            ->where('status', Collection::STATUS_PENDING);
+
+        $this->scope->constrain($query, $request->user(), 'collected_by');
+
+        $rows = $query->selectRaw('collected_by, count(*) as collections_count, sum(amount) as total')
+            ->groupBy('collected_by')
+            ->orderByDesc('total')
+            ->get();
+
+        $reps = User::query()->whereIn('id', $rows->pluck('collected_by'))->get()->keyBy('id');
+
+        return response()->json([
+            'data' => $rows->map(fn ($row) => [
+                'collected_by' => UserResource::make($reps[$row->collected_by]),
+                'collections_count' => (int) $row->collections_count,
+                'total' => number_format((float) $row->total, 2, '.', ''),
+            ])->values(),
+            'total' => number_format((float) $rows->sum('total'), 2, '.', ''),
+        ]);
+    }
+
+    /**
+     * Finance confirming it received what a rep collected (POST /collections/{id}/confirm).
+     */
+    public function confirm(Request $request, string $id, ConfirmCollectionService $confirm)
+    {
+        $collection = Collection::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+
+        $confirm->confirm($collection, $request->user(), $request->ip());
+
+        return new CollectionResource($collection->refresh()->load(self::RELATIONS));
+    }
+
+    /**
+     * Finance saying it did not receive it (POST /collections/{id}/reject): the collection is undone and kept, with the reason.
+     */
+    public function reject(RejectCollectionRequest $request, string $id, RejectCollectionService $reject)
+    {
+        $collection = Collection::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+
+        $reject->reject($collection, $request->user(), $request->validated('reason'), $request->ip());
+
+        return new CollectionResource($collection->refresh()->load(self::RELATIONS));
+    }
+
     public function show(Request $request, string $id)
     {
         $collection = Collection::query()
@@ -195,6 +258,27 @@ class CollectionController extends Controller
         $this->authorize('view', $collection);
 
         return new CollectionResource($collection);
+    }
+
+    /**
+     * Deletes a collection in any state, undoing what it did to the invoice, the customer's balance and the books
+     * (DELETE /collections/{id}). Needs `collections.delete`, which only the Administrator role has unless it is granted by name.
+     */
+    public function destroy(Request $request, string $id, AdminSalesOverrideService $adminOverride)
+    {
+        $collection = Collection::query()
+            ->where('tenant_id', $request->user()->tenant_id)
+            ->findOrFail($id);
+
+        $this->authorize('view', $collection);
+
+        $adminOverride->deleteCollection($collection, [
+            'actor_id' => $request->user()->id,
+            'actor_name' => $request->user()->name,
+            'ip_address' => $request->ip(),
+        ]);
+
+        return response()->noContent();
     }
 
     /**

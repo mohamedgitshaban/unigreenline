@@ -4,12 +4,18 @@ namespace Modules\Purchasing\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Gate;
+use Modules\Accounting\Support\JournalReferenceRegistry;
+use Modules\Accounting\Support\JournalReferenceType;
 use Modules\Core\Dashboards\Dashboard;
 use Modules\Core\Dashboards\DashboardRegistry;
 use Modules\Core\Notifications\ChangeNotificationRegistry;
 use Modules\Core\Notifications\WatchedEntity;
 use Modules\Purchasing\Dashboards\PayablesSection;
 use Modules\Purchasing\Dashboards\PurchaseOrdersSection;
+use Modules\Purchasing\Http\Controllers\PurchaseOrderController;
+use Modules\Purchasing\Http\Controllers\SupplierPaymentController;
+use Modules\Purchasing\Http\Resources\PurchaseOrderResource;
+use Modules\Purchasing\Http\Resources\SupplierPaymentResource;
 use Modules\Purchasing\Models\PurchaseOrder;
 use Modules\Purchasing\Models\Supplier;
 use Modules\Purchasing\Models\SupplierPayment;
@@ -56,12 +62,23 @@ class PurchasingServiceProvider extends ModuleServiceProvider
     //     $schedule->command('inspire')->hourly();
     // }
 
+    /**
+     * The purchasing documents a journal entry can come from, shown in full on the entry.
+     */
+    private function registerJournalReferences(JournalReferenceRegistry $registry): void
+    {
+        $registry->register(new JournalReferenceType('purchase_order', 'accounting.journal_types.purchase_order', PurchaseOrder::class, PurchaseOrderResource::class, 'purchase-orders.view', PurchaseOrderController::RELATIONS, fn (PurchaseOrder $order): ?string => $order->po_number));
+        $registry->register(new JournalReferenceType('supplier_payment', 'accounting.journal_types.supplier_payment', SupplierPayment::class, SupplierPaymentResource::class, 'supplier-payments.view', SupplierPaymentController::RELATIONS, fn (SupplierPayment $payment): ?string => $payment->reference));
+    }
+
     public function boot(): void
     {
         parent::boot();
 
         Gate::policy(Supplier::class, SupplierPolicy::class);
         Gate::policy(PurchaseOrder::class, PurchaseOrderPolicy::class);
+
+        $this->registerJournalReferences(app(JournalReferenceRegistry::class));
 
         $registry = app(ChangeNotificationRegistry::class);
         $registry->watch(new WatchedEntity(

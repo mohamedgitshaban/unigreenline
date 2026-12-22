@@ -35,7 +35,7 @@ class RolePermissionSeeder extends Seeder
         'Administrator' => ['modules' => '*', 'capabilities' => self::CAPABILITIES],
         // Expense approval sits with Accountant/Administrator only, so Owner's
         // module-wide approve stops short of expenses.
-        'Owner' => ['modules' => '*', 'capabilities' => ['view', 'approve', 'print', 'export', 'audit'], 'except' => ['expenses.approve'], 'grant' => ['manufacturing-settings.update', 'settings.update']],
+        'Owner' => ['modules' => '*', 'capabilities' => ['view', 'approve', 'print', 'export', 'audit'], 'except' => ['expenses.approve'], 'grant' => ['manufacturing-settings.update', 'settings.update', 'collections.confirm', 'collections.reject', 'order-preparations.reassign']],
         // Runs a sales team: CRM as well as sales, so they can see their reps' customers, visits and calls and hand customers out.
         // Can also ask production to make what an open sales order needs, and see how that is going.
         'Sales Manager' => ['modules' => ['sales', 'crm'], 'capabilities' => ['view', 'add', 'edit', 'approve', 'print', 'export'], 'grant' => ['production-orders.view', 'production-orders.from-sales-order', 'sales-report.view']],
@@ -44,14 +44,17 @@ class RolePermissionSeeder extends Seeder
         // manage their own customers, not only their own orders.
         'Sales Rep' => ['modules' => ['sales', 'crm'], 'capabilities' => ['view', 'add', 'edit', 'print']],
         // Cancels a delivery whose goods came back, which puts the stock back in the warehouse.
-        'Warehouse Manager' => ['modules' => ['inventory', 'manufacturing', 'recap'], 'capabilities' => ['view', 'add', 'edit', 'approve', 'print', 'export'], 'grant' => ['deliveries.view', 'deliveries.cancel', 'stock-snapshot.view', 'stock-snapshot.export']],
-        'Warehouse Employee' => ['modules' => ['inventory', 'manufacturing'], 'capabilities' => ['view', 'add', 'edit']],
+        'Warehouse Manager' => ['modules' => ['inventory', 'manufacturing', 'recap'], 'capabilities' => ['view', 'add', 'edit', 'approve', 'print', 'export'], 'grant' => ['deliveries.view', 'deliveries.cancel', 'stock-snapshot.view', 'stock-snapshot.export', 'order-preparations.view', 'order-preparations.prepare']],
+        // Prepares the sales orders drawn from their warehouse: says the items are ready, or that some are short.
+        'Warehouse Employee' => ['modules' => ['inventory', 'manufacturing'], 'capabilities' => ['view', 'add', 'edit'], 'grant' => ['order-preparations.view', 'order-preparations.prepare']],
         // Approving an expense posts it to the journal, so the accountant
         // approves/rejects expenses — but still not accounting.approve.
         'Accountant' => ['modules' => ['accounting', 'expenses'], 'capabilities' => ['view', 'add', 'edit', 'print', 'export'], 'extra' => ['expenses.approve', 'recap.view'], 'grant' => [
             'payroll-runs.view', 'payslips.view',
             // Cancels a delivery whose goods came back, which reverses the invoice and the cost of the sale.
             'deliveries.view', 'deliveries.cancel', 'sales-report.view',
+            // Confirms that what a sales rep collected reached finance, or rejects it.
+            'collections.confirm', 'collections.reject',
             // A customer's statement: what he was invoiced, paid and still owes.
             'customer-statement.view',
             // What production cost, for the books.

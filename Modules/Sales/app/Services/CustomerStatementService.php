@@ -168,6 +168,7 @@ class CustomerStatementService
     private function collections(Customer $customer, User $viewer): Builder
     {
         $query = Collection::query()
+            ->counted()
             ->where('tenant_id', $customer->tenant_id)
             ->where('customer_id', $customer->id);
 

@@ -12,6 +12,7 @@ use Modules\HR\Models\Payslip;
 use Modules\HR\Models\TimePermission;
 use Modules\HR\Models\WorkSchedule;
 use Modules\HR\Services\GeneratePayrollService;
+use Tests\Concerns\ReadsJournal;
 
 /**
  * September 2026 has 30 days, 8 of them Fridays and Saturdays, so 22 working days.
@@ -19,6 +20,8 @@ use Modules\HR\Services\GeneratePayrollService;
  */
 class PayrollTest extends HrTestCase
 {
+    use ReadsJournal;
+
     private const PERIOD = '2026-09';
 
     protected function setUp(): void
@@ -283,6 +286,28 @@ class PayrollTest extends HrTestCase
         $this->assertSame('-2700.00', $this->balance('1120'));  // bank down by the net pay
         $this->assertSame('300.00', $this->balance('2210'));    // still owed to the authorities
         $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => $this->paymentMethodId($this->tenant)])->assertUnprocessable()->assertJsonPath('message', 'This payroll run has already been paid.');
+    }
+
+    public function test_the_approval_and_payment_entries_name_the_period_and_return_the_run_in_full(): void
+    {
+        $employee = $this->employee(['basic_salary' => 3000]);
+        $this->attend($employee, $this->workingDays(self::PERIOD));
+        $run = $this->generate();
+        $this->actingAsRole('HR Manager');
+
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/approve")->assertOk();
+        $this->postJson("/api/v1/payroll-runs/{$run->id}/pay", ['payment_method_id' => $this->paymentMethodId($this->tenant)])->assertOk();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $run->id, 'ref_type' => 'payroll_run', 'description' => 'Payroll 2026-09', 'description_key' => 'accounting.journal.payroll_approved',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'ref' => $run->id, 'ref_type' => 'payroll_run', 'description' => 'Payroll 2026-09 paid', 'description_key' => 'accounting.journal.payroll_paid',
+        ]);
+        $entries = $this->journalEntriesOf($this->tenant, $run->id, 'ar');
+        $this->assertEqualsCanonicalizing(['رواتب 2026-09', 'رواتب 2026-09 — تم الصرف'], $entries->pluck('description')->all());
+        $this->assertSame('2026-09', $entries->first()['reference']['number']);
+        $this->assertSame($run->id, $entries->first()['reference']['document']['id']);
     }
 
     public function test_a_run_cannot_be_paid_before_it_is_approved_and_a_draft_can_be_deleted(): void

@@ -35,7 +35,7 @@ class InvoicesSection implements DashboardSection
     public function build(User $user, DashboardPeriod $period): array
     {
         $invoices = fn () => $this->scope->constrainThrough(Invoice::query()->where('invoices.tenant_id', $user->tenant_id)->where('invoices.status', '!=', 'void'), $user, 'salesOrder', 'sales_rep_id');
-        $collections = fn () => $this->scope->constrainThrough(Collection::query()->where('collections.tenant_id', $user->tenant_id), $user, 'invoice.salesOrder', 'sales_rep_id');
+        $collections = fn () => $this->scope->constrainThrough(Collection::query()->counted()->where('collections.tenant_id', $user->tenant_id), $user, 'invoice.salesOrder', 'sales_rep_id');
         $previous = $period->previous();
         $between = fn ($query, DashboardPeriod $in, string $column) => $query->whereBetween($column, [$in->from->toDateString(), $in->to->toDateString()]);
 

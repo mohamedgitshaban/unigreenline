@@ -5,6 +5,8 @@ namespace Modules\HR\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Modules\Accounting\Support\JournalReferenceRegistry;
+use Modules\Accounting\Support\JournalReferenceType;
 use Modules\Core\Dashboards\Dashboard;
 use Modules\Core\Dashboards\DashboardRegistry;
 use Modules\Core\Notifications\ChangeNotificationRegistry;
@@ -18,6 +20,8 @@ use Modules\HR\Dashboards\LeaveSection;
 use Modules\HR\Dashboards\PayrollSection;
 use Modules\HR\Dashboards\RecruitmentSection;
 use Modules\HR\Dashboards\WorkforceSection;
+use Modules\HR\Http\Controllers\PayrollRunController;
+use Modules\HR\Http\Resources\PayrollRunResource;
 use Modules\HR\Models\Applicant;
 use Modules\HR\Models\Attendance;
 use Modules\HR\Models\Department;
@@ -70,6 +74,14 @@ class HRServiceProvider extends ModuleServiceProvider
         RouteServiceProvider::class,
     ];
 
+    /**
+     * The payroll runs a journal entry can come from, shown in full on the entry. A run is known by its period.
+     */
+    private function registerJournalReferences(JournalReferenceRegistry $registry): void
+    {
+        $registry->register(new JournalReferenceType('payroll_run', 'accounting.journal_types.payroll_run', PayrollRun::class, PayrollRunResource::class, 'payroll-runs.view', PayrollRunController::RELATIONS, fn (PayrollRun $run): ?string => $run->period));
+    }
+
     public function boot(): void
     {
         parent::boot();
@@ -81,6 +93,7 @@ class HRServiceProvider extends ModuleServiceProvider
         }
 
         $this->announceChanges(app(ChangeNotificationRegistry::class));
+        $this->registerJournalReferences(app(JournalReferenceRegistry::class));
 
         $dashboards = app(DashboardRegistry::class);
         $dashboards->register(new Dashboard('hr', 'Human resources', 'hr-dashboard.view', 'People, attendance, leave and payroll.'));
