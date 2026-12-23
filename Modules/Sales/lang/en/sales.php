@@ -98,7 +98,7 @@ return [
         ],
         'gift_stock_short' => [
             'title' => 'Gift stock ran out',
-            'body' => 'An order needed :needed gift carton(s) of :product from :warehouse but only :available are left.',
+            'body' => 'An order needed :needed gift pack(s) of :product from :warehouse but only :available are left.',
             'unknown_product' => 'a product',
             'unknown_warehouse' => 'a warehouse',
         ],

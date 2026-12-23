@@ -194,7 +194,7 @@ class SalesOrderCheckoutTest extends TestCase
 
     public function test_a_shortage_names_the_product_and_the_warehouse(): void
     {
-        $unstocked = Product::factory()->recycle($this->tenant)->create(['name' => 'Ivermectin 1%', 'sku' => 'IVM-1']);
+        $unstocked = Product::factory()->recycle($this->tenant)->create(['name' => 'Ivermectin 1%', 'sku' => 'IVM-1', 'carton_qty' => 12]);
         $this->actingAsRole('Sales Manager');
 
         $this->postOrder(['lines' => [['product_id' => $unstocked->id, 'qty' => 2, 'unit' => 'Carton', 'unit_price' => 100]]])
@@ -202,7 +202,8 @@ class SalesOrderCheckoutTest extends TestCase
             ->assertJsonPath('shortfalls.0.product_name', 'Ivermectin 1%')
             ->assertJsonPath('shortfalls.0.sku', 'IVM-1')
             ->assertJsonPath('shortfalls.0.warehouse_name', $this->warehouse->name)
-            ->assertJsonPath('shortfalls.0.needed', 2);
+            ->assertJsonPath('shortfalls.0.needed', 24)
+            ->assertJsonPath('shortfalls.0.unit', 'pack');
 
         $this->assertDatabaseCount('sales_orders', 0);
     }

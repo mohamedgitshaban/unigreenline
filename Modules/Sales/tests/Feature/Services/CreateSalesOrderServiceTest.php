@@ -56,21 +56,22 @@ class CreateSalesOrderServiceTest extends TestCase
         $this->assertSame(5, $gift->fresh()->qty_cartons);
     }
 
-    public function test_pack_unit_line_rounds_up_to_whole_cartons_for_the_stock_check(): void
+    public function test_pack_unit_line_is_checked_against_exact_packs_in_stock(): void
     {
         [$tenant, $customer, $rep, $warehouse] = $this->arrange();
         $product = Product::factory()->recycle($tenant)->create(['carton_qty' => 20]);
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(2)->create();
 
-        // 45 packs / 20 per carton = ceil(2.25) = 3 cartons needed, but only 2 available.
+        // 45 packs are needed; 2 cartons of 20 hold only 40 packs. The shortfall is counted in packs, not rounded up to cartons.
         try {
             $this->service()->create($this->orderData($tenant, $customer, $rep, $warehouse, [
                 ['product_id' => $product->id, 'qty' => 45, 'unit' => 'Pack', 'unit_price' => 5],
             ]));
             $this->fail('Expected InsufficientStockException.');
         } catch (InsufficientStockException $e) {
-            $this->assertSame(3, $e->shortfalls[0]['needed']);
-            $this->assertSame(2, $e->shortfalls[0]['available']);
+            $this->assertSame(45, $e->shortfalls[0]['needed']);
+            $this->assertSame(40, $e->shortfalls[0]['available']);
+            $this->assertSame('pack', $e->shortfalls[0]['unit']);
         }
     }
 

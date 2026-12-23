@@ -98,7 +98,7 @@ return [
         ],
         'gift_stock_short' => [
             'title' => 'نفد مخزون الهدايا',
-            'body' => 'احتاج أحد الطلبات إلى :needed كرتونة هدايا من :product من :warehouse ولم يتبقَّ سوى :available.',
+            'body' => 'احتاج أحد الطلبات إلى :needed علبة هدايا من :product من :warehouse ولم يتبقَّ سوى :available.',
             'unknown_product' => 'منتج',
             'unknown_warehouse' => 'مخزن',
         ],

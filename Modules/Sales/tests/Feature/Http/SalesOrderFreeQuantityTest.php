@@ -79,8 +79,9 @@ class SalesOrderFreeQuantityTest extends TestCase
         $this->order(qty: 2, freeQty: 3)
             ->assertUnprocessable()
             ->assertJsonPath('shortfalls.0.gift', true)
-            ->assertJsonPath('shortfalls.0.needed', 3)
-            ->assertJsonPath('shortfalls.0.available', 1)
+            ->assertJsonPath('shortfalls.0.needed', 36)
+            ->assertJsonPath('shortfalls.0.available', 12)
+            ->assertJsonPath('shortfalls.0.unit', 'pack')
             ->assertJsonPath('shortfalls.0.product_name', $this->product->name);
 
         $this->assertDatabaseCount('sales_orders', 0);
@@ -100,6 +101,37 @@ class SalesOrderFreeQuantityTest extends TestCase
 
         $this->assertSame(2, Notification::query()->where('type', 'gift_stock_short')->where('link_id', $this->product->id)->count());
         $this->assertDatabaseHas('notifications', ['user_id' => $manager->id, 'type' => 'gift_stock_short', 'unread' => 1]);
+    }
+
+    public function test_the_gift_shortage_alert_counts_the_missing_gift_stock_in_packs(): void
+    {
+        $manager = User::factory()->recycle($this->tenant)->create();
+        $this->warehouse->update(['manager_id' => $manager->id]);
+        $this->giftStock(1);
+
+        $this->order(qty: 2, freeQty: 3)->assertUnprocessable();
+
+        $alert = Notification::query()->where('user_id', $manager->id)->where('type', 'gift_stock_short')->sole();
+        $this->assertSame(
+            "An order needed 36 gift pack(s) of {$this->product->name} from {$this->warehouse->name} but only 12 are left.",
+            $alert->body,
+        );
+    }
+
+    public function test_the_gift_shortage_alert_is_read_in_arabic_with_the_same_pack_counts(): void
+    {
+        $manager = User::factory()->recycle($this->tenant)->create();
+        $this->warehouse->update(['manager_id' => $manager->id]);
+        $this->giftStock(1);
+
+        $this->order(qty: 2, freeQty: 3)->assertUnprocessable();
+
+        app()->setLocale('ar');
+        $alert = Notification::query()->where('user_id', $manager->id)->where('type', 'gift_stock_short')->sole();
+        $this->assertSame(
+            "احتاج أحد الطلبات إلى 36 علبة هدايا من {$this->product->name} من {$this->warehouse->name} ولم يتبقَّ سوى 12.",
+            $alert->localizedBody(),
+        );
     }
 
     public function test_a_plain_shortage_of_regular_stock_does_not_raise_a_gift_alert(): void

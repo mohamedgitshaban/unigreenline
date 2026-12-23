@@ -4,7 +4,7 @@ namespace Modules\Accounting\Tests\Unit;
 
 use InvalidArgumentException;
 use Modules\Accounting\Support\DepreciationScheduleCalculator;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class DepreciationScheduleCalculatorTest extends TestCase
 {

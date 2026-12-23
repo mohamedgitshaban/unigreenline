@@ -138,7 +138,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->recycle($tenant)->create(['carton_qty' => 10]);
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(2)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -151,8 +151,9 @@ class SalesOrderStoreTest extends TestCase
         ]);
 
         $response->assertUnprocessable();
-        $response->assertJsonPath('shortfalls.0.needed', 5);
-        $response->assertJsonPath('shortfalls.0.available', 2);
+        $response->assertJsonPath('shortfalls.0.needed', 50);
+        $response->assertJsonPath('shortfalls.0.available', 20);
+        $response->assertJsonPath('shortfalls.0.unit', 'pack');
     }
 
     /**

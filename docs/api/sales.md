@@ -179,10 +179,12 @@ returns `warehouse_id` (its own or the order's), `unit_id`, `base_qty` and `is_g
 {
   "message": "Insufficient stock to satisfy every line.",
   "shortfalls": [
-    { "product_id": "01m...", "warehouse_id": "01m...", "needed": 5, "available": 2 }
+    { "product_id": "01m...", "warehouse_id": "01m...", "needed": 50, "available": 20, "unit": "pack" }
   ]
 }
 ```
+
+`needed` and `available` are counted in **packs** (`unit: "pack"`), even when the line was ordered in cartons: 5 cartons of a 10-pack carton against 2 cartons in stock is `needed: 50, available: 20`.
 
 **422 — credit limit exceeded**:
 ```json
