@@ -100,7 +100,7 @@ class AnalyticsController extends Controller
     {
         $range = $request->validate(['from' => ['sometimes', 'date'], 'to' => ['sometimes', 'date', 'after_or_equal:from']]);
 
-        $product = Product::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $product = Product::query()->where('tenant_id', $request->user()->tenant_id)->latest()->findOrFail($id);
 
         return response()->json(['data' => $lifecycle->build($product, $range['from'] ?? null, $range['to'] ?? null, $request->user()->hasRole('Administrator'))]);
     }
