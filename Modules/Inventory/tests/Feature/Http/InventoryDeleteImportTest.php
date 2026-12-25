@@ -84,7 +84,10 @@ class InventoryDeleteImportTest extends TestCase
             ->assertOk()
             ->assertJsonPath('created', 2);
 
-        $this->assertDatabaseHas('products', ['sku' => 'AMX-1', 'category_id' => $category->id, 'supplier_id' => $supplier->id, 'carton_qty' => 24, 'pack_selling_price' => '55.00', 'active' => 1]);
+        $this->assertDatabaseHas('products', ['sku' => 'AMX-1', 'category_id' => $category->id, 'supplier_id' => $supplier->id, 'pack_selling_price' => '55.00', 'active' => 1]);
+        $amoxicillin = Product::query()->where('sku', 'AMX-1')->firstOrFail();
+        $this->assertSame(['Bottle', 'Carton'], $amoxicillin->units->pluck('unit.name')->all());
+        $this->assertSame(24, $amoxicillin->carton_qty);
         $this->assertDatabaseHas('products', ['sku' => 'AMX-2', 'category_id' => $category->id, 'supplier_id' => null, 'active' => 0]);
     }
 
@@ -169,7 +172,8 @@ class InventoryDeleteImportTest extends TestCase
         $template = $this->get('/api/v1/products/import-template')->assertOk()->assertDownload('products-import-template.xlsx');
 
         $this->postJson('/api/v1/products/import', ['file' => $this->templateAsUpload($template)])->assertOk()->assertJsonPath('created', 1);
-        $this->assertDatabaseHas('products', ['sku' => 'AMX-100', 'name' => 'Amoxicillin 100ml', 'carton_qty' => 24]);
+        $this->assertDatabaseHas('products', ['sku' => 'AMX-100', 'name' => 'Amoxicillin 100ml']);
+        $this->assertSame(24, Product::query()->where('sku', 'AMX-100')->firstOrFail()->carton_qty);
     }
 
     public function test_the_warehouses_template_downloads_and_imports_back_as_it_is(): void

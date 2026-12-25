@@ -13,7 +13,6 @@ class InventoryDatabaseSeeder extends Seeder
             ProductCategorySeeder::class,
             WarehouseSeeder::class,
             ProductSeeder::class,
-            ProductUnitSeeder::class,
         ]);
     }
 }

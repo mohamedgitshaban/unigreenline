@@ -34,10 +34,14 @@ units it is sold or bought in and how they nest. Example — product X where a
 through this ladder; stock is always held in whole cartons. Unit **names** are
 admin-managed (below); what they mean is set **per product** with `units`.
 
-`UnitSeeder` adds Packet, Package and Carton for every tenant, and
-`ProductUnitSeeder` gives every existing product a Packet → Carton ladder using
-its current `carton_qty` — so every product already knows it is stored by the
-carton. Both are idempotent.
+`UnitSeeder` adds Packet, Package and Carton for every tenant (idempotent).
+🔄 **A product's packaging is only its `units`.** The product no longer has
+`pack_unit` or `carton_qty` columns: its pack unit is the **first (smallest)**
+unit and its `carton_qty` the `base_qty` of the **last (largest)** one. Both are
+still returned on every product response, read-only, worked out from `units`.
+The migration gave every product that had no units a ladder from the old
+columns (its pack unit, then a *Carton* unit holding `carton_qty` of it when
+that was above 1).
 
 ### `GET /api/v1/units` 🆕 NEW
 
@@ -83,8 +87,9 @@ larger unit says how many of the previous one it holds:
 - the first entry must have no `contains`; every other entry needs `contains` ≥ 2
   (**422** on `units.N.contains`); unit ids must be distinct and in your tenant;
   1–6 levels;
-- `carton_qty` is **derived** (here 10 × 3 = 30) — with `units` you no longer send
-  `carton_qty`/`pack_unit` (`pack_unit` defaults to the smallest unit);
+- 🔄 `units` is **required on create** (at least one entry). `pack_unit` and
+  `carton_qty` are no longer accepted — anything sent for them is ignored. The
+  pack unit is the first unit and `carton_qty` is **derived** (here 10 × 3 = 30);
 - on update, `units` **replaces the whole ladder** and re-derives `carton_qty`.
 - 🆕 **a product with one unit is a single-unit product** (`units: [{ "unit_id": "..." }]`, `carton_qty` 1); with more than one it is multi-unit. Either can be changed into the other with `PUT`.
 - 🆕 **changing the units re-counts the stock already on the shelf.** The packs on hand never change, only how they split into cartons and loose packs: a single-unit product with 100 packets in stock that gains a *Carton = 30 packets* unit now holds **3 cartons + 10 loose packets**, and a batch's `cost_per_carton` follows the carton's new size (the stock's value stays the same). Each batch gets one `unit_change` movement in the stock ledger. Adding a unit *between* existing ones (carton size unchanged) leaves stock alone. While the product has **reserved stock** or a **purchase order that has not been received** the carton size cannot change (**422** on `units`) — finish or cancel those first.
@@ -436,12 +441,13 @@ admin-only. The response also carries `min_selling_price_per_carton`.
 ```json
 {
   "category_id": "01m...", "supplier_id": null, "name": "Oxytetracycline 20% Injectable",
-  "sku": "PRD-00001", "pack_unit": "01m...vial", "carton_qty": 20,
+  "sku": "PRD-00001",
+  "units": [{ "unit_id": "01m...vial" }, { "unit_id": "01m...carton", "contains": 20 }],
   "pack_cost_price": 45.00, "pack_selling_price": 65.00,
   "discount_pct": 0, "tax_pct": 14, "min_stock_cartons": 10, "reorder_level": 20
 }
 ```
-`sku` is unique. `category_id` must be a real category. 🔄 **`pack_unit` is the `id` of one of the company's units** (`GET /units`) — what the pack price is for; **422** on `pack_unit` for a name, an unknown id or another company's unit. It is required unless `units` is sent, in which case it defaults to the smallest unit. The product stores it, and every product response returns the whole unit (`pack_unit: { id, name, active }`), with or without a `units` ladder. Renaming the unit renames it everywhere; a unit that products are packed in cannot be deleted (**409**). 🔄 `brand` is **read-only**: it is the name of the product's supplier
+`sku` is unique. `category_id` must be a real category. 🔄 **`units` is required** — one entry is enough (a product packed in one unit, `carton_qty` 1). Each `unit_id` is the `id` of one of the company's units (`GET /units`); **422** on `units.N.unit_id` for a name, an unknown id or another company's unit. The smallest unit is what the pack price is for, and every product response returns it whole (`pack_unit: { id, name, active }`) beside `carton_qty`, both read-only. Renaming the unit renames it everywhere; a unit that products are packed in cannot be deleted (**409**). 🔄 `brand` is **read-only**: it is the name of the product's supplier
 (`null` without one) and follows the supplier if it is renamed — anything sent as `brand` is ignored.
 
 **201/200 response fields** — (`pack_cost_price` / `cost_price` appear for Administrators only) `cost_price` and `selling_price` are computed
@@ -465,7 +471,7 @@ server-side (`pack_price × carton_qty`), always present, always in sync:
 ## `PUT /api/v1/products/{id}` 🔄 CHANGED
 
 Requires `products.update`. All fields optional. 🔄 Also accepts
-`min_selling_price` and `units` (replaces the whole ladder). 🔄 `pack_unit` is a unit `id`, as on create; leave it out to keep the current one.
+`min_selling_price` and `units` (replaces the whole ladder; leave it out to keep the current one). 🔄 `pack_unit` and `carton_qty` are no longer accepted.
 
 ## `GET /api/v1/brands` 🆕 NEW
 

@@ -281,8 +281,9 @@ class WarehouseActivityController extends Controller
 
         $lines = DB::table('sales_order_lines as l')
             ->join('products as p', 'p.id', '=', 'l.product_id')
+            ->leftJoinSub(Product::cartonSizes(), 'sizes', 'sizes.product_id', '=', 'p.id')
             ->whereIn('l.so_id', $orders->pluck('id'))
-            ->get(['l.so_id', 'l.warehouse_id', 'l.product_id', 'p.name', 'p.sku', 'p.carton_qty', 'l.qty', 'l.unit', 'l.base_qty', 'l.free_qty', 'l.is_gift', 'l.batch_no'])
+            ->get(['l.so_id', 'l.warehouse_id', 'l.product_id', 'p.name', 'p.sku', 'sizes.carton_qty', 'l.qty', 'l.unit', 'l.base_qty', 'l.free_qty', 'l.is_gift', 'l.batch_no'])
             ->groupBy('so_id');
 
         $orderWarehouse = $orders->getCollection()->pluck('warehouse_id', 'id');
@@ -303,7 +304,7 @@ class WarehouseActivityController extends Controller
                         'free_qty' => (int) $line->free_qty,
                         'is_gift' => (bool) $line->is_gift,
                         'batch_no' => $line->batch_no,
-                        'cartons' => array_sum(CartonCalculator::stockNeeds((bool) $line->is_gift, (int) $line->qty, (int) $line->free_qty, $line->unit, (int) $line->carton_qty, $line->base_qty !== null ? (int) $line->base_qty : null)),
+                        'cartons' => array_sum(CartonCalculator::stockNeeds((bool) $line->is_gift, (int) $line->qty, (int) $line->free_qty, $line->unit, max(1, (int) $line->carton_qty), $line->base_qty !== null ? (int) $line->base_qty : null)),
                     ])->values();
 
                 return [

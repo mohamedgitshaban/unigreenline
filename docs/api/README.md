@@ -505,7 +505,6 @@ php artisan migrate
 php artisan db:seed --class="Modules\\Accounting\\Database\\Seeders\\AccountSeeder"     # accounts 1350, 1400, 2200, 2210, 3300, 5000, 5100, 5200, 6300, 6400
 php artisan db:seed --class="Modules\\Core\\Database\\Seeders\\RolePermissionSeeder"   # per-endpoint permissions + the HR Manager and Employee roles
 php artisan db:seed --class="Modules\\Inventory\\Database\\Seeders\\UnitSeeder"        # Packet / Package / Carton
-php artisan db:seed --class="Modules\\Inventory\\Database\\Seeders\\ProductUnitSeeder" # every product gets a Packet -> Carton ladder
 php artisan db:seed --class="Modules\\HR\\Database\\Seeders\\HRDatabaseSeeder"          # a default work schedule per company
 ```
 

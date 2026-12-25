@@ -88,8 +88,8 @@ class Warehouse extends Model
     public function recalculateStockValue(): void
     {
         $value = $this->batches()
-            ->join('products', 'products.id', '=', 'inventory_batches.product_id')
-            ->selectRaw('COALESCE(SUM((inventory_batches.qty_cartons * products.carton_qty + inventory_batches.qty_packs) * inventory_batches.cost_per_carton / GREATEST(products.carton_qty, 1)), 0) as total')
+            ->leftJoinSub(Product::cartonSizes(), 'sizes', 'sizes.product_id', '=', 'inventory_batches.product_id')
+            ->selectRaw('COALESCE(SUM((inventory_batches.qty_cartons * COALESCE(sizes.carton_qty, 1) + inventory_batches.qty_packs) * inventory_batches.cost_per_carton / COALESCE(sizes.carton_qty, 1)), 0) as total')
             ->value('total');
 
         $this->forceFill(['stock_value' => $value])->save();

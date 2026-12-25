@@ -104,7 +104,7 @@ class GoodsReceiptService
             return;
         }
 
-        $cartonQty = (int) Product::query()->whereKey($batch->product_id)->value('carton_qty');
+        $cartonQty = Product::query()->findOrFail($batch->product_id)->carton_qty;
         $counted = BatchQuantity::split(BatchQuantity::total($batch->qty_cartons + $cartons, $batch->qty_packs + $packs, $cartonQty), $cartonQty);
 
         $batch->update(['qty_cartons' => $counted['cartons'], 'qty_packs' => $counted['packs']]);

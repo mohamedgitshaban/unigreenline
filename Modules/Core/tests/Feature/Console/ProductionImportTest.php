@@ -56,10 +56,15 @@ class ProductionImportTest extends TestCase
         $this->assertSame(['Interpharma', 'Vetcomed'], Supplier::query()->orderBy('name')->pluck('name')->all());
 
         $this->assertDatabaseCount('products', 2);
-        $this->assertDatabaseHas('products', ['sku' => 'IP-1', 'name' => 'Equiyeast 3 kg', 'pack_unit' => 'Pack', 'carton_qty' => 1, 'tax_pct' => '0.00', 'active' => 1]);
+        $this->assertDatabaseHas('products', ['sku' => 'IP-1', 'name' => 'Equiyeast 3 kg', 'tax_pct' => '0.00', 'active' => 1]);
+        // The sheet gives no carton size, so the product is packed in its pack unit alone.
+        $equiyeast = Product::query()->where('sku', 'IP-1')->firstOrFail();
+        $this->assertSame(['Pack'], $equiyeast->units->pluck('unit.name')->all());
+        $this->assertSame(1, $equiyeast->carton_qty);
         // The sheet's cost is 109.27, but the product's cost follows the latest receipt: purchase order MO-3 brought it in at 90.
         $this->assertSame('90.00', Product::query()->where('sku', 'IP-1')->value('pack_cost_price'));
-        $this->assertDatabaseHas('products', ['sku' => 'OT-1', 'name' => 'Delivery service', 'pack_unit' => 'Pack', 'pack_cost_price' => '0.00']);
+        $this->assertDatabaseHas('products', ['sku' => 'OT-1', 'name' => 'Delivery service', 'pack_cost_price' => '0.00']);
+        $this->assertSame('Pack', Product::query()->where('sku', 'OT-1')->firstOrFail()->packUnit?->name);
         $this->assertSame('Supplement', Product::query()->where('sku', 'IP-1')->firstOrFail()->category()->value('name'));
         $this->assertSame(2, ProductCategory::query()->count());
     }

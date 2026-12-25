@@ -3,15 +3,20 @@
 namespace Modules\Inventory\Imports;
 
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\Exceptions\ImportRowException;
 use Modules\Core\Imports\ImportDefinition;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
+use Modules\Inventory\Models\Unit;
+use Modules\Inventory\Services\ProductUnitService;
 use Modules\Purchasing\Models\Supplier;
 
 /**
  * Products are matched by SKU within the tenant. Category (by name or code)
- * and supplier (by name) must already exist.
+ * and supplier (by name) must already exist. A product's packaging is read from two columns: "Pack Unit" is its
+ * smallest unit (found by name in the company's units, or added) and "Carton Qty" how many of them make a carton;
+ * above one, the product gets a "Carton" unit holding that many, otherwise it is packed in the pack unit alone.
  *
  * Also reads the company's "Product Master Sheet" (Product Code, Product Name English, Category, Packaging,
  * Standard Cost, Tax Category, Active Status ...). That sheet is the source of its categories, so a category
@@ -158,15 +163,15 @@ class ProductImport extends ImportDefinition
                 ?? throw new ImportRowException('supplier', __('inventory.import.no_supplier', ['name' => $row['supplier']]));
         }
 
-        return $this->upsertRecord(
+        $match = ['tenant_id' => $tenantId, 'sku' => $row['sku']];
+
+        $status = $this->upsertRecord(
             Product::class,
-            ['tenant_id' => $tenantId, 'sku' => $row['sku']],
+            $match,
             [
                 'category_id' => $category->id,
                 'supplier_id' => $supplierId,
                 'name' => $row['name'],
-                'pack_unit' => $row['pack_unit'],
-                'carton_qty' => $row['carton_qty'],
                 'pack_cost_price' => $row['pack_cost_price'],
                 'pack_selling_price' => $row['pack_selling_price'],
                 'min_selling_price' => $row['min_selling_price'] ?? null,
@@ -178,6 +183,52 @@ class ProductImport extends ImportDefinition
             ],
             $updateExisting,
         );
+
+        if ($status === 'created' || $updateExisting) {
+            $status = $this->packageProduct(Product::query()->where($match)->firstOrFail(), $row, $status);
+        }
+
+        return $status;
+    }
+
+    /**
+     * Gives the product the packaging its row asks for. An existing product keeps its ladder unless the row changes
+     * it, and then the stock on hand is counted again in the new carton, as when its units are edited.
+     */
+    private function packageProduct(Product $product, array $row, string $status): string
+    {
+        $levels = [['unit_id' => $this->unitNamed($product->tenant_id, $row['pack_unit'])]];
+
+        if ((int) $row['carton_qty'] > 1) {
+            $levels[] = ['unit_id' => $this->unitNamed($product->tenant_id, $this->cartonUnitName($row['pack_unit'], (int) $row['carton_qty'])), 'contains' => (int) $row['carton_qty']];
+        }
+
+        $current = $product->units->map(fn ($level) => [$level->unit_id, $level->contains])->all();
+
+        if ($current === array_map(fn (array $level) => [$level['unit_id'], $level['contains'] ?? null], $levels)) {
+            return $status;
+        }
+
+        try {
+            app(ProductUnitService::class)->sync($product, $levels);
+        } catch (ValidationException $e) {
+            throw new ImportRowException('carton_qty', (string) collect($e->errors())->flatten()->first());
+        }
+
+        return $status === 'created' ? $status : 'updated';
+    }
+
+    /**
+     * A pack unit that is itself called "Carton" cannot hold the carton of it as well, so that carton is named for its size.
+     */
+    private function cartonUnitName(string $packUnit, int $cartonQty): string
+    {
+        return strcasecmp($packUnit, 'Carton') === 0 ? "Carton of {$cartonQty}" : 'Carton';
+    }
+
+    private function unitNamed(string $tenantId, string $name): string
+    {
+        return Unit::query()->firstOrCreate(['tenant_id' => $tenantId, 'name' => $name])->id;
     }
 
     public function module(): string

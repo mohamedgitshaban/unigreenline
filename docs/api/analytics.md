@@ -93,7 +93,7 @@ Excludes exhausted batches (`qty_cartons = 0`).
   the business day (Cairo), not the server's.
 
 ```json
-{ "data": [ { "batch_id": "01m...", "product_id": "01m...", "product_name": "...", "warehouse_id": "01m...", "warehouse_name": "...", "batch_no": "...", "exp_date": "2026-12-20", "qty_cartons": 100, "days_left": 91 } ] }
+{ "data": [ { "batch_id": "01m...", "product": { "id": "01m...", "name": "...", "sku": "..." }, "warehouse": { "id": "01m...", "name": "..." }, "batch_no": "...", "exp_date": "2026-12-20", "qty_cartons": 100, "days_left": 91 } ] }
 ```
 
 ## `GET /api/v1/analytics/stock`

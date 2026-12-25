@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -24,7 +25,10 @@ return new class extends Migration
                     ->value('cost_per_carton');
 
                 if ($cost !== null) {
-                    DB::table('products')->where('id', $product->id)->update(['pack_cost_price' => round((float) $cost / max(1, $product->carton_qty), 2)]);
+                    // The carton size was a column of the product then; it is now the largest of its units.
+                    $cartonQty = Schema::hasColumn('products', 'carton_qty') ? $product->carton_qty : DB::table('product_units')->where('product_id', $product->id)->max('base_qty');
+
+                    DB::table('products')->where('id', $product->id)->update(['pack_cost_price' => round((float) $cost / max(1, (int) $cartonQty), 2)]);
                 }
             }
         });

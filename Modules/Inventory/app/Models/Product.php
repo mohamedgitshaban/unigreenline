@@ -9,13 +9,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Tenant;
 use Modules\Inventory\Database\Factories\ProductFactory;
 use Modules\Purchasing\Models\Supplier;
 
 #[Fillable([
-    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku', 'pack_unit', 'pack_unit_id',
-    'carton_qty', 'pack_cost_price', 'pack_selling_price', 'min_selling_price', 'discount_pct', 'tax_pct',
+    'tenant_id', 'category_id', 'supplier_id', 'name', 'sku',
+    'pack_cost_price', 'pack_selling_price', 'min_selling_price', 'discount_pct', 'tax_pct',
     'min_stock_cartons', 'reorder_level', 'lead_time_days', 'active',
 ])]
 class Product extends Model
@@ -23,6 +25,9 @@ class Product extends Model
     use HasFactory, HasUlids;
 
     protected $appends = ['cost_price', 'selling_price'];
+
+    /** The carton size and the pack unit both come from the packaging ladder, so it always travels with the product. */
+    protected $with = ['units'];
 
     /** Mirrors this table's DB-level defaults — see CRM's Customer model for why. */
     protected $attributes = [
@@ -44,29 +49,12 @@ class Product extends Model
             if (! $product->exists || $product->isDirty('supplier_id')) {
                 $product->brand = $product->supplier_id === null ? null : Supplier::query()->whereKey($product->supplier_id)->value('name');
             }
-
-            $product->syncPackUnit();
         });
-    }
-
-    /**
-     * The pack unit is one of the company's units, and `pack_unit` keeps its name beside it. Whichever of the two was
-     * just set wins: a unit id copies its name onto the product; a bare name (imports, seeders) finds the company's
-     * unit of that name, or adds it.
-     */
-    private function syncPackUnit(): void
-    {
-        if ($this->pack_unit_id !== null && ($this->isDirty('pack_unit_id') || ! $this->exists)) {
-            $this->pack_unit = Unit::query()->whereKey($this->pack_unit_id)->value('name') ?? $this->pack_unit;
-        } elseif (filled($this->pack_unit) && ($this->pack_unit_id === null || $this->isDirty('pack_unit'))) {
-            $this->pack_unit_id = Unit::query()->firstOrCreate(['tenant_id' => $this->tenant_id, 'name' => $this->pack_unit])->id;
-        }
     }
 
     protected function casts(): array
     {
         return [
-            'carton_qty' => 'integer',
             'pack_cost_price' => 'decimal:2',
             'pack_selling_price' => 'decimal:2',
             'min_selling_price' => 'decimal:2',
@@ -97,11 +85,30 @@ class Product extends Model
     }
 
     /**
-     * The unit the product's pack price is for — the smallest unit a customer can buy.
+     * Base units in the product's largest unit — its stock unit, the carton. A product packed in one unit only has
+     * cartons of one.
      */
-    public function packUnit(): BelongsTo
+    protected function cartonQty(): Attribute
     {
-        return $this->belongsTo(Unit::class, 'pack_unit_id');
+        return Attribute::get(fn () => max(1, (int) $this->units->max('base_qty')));
+    }
+
+    /**
+     * The unit the product's pack price is for: the smallest unit in its ladder, the one a customer can buy least of.
+     * Read it through `units.unit` when many products are listed.
+     */
+    protected function packUnit(): Attribute
+    {
+        return Attribute::get(fn () => $this->units->first()?->unit);
+    }
+
+    /**
+     * Each product's carton size, for queries that join it as a table (`joinSub(Product::cartonSizes(), 'pc', ...)`)
+     * and read `COALESCE(pc.carton_qty, 1)`: the same figure as `carton_qty`, worked out in SQL.
+     */
+    public static function cartonSizes(): QueryBuilder
+    {
+        return DB::table('product_units')->select('product_id')->selectRaw('MAX(base_qty) as carton_qty')->groupBy('product_id');
     }
 
     /**

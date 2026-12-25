@@ -24,6 +24,8 @@ class ProductBrandTest extends TestCase
 
     private Unit $vial;
 
+    private Unit $carton;
+
     private ProductCategory $category;
 
     protected function setUp(): void
@@ -34,6 +36,7 @@ class ProductBrandTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->category = ProductCategory::factory()->recycle($this->tenant)->create();
         $this->vial = Unit::factory()->recycle($this->tenant)->create(['name' => 'Vial']);
+        $this->carton = Unit::factory()->recycle($this->tenant)->create(['name' => 'Carton']);
         $user = User::factory()->recycle($this->tenant)->create();
         $user->assignRole('Warehouse Manager');
         Sanctum::actingAs($user);
@@ -86,8 +89,7 @@ class ProductBrandTest extends TestCase
         return $overrides + [
             'category_id' => $this->category->id,
             'name' => 'Product',
-            'pack_unit' => $this->vial->id,
-            'carton_qty' => 10,
+            'units' => [['unit_id' => $this->vial->id], ['unit_id' => $this->carton->id, 'contains' => 10]],
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
         ];

@@ -33,14 +33,12 @@ class StoreProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             // Left out, the next free code (PRD-00001 …) is assigned.
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('products')->where('tenant_id', $tenantId)],
-            // One of the company's units (GET /units): what the pack price is for. Left out with `units`, the smallest unit is it.
-            'pack_unit' => ['required_without:units', 'nullable', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
-            'carton_qty' => ['required_without:units', 'integer', 'min:1'],
             'pack_cost_price' => ['required', 'numeric', 'min:0'],
             'pack_selling_price' => ['required', 'numeric', 'min:0'],
             'min_selling_price' => ['nullable', 'numeric', 'min:0'],
-            // Smallest unit first; every larger unit says how many of the previous one it holds.
-            'units' => ['sometimes', 'array', 'min:1', 'max:6'],
+            // Smallest unit first; every larger unit says how many of the previous one it holds. One unit is enough: the
+            // smallest is what the pack price is for, the largest is the carton stock is counted in.
+            'units' => ['required', 'array', 'min:1', 'max:6'],
             'units.*.unit_id' => ['required', 'string', 'distinct', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'units.*.contains' => ['nullable', 'integer', 'min:2', 'max:100000'],
             'discount_pct' => ['sometimes', 'numeric', 'min:0', 'max:100'],

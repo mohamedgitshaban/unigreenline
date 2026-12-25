@@ -317,3 +317,94 @@ Covers commit `017b9dc` (everything above covers the branch up to and including 
 - Customer credit from returns on paid invoices can be seen but **not applied to a later invoice or refunded** yet.
 - The return response does not report how much became customer credit; if the screen should say so, the API needs a field.
 - Old brand text was overwritten with supplier names and cannot be recovered.
+
+---
+
+## 20. Product units: one endpoint for the unit list, single vs multi-unit, and stock that follows a unit change
+
+**Why:** a product may be packed in one unit (a bottle) or several (packet → package → carton). Screens need one place to ask "which units can I use for this product?", and editing a product's units must not silently change what the stock on the shelf means.
+Deploy: one migration (`qty_packs` on `purchase_order_lines`, default 0). No new permission. This is the unit work that §0 said to leave alone; the field-by-field detail is in [inventory.md](./inventory.md#units--product-packaging--new).
+
+### API changes
+- **New `GET /api/v1/products/{id}/units`** (`products.view`; **404** for another company's product). Every unit of the product, smallest first:
+  ```json
+  { "data": [
+      { "unit_id": "01m...", "name": "Packet",  "contains": null, "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" },
+      { "unit_id": "01m...", "name": "Package", "contains": 10,   "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
+      { "unit_id": "01m...", "name": "Carton",  "contains": 3,    "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" } ],
+    "meta": { "multi_unit": true, "carton_qty": 30 } }
+  ```
+  One entry (`meta.multi_unit: false`) = single-unit product. A product with no units set up yet lists its pack unit as the only entry, and that `unit_id` is now accepted on purchase-order and sales-order lines (it used to be **422** on `lines.N.unit_id`).
+- **Single vs multi-unit** is just the length of the `units` array you send on `POST/PUT /products`: one entry = single-unit (`carton_qty` becomes 1), two or more = multi-unit. Either can be edited into the other. When `units` is sent, `carton_qty` in the same request is ignored (it is derived).
+- **`PUT /products/{id}` with `units` now re-counts the stock already in the warehouses.** The packs on hand never change, only how they split into cartons and loose packs. Example: 100 packets on a single-unit product that gains *Carton = 30 packets* become **3 cartons + 10 loose packets**; a batch's `cost_per_carton` follows the new carton size, so stock value stays the same. Adding a unit *between* existing ones (carton size unchanged) changes nothing in stock. Each batch gets one stock-ledger movement with `type: "unit_change"`.
+- **New 422** on `units` when the carton size would change while the product has **reserved stock** or a **purchase order that has not been received** (and is not cancelled). The message is localised (en/ar): `The carton size cannot change while this product has reserved stock or a purchase order that has not been received yet. Finish or cancel those first.` Nothing is saved.
+
+### Front-end to do
+- **MUST** Purchase-order lines and sales-order lines: fill the unit dropdown from `GET /products/{id}/units` when a product is picked (refetch after a product is edited). Do not build it from `carton_qty` or from a stale product row.
+- **MUST** `meta.multi_unit === false`: no unit picker (a read-only label is fine); send that one `unit_id` and let the quantity be in that unit. `true`: show the picker.
+- **MUST** Product edit form: show the **422 on `units`** under the units editor and keep the user's edits.
+- **MUST** After a successful `PUT /products/{id}` that sent `units`, refetch anything showing that product's stock (batches, availability, warehouse stock): `qty_cartons`, `qty_packs` and `cost_per_carton` of its batches changed.
+- **SHOULD** Default the unit to the `is_stock_unit` entry on purchase lines and to the `is_base_unit` entry on sales lines (our suggestion, not a rule).
+- **SHOULD** Before saving a unit change on a product that has stock, ask for confirmation with a preview: take `total_available_base_units` from `GET /products/{id}/availability` and split it by the new carton size (product of the `contains` values after the first level), e.g. "100 packets → 3 cartons + 10 packets". Only when the carton size actually changes.
+- **SHOULD** Product form: a single-unit product is **one** `units` entry with no `contains` (existing rules: `units.0.contains` must be empty; every later level needs `contains` ≥ 2). Don't force a second level.
+- **SHOULD** Stock-ledger screens: add a label/icon for the new movement `type: "unit_change"` ("Packaging units changed (stock counted again)").
+
+---
+
+## 21. Purchase orders: any quantity in any unit; the remainder is loose packs
+
+**Why:** buying 45 packets of a 30-packet carton used to be refused. Now it is accepted and stock goes in as **1 carton + 15 loose packets**.
+
+### API changes
+- `POST/PUT /purchase-orders`, lines in a unit (`unit_id` + `qty` + `cost_per_unit`): `qty` **no longer has to make whole cartons**. 45 packets (carton = 30) → `qty_cartons: 1`, `qty_packs: 15`; 7 packets → `qty_cartons: 0`, `qty_packs: 7`. The old **422 on `lines.N.qty`** ("not a whole number of cartons") is gone for purchase orders. An unknown unit is still **422 on `lines.N.unit_id`**.
+- **New field `qty_packs`** (integer, always fewer than the product's `carton_qty`, `0` on carton-form lines) on every line of `GET /purchase-orders/{id}/lines` (create/update return the order with `lines_count`; read the lines from that endpoint).
+- `total` is unchanged (`qty × cost_per_unit`); `cost_per_carton` is the line total spread over its packs. If a line with loose packs is priced **per carton** (`PUT /purchase-orders/{id}/pricing`), the total is `(qty_cartons + qty_packs / carton_qty) × cost_per_carton`, rounded to 2 decimals.
+- **Receive** (`POST /purchase-orders/{id}/receive`): request unchanged. The batch gets `qty_cartons` **and** `qty_packs`; if the same batch number already holds loose packs, they add up and roll over into a carton when they reach one (20 + 15 loose on a 30-carton → 1 carton + 5 loose). `free_gifts[].qty` with a `unit_id` follows the same rule, and the gift rows on the order's detail already carry `qty_packs`.
+- Printed purchase order (`/print`): the quantity column reads `10`, `1 + 15 packs` or `7 packs`.
+- Unchanged: carton-form lines (`qty_cartons` ≥ 1 + `cost_per_carton`), the receipt payload, order totals, tax and the journal entry.
+
+### Front-end to do
+- **MUST** Remove any client-side "quantity must be a whole number of cartons" check on purchase lines.
+- **MUST** Show a line's quantity as cartons **plus** packs, and treat `qty_cartons: 0` as valid (a line can be loose packs only): `10`, `1 carton + 15 packs`, `7 packs`.
+- **MUST** Never compute a line total as `qty_cartons × cost_per_carton`; it is wrong once there are loose packs. Show `total`; for unit lines show `unit_qty × cost_per_unit`.
+- **SHOULD** Pricing screen: for lines that have a `unit_id`, offer the `cost_per_unit` input (it already exists) rather than `cost_per_carton`. If you keep `cost_per_carton`, use the formula above for the live total.
+- **SHOULD** Receive form and batch screens: show the received quantity as cartons + loose packs, for the paid lines and the free gifts.
+
+---
+
+## 22. Sales orders: no API change
+
+- The warehouse is **still optional**: a line (or the order) that names none is taken from an active warehouse that holds the stock; one that names a warehouse draws **only** from it (a shortage there is a **422** even if another warehouse has stock). Nothing to change.
+- **SHOULD** Use the unit list from §20 for the line's `unit_id`. A product with no units set up can now be sold by its pack unit.
+
+---
+
+## 23. Suggested order of work (part 3)
+1. `GET /products/{id}/units` and the unit pickers on purchase and sales lines (§20).
+2. Purchase line display: cartons + packs, drop the whole-carton check, stop computing totals (§21).
+3. Product edit: handle the 422 on `units`, refetch stock, confirmation preview (§20).
+4. Ledger label for `unit_change`; receive/batch screens showing loose packs.
+
+## 24. Open points for the product owner (part 3)
+- "Expected cartons" figures (warehouse activity, inventory flow dashboard, reorder suggestions) add up only the **whole cartons** of open purchase-order lines; loose packs are not counted yet.
+- When a carton size changes, documents that count in plain "Carton" and are still open (undelivered sales orders, stock requests, BOM / production lines) keep their number but now mean the new carton. The API only blocks the change for reserved stock and unreceived purchase orders.
+- Changing `carton_qty` directly, without `units`, does not re-count stock. The screens should always send `units`.
+
+---
+
+## 25. Products: packaging is only `units` — `pack_unit` and `carton_qty` are no longer sent
+
+**Why:** a product's pack unit and carton size were stored twice, once on the product and once in its `units`. The product columns are gone; `units` is the only source.
+
+### API changes
+- `POST /products`: **`units` is now required** (at least one entry, smallest unit first, each larger unit with `contains`). `pack_unit` and `carton_qty` are **no longer accepted** (ignored if sent).
+- A product packed in **one unit only** is valid: `units: [{ "unit_id": "..." }]`. Its `carton_qty` is `1` and the one unit is both the pack unit and the stock unit.
+- `PUT /products/{id}`: send `units` to change the packaging (replaces the ladder, stock is re-counted as in §20). `pack_unit` and `carton_qty` are ignored. Leave `units` out to keep the current ladder.
+- Responses are unchanged: `pack_unit` (`{ id, name, active }`) and `carton_qty` are still returned on every product, **read-only**: the first unit and the `base_qty` of the last unit.
+- Product import sheet: the `Pack Unit` and `Carton Qty` columns stay. They now build the units: the pack unit, plus a `Carton` unit holding `Carton Qty` of it when that is above 1.
+- Existing products were converted by the migration (their pack unit, plus a `Carton` unit when `carton_qty` was above 1). No quantity changed.
+
+### Front-end to do
+- **MUST** Product create form: send `units` instead of `pack_unit` + `carton_qty`. For a plain product send one entry; for a carton of N, send the pack unit then the carton unit with `contains: N`.
+- **MUST** Product edit form: stop sending `pack_unit` and `carton_qty`; to change either, send the whole `units` ladder.
+- **SHOULD** Show `pack_unit` and `carton_qty` as read-only text on the product screen.

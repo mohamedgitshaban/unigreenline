@@ -5,6 +5,7 @@ namespace Modules\Inventory\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Tenant;
+use Modules\Inventory\Models\Product;
 
 /**
  * Compares what each batch holds with what its stock movements add up to, in packs (a carton is `carton_qty` packs,
@@ -27,12 +28,13 @@ class ReconcileBatchBalances extends Command
             $batches = DB::table('inventory_batches as b')
                 ->join('products as p', 'p.id', '=', 'b.product_id')
                 ->join('warehouses as w', 'w.id', '=', 'b.warehouse_id')
+                ->leftJoinSub(Product::cartonSizes(), 'sizes', 'sizes.product_id', '=', 'p.id')
                 ->leftJoin('stock_movements as m', 'm.batch_id', '=', 'b.id')
                 ->where('b.tenant_id', $tenant->id)
-                ->groupBy('b.id', 'b.batch_no', 'b.qty_cartons', 'b.qty_packs', 'p.name', 'p.carton_qty', 'w.name')
-                ->selectRaw('b.id, b.batch_no, p.name as product, w.name as warehouse, p.carton_qty,
-                    b.qty_cartons * p.carton_qty + b.qty_packs as held,
-                    coalesce(sum(m.qty_cartons), 0) * p.carton_qty + coalesce(sum(m.qty_packs), 0) as moved')
+                ->groupBy('b.id', 'b.batch_no', 'b.qty_cartons', 'b.qty_packs', 'p.name', 'sizes.carton_qty', 'w.name')
+                ->selectRaw('b.id, b.batch_no, p.name as product, w.name as warehouse,
+                    b.qty_cartons * coalesce(sizes.carton_qty, 1) + b.qty_packs as held,
+                    coalesce(sum(m.qty_cartons), 0) * coalesce(sizes.carton_qty, 1) + coalesce(sum(m.qty_packs), 0) as moved')
                 ->havingRaw('held <> moved')
                 ->orderBy('p.name')->orderBy('b.batch_no')
                 ->get();

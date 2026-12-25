@@ -31,7 +31,7 @@ class ProductController extends Controller
 {
     use Exportable, Filterable, ImportsSpreadsheets, ManagesRecords, ServesLookups, Sortable;
 
-    private const RELATIONS = ['category', 'supplier', 'packUnit', 'units.unit'];
+    private const RELATIONS = ['category', 'supplier', 'units.unit'];
 
     private const BATCH_RELATIONS = [
         'warehouse',
@@ -66,7 +66,7 @@ class ProductController extends Controller
         if ($export = $this->exportIfRequested(
             $request, $query,
             ['ID', 'SKU', 'Name', 'Brand', 'Pack Unit', 'Carton Qty', 'Cost Price', 'Selling Price', 'Tax %', 'Active'],
-            fn (Product $p) => [$p->id, $p->sku, $p->name, $p->brand, $p->pack_unit, $p->carton_qty, $p->cost_price, $p->selling_price, $p->tax_pct, $p->active ? 'Yes' : 'No'],
+            fn (Product $p) => [$p->id, $p->sku, $p->name, $p->brand, $p->packUnit?->name, $p->carton_qty, $p->cost_price, $p->selling_price, $p->tax_pct, $p->active ? 'Yes' : 'No'],
             'products',
         )) {
             return $export;
@@ -130,26 +130,16 @@ class ProductController extends Controller
     {
         $data = $request->validated();
         $data['tenant_id'] = $request->user()->tenant_id;
-        $levels = $data['units'] ?? null;
+        $levels = $data['units'];
         $openingStock = $data['opening_stock'] ?? null;
         unset($data['units'], $data['opening_stock']);
 
-        // `pack_unit` is sent as the id of one of the company's units; the product keeps it as `pack_unit_id`.
-        $data['pack_unit_id'] = $data['pack_unit'] ?? $levels[0]['unit_id'] ?? null;
-        unset($data['pack_unit']);
-
         $data['sku'] = filled($data['sku'] ?? null) ? $data['sku'] : $this->codes->next($data['tenant_id']);
-
-        if ($levels !== null) {
-            $data['carton_qty'] = $this->productUnits->cartonQty($levels);
-        }
 
         $product = DB::transaction(function () use ($data, $levels, $openingStock, $request) {
             $product = Product::create($data);
 
-            if ($levels !== null) {
-                $this->productUnits->sync($product, $levels);
-            }
+            $this->productUnits->sync($product, $levels);
 
             if ($openingStock !== null) {
                 $this->receipts->receive(
@@ -182,16 +172,6 @@ class ProductController extends Controller
         $data = $request->validated();
         $levels = $data['units'] ?? null;
         unset($data['units']);
-
-        // The carton size comes from the units when they are sent; the stock is counted again from the size it had.
-        if ($levels !== null) {
-            unset($data['carton_qty']);
-        }
-
-        if (array_key_exists('pack_unit', $data)) {
-            $data['pack_unit_id'] = $data['pack_unit'];
-            unset($data['pack_unit']);
-        }
 
         $prevValues = $product->only(array_keys($data));
 
@@ -256,7 +236,7 @@ class ProductController extends Controller
     public function availability(Request $request, string $id)
     {
         $product = Product::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
-        $cartonQty = max(1, (int) $product->carton_qty);
+        $cartonQty = $product->carton_qty;
 
         // Cartons nobody has reserved. Free-gift batches are counted on their own: only gift lines can take them.
         $free = 'GREATEST(inventory_batches.qty_cartons - inventory_batches.reserved_cartons, 0)';

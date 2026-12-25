@@ -32,6 +32,8 @@ class ProductSetupTest extends TestCase
 
     private Unit $vial;
 
+    private Unit $carton;
+
     private Warehouse $warehouse;
 
     private User $user;
@@ -44,6 +46,7 @@ class ProductSetupTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->category = ProductCategory::factory()->recycle($this->tenant)->create();
         $this->vial = Unit::factory()->recycle($this->tenant)->create(['name' => 'Vial']);
+        $this->carton = Unit::factory()->recycle($this->tenant)->create(['name' => 'Carton']);
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
         $this->user = User::factory()->recycle($this->tenant)->create();
         $this->user->assignRole('Warehouse Manager');
@@ -145,8 +148,7 @@ class ProductSetupTest extends TestCase
         return $this->postJson('/api/v1/products', $overrides + [
             'category_id' => $this->category->id,
             'name' => 'Product',
-            'pack_unit' => $this->vial->id,
-            'carton_qty' => 10,
+            'units' => [['unit_id' => $this->vial->id], ['unit_id' => $this->carton->id, 'contains' => 10]],
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
         ]);

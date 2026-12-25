@@ -7,7 +7,9 @@ use Modules\Core\Models\Tenant;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
+use Modules\Inventory\Models\Unit;
 use Modules\Inventory\Models\Warehouse;
+use Modules\Inventory\Services\ProductUnitService;
 
 /**
  * The spec points at the prototype's `002_seed.sql` for exact pack/carton
@@ -72,7 +74,7 @@ class ProductSeeder extends Seeder
         ],
     ];
 
-    public function run(): void
+    public function run(ProductUnitService $units): void
     {
         $tenant = Tenant::query()->where('slug', 'vetpharma')->firstOrFail();
         $warehouses = Warehouse::query()->where('tenant_id', $tenant->id)->get()->keyBy('name');
@@ -85,8 +87,6 @@ class ProductSeeder extends Seeder
                 [
                     'category_id' => $category->id,
                     'name' => $data['name'],
-                    'pack_unit' => $data['pack_unit'],
-                    'carton_qty' => $data['carton_qty'],
                     'pack_cost_price' => $data['pack_cost_price'],
                     'pack_selling_price' => $data['pack_selling_price'],
                     'tax_pct' => 14,
@@ -95,6 +95,13 @@ class ProductSeeder extends Seeder
                     'active' => true,
                 ]
             );
+
+            if ($product->wasRecentlyCreated) {
+                $units->sync($product, [
+                    ['unit_id' => Unit::query()->firstOrCreate(['tenant_id' => $tenant->id, 'name' => $data['pack_unit']])->id],
+                    ['unit_id' => Unit::query()->firstOrCreate(['tenant_id' => $tenant->id, 'name' => 'Carton'])->id, 'contains' => $data['carton_qty']],
+                ]);
+            }
 
             foreach ($data['batches'] as $index => $batch) {
                 $warehouse = $warehouses[$batch['warehouse']];

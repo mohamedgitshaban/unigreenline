@@ -11,27 +11,19 @@ use Modules\Inventory\Support\BatchQuantity;
 /**
  * Converts between a product's packaging units. Every quantity is counted
  * in the product's smallest unit ("base units"); stock lives in the largest
- * unit (the carton, `carton_qty` base units). A product with no explicit
- * ladder is treated as Pack (1) → Carton (carton_qty), as before units existed.
+ * unit (the carton, `carton_qty` base units). Every product has a ladder; one
+ * packed in a single unit has just that unit, worth one base unit.
  */
 class UnitConverter
 {
     /**
-     * Every unit the product can be bought, stocked and sold in, smallest first. A product that has no packaging
-     * ladder yet still has one unit: its pack unit, worth one base unit.
+     * Every unit the product can be bought, stocked and sold in, smallest first.
      *
      * @return Collection<int, ProductUnit>
      */
     public function levels(Product $product): Collection
     {
-        if ($product->units->isNotEmpty() || $product->pack_unit_id === null) {
-            return $product->units;
-        }
-
-        $level = new ProductUnit(['unit_id' => $product->pack_unit_id, 'position' => 0, 'contains' => null, 'base_qty' => 1]);
-        $level->setRelation('unit', $product->packUnit);
-
-        return new Collection([$level]);
+        return $product->units;
     }
 
     /**

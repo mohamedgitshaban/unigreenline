@@ -312,7 +312,7 @@ class FefoStockService
      */
     private function cartonQty(string $productId): int
     {
-        return max(1, (int) DB::table('products')->where('id', $productId)->value('carton_qty'));
+        return max(1, (int) DB::table('product_units')->where('product_id', $productId)->max('base_qty'));
     }
 
     /**

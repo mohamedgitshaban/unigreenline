@@ -14,8 +14,9 @@ use Modules\Inventory\Support\StockMovementContext;
  * Writes a product's packaging ladder. The client sends it smallest unit
  * first, each larger unit saying how many of the previous one it holds —
  * "Packet; Package contains 10; Carton contains 3" — and base quantities are
- * derived by multiplying up (1, 10, 30). The largest unit is the stock unit,
- * so the product's carton_qty becomes its base quantity.
+ * derived by multiplying up (1, 10, 30). The smallest unit is the product's pack unit
+ * and the largest is its stock unit, so the product's carton size is the largest base quantity.
+ * A product packed in one unit has just that unit, and cartons of one.
  *
  * Changing the ladder may change the carton size. Stock already on the shelf is then counted again in the new
  * size — the packs on hand never change, only how they split into cartons and loose packs (100 single packets
@@ -33,9 +34,10 @@ class ProductUnitService
     public function sync(Product $product, array $levels): void
     {
         DB::transaction(function () use ($product, $levels) {
-            $previousCartonQty = (int) $product->carton_qty;
+            $previousCartonQty = $product->carton_qty;
             $newCartonQty = $this->cartonQty($levels);
-            $recountedWarehouses = $previousCartonQty === $newCartonQty ? [] : $this->recountStock($product, $previousCartonQty, $newCartonQty);
+            $hadLadder = $product->units->isNotEmpty();
+            $recountedWarehouses = ! $hadLadder || $previousCartonQty === $newCartonQty ? [] : $this->recountStock($product, $previousCartonQty, $newCartonQty);
 
             $product->units()->delete();
 
@@ -52,7 +54,6 @@ class ProductUnitService
                 ]);
             }
 
-            $product->update(['carton_qty' => $base]);
             $product->unsetRelation('units');
 
             Warehouse::query()->whereIn('id', $recountedWarehouses)->get()->each->recalculateStockValue();

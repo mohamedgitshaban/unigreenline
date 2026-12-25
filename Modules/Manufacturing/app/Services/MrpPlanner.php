@@ -204,12 +204,13 @@ class MrpPlanner
     {
         $demand = [];
 
-        $cartons = 'CASE WHEN l.base_qty IS NOT NULL THEN CEIL((l.qty + l.free_qty) * l.base_qty / p.carton_qty) '
-            ."WHEN l.unit = 'Carton' THEN l.qty + l.free_qty ELSE CEIL((l.qty + l.free_qty) / p.carton_qty) END";
+        $cartons = 'CASE WHEN l.base_qty IS NOT NULL THEN CEIL((l.qty + l.free_qty) * l.base_qty / COALESCE(sizes.carton_qty, 1)) '
+            ."WHEN l.unit = 'Carton' THEN l.qty + l.free_qty ELSE CEIL((l.qty + l.free_qty) / COALESCE(sizes.carton_qty, 1)) END";
 
         DB::table('sales_order_lines as l')
             ->join('sales_orders as o', 'o.id', '=', 'l.so_id')
             ->join('products as p', 'p.id', '=', 'l.product_id')
+            ->leftJoinSub(Product::cartonSizes(), 'sizes', 'sizes.product_id', '=', 'p.id')
             ->where('o.tenant_id', $tenantId)
             ->whereIn('o.status', ['draft', 'picking'])
             ->where('o.stock_deducted', false)

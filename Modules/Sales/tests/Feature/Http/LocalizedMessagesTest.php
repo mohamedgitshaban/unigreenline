@@ -71,18 +71,18 @@ class LocalizedMessagesTest extends TestCase
     public function test_returns_422_with_the_minimum_price_message_in_each_language(): void
     {
         $this->customer->update(['credit_limit' => 100000, 'balance' => 0]);
-        $this->product->update(['min_selling_price' => 8, 'carton_qty' => 30]);
+        $this->product->update(['min_selling_price' => 8]);
         // Only an administrator may send a price other than the list price, so the floor is tried as one.
         $this->actingAsRole('Administrator');
         $lines = [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 1]];
 
         $this->postOrder([], ['lines' => $lines])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['lines.0.unit_price' => 'The price after discount cannot be below the minimum selling price of 240 for this unit.']);
+            ->assertJsonValidationErrors(['lines.0.unit_price' => 'The price after discount cannot be below the minimum selling price of 80 for this unit.']);
 
         $this->postOrder(['Accept-Language' => 'ar'], ['lines' => $lines])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['lines.0.unit_price' => 'لا يمكن أن يقل السعر بعد الخصم عن الحد الأدنى لسعر البيع وهو 240 لهذه الوحدة.']);
+            ->assertJsonValidationErrors(['lines.0.unit_price' => 'لا يمكن أن يقل السعر بعد الخصم عن الحد الأدنى لسعر البيع وهو 80 لهذه الوحدة.']);
     }
 
     public function test_returns_422_with_the_required_field_message_and_field_name_in_arabic(): void

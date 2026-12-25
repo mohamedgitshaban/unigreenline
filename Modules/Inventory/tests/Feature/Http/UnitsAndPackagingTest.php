@@ -7,12 +7,9 @@ use Laravel\Sanctum\Sanctum;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
-use Modules\Inventory\Database\Seeders\ProductUnitSeeder;
 use Modules\Inventory\Database\Seeders\UnitSeeder;
 use Modules\Inventory\Models\InventoryBatch;
-use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\ProductCategory;
-use Modules\Inventory\Models\ProductUnit;
 use Modules\Inventory\Models\Unit;
 use Tests\TestCase;
 
@@ -138,23 +135,14 @@ class UnitsAndPackagingTest extends TestCase
         $this->putJson("/api/v1/products/{$id}", ['min_selling_price' => 11])->assertUnprocessable();
     }
 
-    public function test_seeders_add_the_standard_units_and_give_existing_products_a_carton_ladder(): void
+    public function test_the_unit_seeder_adds_the_standard_units_and_can_be_run_again(): void
     {
         Unit::query()->delete();
-        $product = Product::factory()->recycle($this->tenant)->create(['carton_qty' => 24]);
-        Product::factory()->recycle($this->tenant)->create(['carton_qty' => 1]);
 
         $this->seed(UnitSeeder::class);
-        $this->seed(ProductUnitSeeder::class);
         $this->seed(UnitSeeder::class);
-        $this->seed(ProductUnitSeeder::class);
 
-        // The two products' own pack unit is a unit of the company too.
-        $this->assertSame(['Bottle', 'Carton', 'Package', 'Packet', 'Vial 100ml'], Unit::query()->orderBy('name')->pluck('name')->all());
-        $levels = $product->units()->with('unit')->get();
-        $this->assertSame(['Packet', 'Carton'], $levels->pluck('unit.name')->all());
-        $this->assertSame([1, 24], $levels->pluck('base_qty')->all());
-        $this->assertSame(2, ProductUnit::query()->count());
+        $this->assertSame(['Bottle', 'Carton', 'Package', 'Packet'], Unit::query()->orderBy('name')->pluck('name')->all());
     }
 
     /**
