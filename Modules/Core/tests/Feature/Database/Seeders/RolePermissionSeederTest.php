@@ -5,6 +5,7 @@ namespace Modules\Core\Tests\Feature\Database\Seeders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Support\PermissionCatalogue;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -51,10 +52,7 @@ class RolePermissionSeederTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        // Chat is talking to colleagues, not changing business records, so every role has it, auditors included.
-        $chat = PermissionCatalogue::all()->where('module', 'chat')->keys()->all();
-
-        $actions = collect($this->permissionsOf('Auditor'))->diff($chat)->map(fn (string $name) => explode('.', $name, 2)[1])->unique()->sort()->values()->all();
+        $actions = collect($this->permissionsOf('Auditor'))->map(fn (string $name) => explode('.', $name, 2)[1])->unique()->sort()->values()->all();
 
         $this->assertSame(['export', 'verify', 'view'], array_values(array_diff($actions, ['availability', 'lifecycle', 'costs', 'history', 'schedule', 'traceability', 'due', 'forecast', 'incoming', 'movements', 'outgoing', 'overview', 'preview', 'summary', 'cost-summary', 'resume'])));
         $this->assertContains('products.view', $this->permissionsOf('Auditor'));
@@ -127,8 +125,29 @@ class RolePermissionSeederTest extends TestCase
         $this->assertSame(['Administrator'], $holders);
     }
 
-    public function test_hr_manager_runs_people_and_payroll_and_the_employee_role_is_self_service_only(): void
+    public function test_hr_and_chat_permissions_are_not_seeded_and_the_roles_built_on_them_are_left_empty(): void
     {
+        $this->seed(RolePermissionSeeder::class);
+
+        $retired = PermissionCatalogue::retiredNames();
+
+        $this->assertCount(118, $retired);
+        $this->assertSame(0, Permission::query()->whereIn('name', $retired)->count());
+        $this->assertSame([], PermissionCatalogue::all()->whereIn('module', ['hr', 'chat'])->keys()->all());
+
+        foreach (RolePermissionSeeder::expandedRoles() as $role => $permissions) {
+            $this->assertSame([], array_values(array_intersect($permissions, $retired)), "{$role} still gets a retired permission");
+        }
+
+        $this->assertSame([], $this->permissionsOf('HR Manager'));
+        $this->assertSame([], $this->permissionsOf('Employee'));
+        $this->assertNotContains('payroll-runs.view', $this->permissionsOf('Accountant'));
+        $this->assertNotContains('conversations.view', $this->permissionsOf('Sales Rep'));
+    }
+
+    public function test_switching_hr_and_chat_back_on_restores_the_roles_built_on_them(): void
+    {
+        config(['core.retired_permission_groups' => []]);
         $this->seed(RolePermissionSeeder::class);
 
         $hr = $this->permissionsOf('HR Manager');
@@ -146,6 +165,8 @@ class RolePermissionSeederTest extends TestCase
         foreach (['employees.view', 'leave-requests.approve', 'payroll-runs.view', 'attendances.create'] as $withheld) {
             $this->assertNotContains($withheld, $employee);
         }
+
+        $this->assertContains('conversations.view', $this->permissionsOf('Sales Rep'));
     }
 
     /**

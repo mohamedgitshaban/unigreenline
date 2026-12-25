@@ -76,7 +76,7 @@ Figures are limited to what the caller may see: a team-scoped manager sees their
 | | `assets` (`fixed-assets.view`) | `assets_on_books`, `assets_cost`, `assets_book_value`, `depreciation_period`, `depreciation_due` | `book_value_by_category`, `depreciation_forecast` |
 | | `loans` (`loans.view`) | `loans_borrowed`, `loans_granted`, `loan_interest`, `loan_due_30_days`, `loan_overdue` | `loans_by_balance`; `upcoming_installments` |
 | **expenses** | `expenses` (`expenses.view`) | `expenses_total`, `expenses_count`, `expenses_pending`, `expenses_pending_amount` | `expenses_by_day`, `expenses_by_category` |
-| **hr** | `workforce` (`employees.view`) | `headcount`, `hired`, `left` | `headcount_by_department` |
+| **hr** (switched off: only the Administrator sees it) | `workforce` (`employees.view`) | `headcount`, `hired`, `left` | `headcount_by_department` |
 | | `attendance` (`attendances.view`) | `present_today`, `not_in_yet`, `late_arrivals`, `hours_worked`, `overtime_hours` | `attendance_by_day`, `late_by_day` |
 | | `leave` (`leave-requests.view`) | `leave_pending`, `on_leave_today`, `leave_days` | `leave_by_type` |
 | | `payroll` (`payroll-runs.view`) | `latest_payroll`, `payroll_employees`, `payroll_to_approve`, `payroll_to_pay` | `payroll_history` |

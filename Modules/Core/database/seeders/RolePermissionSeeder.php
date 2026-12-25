@@ -19,6 +19,11 @@ use Spatie\Permission\Models\Role;
  *
  * Roles are only a starting point: an admin can create new ones and change
  * any role's permissions endpoint by endpoint through the roles API.
+ *
+ * HR and Chat permissions are retired (`core.retired_permission_groups`): the
+ * catalogue leaves them out, so they are neither created nor granted here, and
+ * the HR Manager and Employee roles are seeded with nothing. Their definitions
+ * stay below, so switching the groups back on restores them.
  */
 class RolePermissionSeeder extends Seeder
 {
@@ -73,10 +78,11 @@ class RolePermissionSeeder extends Seeder
         ]],
         // Runs the people side: employees, attendance, leave, time permissions and payroll — including
         // approving and paying a payroll run. (The salaries themselves are only visible to roles that
-        // can view payroll.)
+        // can view payroll.) Holds nothing while HR is retired.
         'HR Manager' => ['modules' => ['hr'], 'capabilities' => ['view', 'add', 'edit', 'delete', 'approve', 'print', 'export']],
         // Self-service for staff: check in and out, see their own attendance and payslips, and ask for
         // leave or a time permission. Without employees.view, every one of these shows only their own records.
+        // Holds nothing while HR is retired.
         'Employee' => ['modules' => [], 'capabilities' => [], 'grant' => [
             'attendances.check-in', 'attendances.check-out', 'attendances.view',
             'time-permissions.view', 'time-permissions.create', 'time-permissions.update', 'time-permissions.delete',
@@ -107,7 +113,9 @@ class RolePermissionSeeder extends Seeder
     {
         $catalogue = PermissionCatalogue::names();
         // Chat is for everyone: every role can talk to colleagues (an admin can still take it away from a role).
+        // Empty while Chat is retired.
         $chat = PermissionCatalogue::all()->where('module', 'chat')->keys()->all();
+        $retired = PermissionCatalogue::retiredNames();
         $roles = [];
 
         foreach (self::ROLES as $roleName => $definition) {
@@ -132,11 +140,13 @@ class RolePermissionSeeder extends Seeder
             // after expansion so an `expenses.approve` exception also drops `expenses.reject`.
             $except = ($definition['except'] ?? []) === [] ? [] : LegacyPermissionMap::expand($definition['except']);
 
-            $roles[$roleName] = array_values(array_unique([
+            // `grant` names permissions directly; the retired ones are dropped here so that
+            // a misspelt name still fails loudly when the role is synced.
+            $roles[$roleName] = array_values(array_diff(array_unique([
                 ...array_diff(LegacyPermissionMap::expand($legacy), $except),
                 ...($definition['grant'] ?? []),
                 ...$chat,
-            ]));
+            ]), $retired));
             sort($roles[$roleName]);
         }
 

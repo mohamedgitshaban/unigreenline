@@ -27,6 +27,8 @@ abstract class HrTestCase extends TestCase
     {
         parent::setUp();
 
+        // HR and Chat are retired from the permission catalogue; these tests need their permissions back.
+        config(['core.retired_permission_groups' => []]);
         $this->seed(RolePermissionSeeder::class);
         $this->tenant = Tenant::factory()->create();
         $this->ensureLedgerAccounts($this->tenant);

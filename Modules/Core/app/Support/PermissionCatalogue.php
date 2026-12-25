@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\Route as RouteFacade;
  * means it can never drift from what is actually enforced: a permission that
  * appears here is checked by an endpoint, and an endpoint without one is
  * caught by the test that walks every route.
+ *
+ * Groups listed in `core.retired_permission_groups` (HR and Chat) are left out:
+ * their routes still check their permissions, but nothing creates, offers or
+ * grants them any more, so only the Administrator reaches those endpoints.
  */
 class PermissionCatalogue
 {
@@ -39,6 +43,36 @@ class PermissionCatalogue
      * @return Collection<string, array{permission: string, resource: string, action: string, module: string, endpoints: array<int, string>}>
      */
     public static function all(): Collection
+    {
+        $retired = self::retiredGroups();
+
+        return self::fromRoutes()->reject(fn (array $entry) => in_array($entry['module'], $retired, true));
+    }
+
+    /**
+     * The permissions of the retired groups: still checked by their routes, no longer part of the catalogue.
+     *
+     * @return array<int, string>
+     */
+    public static function retiredNames(): array
+    {
+        $retired = self::retiredGroups();
+
+        return self::fromRoutes()->filter(fn (array $entry) => in_array($entry['module'], $retired, true))->keys()->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function retiredGroups(): array
+    {
+        return (array) config('core.retired_permission_groups', []);
+    }
+
+    /**
+     * @return Collection<string, array{permission: string, resource: string, action: string, module: string, endpoints: array<int, string>}>
+     */
+    private static function fromRoutes(): Collection
     {
         $entries = [];
 

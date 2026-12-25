@@ -125,6 +125,10 @@ check in/out, own leave and permission requests, own payslips). The other ten
 seeded roles keep exactly the access they had — upgrading converts them to the
 per-endpoint permissions automatically.
 
+HR and Chat are now switched off: their permissions no longer exist, so **HR Manager**
+and **Employee** are seeded with no permissions, and the HR and Chat endpoints are
+open to the Administrator only (see [hr.md](./hr.md)).
+
 ### Role object
 
 ```json

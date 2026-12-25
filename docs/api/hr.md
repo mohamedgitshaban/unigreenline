@@ -2,13 +2,19 @@
 
 > 🆕 **NEW module.** Every endpoint on this page is new.
 
+> ⚠️ **HR is switched off.** Its 112 permissions were deleted from the database and are no longer
+> offered by `GET /permissions`. The endpoints below still exist, but they answer **403** to everyone
+> except the Administrator, and the `HR Manager` and `Employee` roles are kept with no permissions.
+> What follows describes HR as it works when it is switched on again (`core.retired_permission_groups`
+> in `Modules/Core/config/config.php`). Chat is switched off the same way.
+
 Employees, attendance, work schedules, global holidays, time permissions (come
 late / leave early / partial absence), leave, and a **monthly payroll that posts
 to the chart of accounts** — in the spirit of Odoo's HR apps, sized for this ERP.
 
 Every endpoint needs its own permission (`employees.view`, `payroll-runs.approve`
 ...) so a role can be given exactly the actions it should have — the full table is
-in [permissions.md](./permissions.md#hr). List endpoints take the usual
+on the routes in `Modules/HR/routes/api.php`. List endpoints take the usual
 `search`, `sort`, `per_page` and filter parameters from the [README](./README.md).
 
 | Role | What it can do |
