@@ -20,7 +20,7 @@ class ProductUnitResource extends JsonResource
         return [
             'unit_id' => $this->unit_id,
             'name' => $this->unit?->name,
-            'contains' => $this->contains,
+            'contains' => $product->countInNextLargerUnit($this->resource),
             'base_qty' => $this->base_qty,
             // The smallest unit is the one every quantity is counted in; the largest is the one stock is kept in.
             'is_base_unit' => $this->base_qty === 1,

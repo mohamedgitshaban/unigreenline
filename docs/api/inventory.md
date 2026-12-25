@@ -73,37 +73,38 @@ the unit — deactivate it instead.
 
 ### The `units` field on products 🔄 CHANGED
 
-`POST/PUT /products` accept a `units` array, **smallest unit first**; every
-larger unit says how many of the previous one it holds:
+`POST/PUT /products` accept a `units` array, **largest unit first**; every
+smaller unit says how many of it the unit above holds (here a carton holds 3
+packages and a package holds 10 packets):
 
 ```json
 "units": [
-  { "unit_id": "01m...packet" },
-  { "unit_id": "01m...package", "contains": 10 },
-  { "unit_id": "01m...carton",  "contains": 3 }
+  { "unit_id": "01m...carton" },
+  { "unit_id": "01m...package", "contains": 3 },
+  { "unit_id": "01m...packet",  "contains": 10 }
 ]
 ```
 
-- the first entry must have no `contains`; every other entry needs `contains` ≥ 2
-  (**422** on `units.N.contains`); unit ids must be distinct and in your tenant;
-  1–6 levels;
+- the first (largest) entry must have no `contains`; every other entry needs
+  `contains` ≥ 2 (**422** on `units.N.contains`); unit ids must be distinct and in
+  your tenant; 1–6 levels;
 - 🔄 `units` is **required on create** (at least one entry). `pack_unit` and
   `carton_qty` are no longer accepted — anything sent for them is ignored. The
-  pack unit is the first unit and `carton_qty` is **derived** (here 10 × 3 = 30);
+  pack unit is the last (smallest) unit and `carton_qty` is **derived** (here 3 × 10 = 30);
 - on update, `units` **replaces the whole ladder** and re-derives `carton_qty`.
 - 🆕 **a product with one unit is a single-unit product** (`units: [{ "unit_id": "..." }]`, `carton_qty` 1); with more than one it is multi-unit. Either can be changed into the other with `PUT`.
 - 🆕 **changing the units re-counts the stock already on the shelf.** The packs on hand never change, only how they split into cartons and loose packs: a single-unit product with 100 packets in stock that gains a *Carton = 30 packets* unit now holds **3 cartons + 10 loose packets**, and a batch's `cost_per_carton` follows the carton's new size (the stock's value stays the same). Each batch gets one `unit_change` movement in the stock ledger. Adding a unit *between* existing ones (carton size unchanged) leaves stock alone. While the product has **reserved stock** or a **purchase order that has not been received** the carton size cannot change (**422** on `units`) — finish or cancel those first.
 
 ### `GET /api/v1/products/{id}/units` 🆕 NEW
 
-Requires `products.view`. Every unit the product can be bought, stocked and sold in, **smallest first** (**404** for another company's product). One entry means a single-unit product. A product that has no ladder yet lists its pack unit as its only unit.
+Requires `products.view`. Every unit the product can be bought, stocked and sold in, **largest first** — the same order `units` is sent in; each smaller unit's `contains` is how many of it the unit above holds (**404** for another company's product). One entry means a single-unit product. A product that has no ladder yet lists its pack unit as its only unit.
 
 ```json
 {
   "data": [
-    { "unit_id": "01m...", "name": "Packet",  "contains": null, "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" },
-    { "unit_id": "01m...", "name": "Package", "contains": 10,   "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
-    { "unit_id": "01m...", "name": "Carton",  "contains": 3,    "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" }
+    { "unit_id": "01m...", "name": "Carton",  "contains": null, "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" },
+    { "unit_id": "01m...", "name": "Package", "contains": 3,    "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
+    { "unit_id": "01m...", "name": "Packet",  "contains": 10,   "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" }
   ],
   "meta": { "multi_unit": true, "carton_qty": 30 }
 }
@@ -115,9 +116,9 @@ Product responses include (on show / index / store / update):
 
 ```json
 "units": [
-  { "unit_id": "01m...", "name": "Packet",  "contains": null, "base_qty": 1 },
-  { "unit_id": "01m...", "name": "Package", "contains": 10,   "base_qty": 10 },
-  { "unit_id": "01m...", "name": "Carton",  "contains": 3,    "base_qty": 30 }
+  { "unit_id": "01m...", "name": "Carton",  "contains": null, "base_qty": 30 },
+  { "unit_id": "01m...", "name": "Package", "contains": 3,    "base_qty": 10 },
+  { "unit_id": "01m...", "name": "Packet",  "contains": 10,   "base_qty": 1 }
 ]
 ```
 
@@ -442,7 +443,7 @@ admin-only. The response also carries `min_selling_price_per_carton`.
 {
   "category_id": "01m...", "supplier_id": null, "name": "Oxytetracycline 20% Injectable",
   "sku": "PRD-00001",
-  "units": [{ "unit_id": "01m...vial" }, { "unit_id": "01m...carton", "contains": 20 }],
+  "units": [{ "unit_id": "01m...carton" }, { "unit_id": "01m...vial", "contains": 20 }],
   "pack_cost_price": 45.00, "pack_selling_price": 65.00,
   "discount_pct": 0, "tax_pct": 14, "min_stock_cartons": 10, "reorder_level": 20
 }

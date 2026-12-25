@@ -13,7 +13,7 @@ use Modules\Inventory\Services\ProductUnitService;
 use Tests\TestCase;
 
 /**
- * GET /products/{id}/units lists every unit a product can be bought, stocked and sold in, smallest first. One entry
+ * GET /products/{id}/units lists every unit a product can be bought, stocked and sold in, largest first. One entry
  * means the product has a single unit; more than one means it is packed in several.
  */
 class ProductUnitsTest extends TestCase
@@ -39,7 +39,7 @@ class ProductUnitsTest extends TestCase
         $this->carton = Unit::factory()->recycle($this->tenant)->create(['name' => 'Carton']);
     }
 
-    public function test_lists_every_unit_of_a_multi_unit_product_smallest_first(): void
+    public function test_lists_every_unit_of_a_multi_unit_product_largest_first(): void
     {
         $this->actingAsRole('Warehouse Manager');
         $product = $this->productWithLadder(['pack_selling_price' => 2]);
@@ -47,21 +47,22 @@ class ProductUnitsTest extends TestCase
         $this->getJson("/api/v1/products/{$product->id}/units")
             ->assertOk()
             ->assertJsonCount(3, 'data')
-            ->assertJsonPath('data.0.unit_id', $this->packet->id)
-            ->assertJsonPath('data.0.name', 'Packet')
+            ->assertJsonPath('data.0.unit_id', $this->carton->id)
+            ->assertJsonPath('data.0.name', 'Carton')
             ->assertJsonPath('data.0.contains', null)
-            ->assertJsonPath('data.0.base_qty', 1)
-            ->assertJsonPath('data.0.is_base_unit', true)
-            ->assertJsonPath('data.0.is_stock_unit', false)
-            ->assertJsonPath('data.0.selling_price', '2.00')
+            ->assertJsonPath('data.0.base_qty', 30)
+            ->assertJsonPath('data.0.is_base_unit', false)
+            ->assertJsonPath('data.0.is_stock_unit', true)
             ->assertJsonPath('data.1.name', 'Package')
-            ->assertJsonPath('data.1.contains', 10)
+            ->assertJsonPath('data.1.contains', 3)
             ->assertJsonPath('data.1.base_qty', 10)
             ->assertJsonPath('data.1.selling_price', '20.00')
-            ->assertJsonPath('data.2.name', 'Carton')
-            ->assertJsonPath('data.2.base_qty', 30)
-            ->assertJsonPath('data.2.is_base_unit', false)
-            ->assertJsonPath('data.2.is_stock_unit', true)
+            ->assertJsonPath('data.2.name', 'Packet')
+            ->assertJsonPath('data.2.contains', 10)
+            ->assertJsonPath('data.2.base_qty', 1)
+            ->assertJsonPath('data.2.is_base_unit', true)
+            ->assertJsonPath('data.2.is_stock_unit', false)
+            ->assertJsonPath('data.2.selling_price', '2.00')
             ->assertJsonPath('meta.multi_unit', true)
             ->assertJsonPath('meta.carton_qty', 30);
     }

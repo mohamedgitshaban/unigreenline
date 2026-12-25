@@ -7,7 +7,7 @@ use Modules\Inventory\Models\Product;
 
 /**
  * Cross-field checks shared by product create and update: the packaging
- * ladder's shape, the minimum selling price never exceeding the selling price, and a selling price under the cost
+ * ladder's shape (largest unit first, so only the first unit may leave `contains` empty), the minimum selling price never exceeding the selling price, and a selling price under the cost
  * only being saved when the request says (`confirm_below_cost`) that it is meant.
  */
 trait ChecksProductPackaging
@@ -19,7 +19,7 @@ trait ChecksProductPackaging
                 $contains = $level['contains'] ?? null;
 
                 if ($index === 0 && $contains !== null) {
-                    $validator->errors()->add('units.0.contains', __('inventory.validation.smallest_unit_contains_nothing'));
+                    $validator->errors()->add('units.0.contains', __('inventory.validation.largest_unit_contains_nothing'));
                 }
 
                 if ($index > 0 && $contains === null) {

@@ -34,10 +34,11 @@ class ProductResource extends JsonResource
             'reorder_level' => $this->reorder_level,
             'lead_time_days' => $this->lead_time_days,
             'active' => $this->active,
-            'units' => $this->whenLoaded('units', fn () => $this->units->map(fn ($level) => [
+            // Largest unit first; each smaller unit says how many of it the unit above holds.
+            'units' => $this->whenLoaded('units', fn () => $this->units->reverse()->map(fn ($level) => [
                 'unit_id' => $level->unit_id,
                 'name' => $level->unit?->name,
-                'contains' => $level->contains,
+                'contains' => $this->countInNextLargerUnit($level),
                 'base_qty' => $level->base_qty,
                 // The price of one of this unit: the pack price times how many packs it holds.
                 'selling_price' => number_format((float) $this->pack_selling_price * $level->base_qty, 2, '.', ''),

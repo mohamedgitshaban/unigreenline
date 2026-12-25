@@ -33,7 +33,7 @@ class ProductStoreTest extends TestCase
             'category_id' => $category->id,
             'name' => 'Oxytetracycline 20% Injectable',
             'sku' => 'PRD-00001',
-            'units' => [['unit_id' => $vial->id], ['unit_id' => $carton->id, 'contains' => 20]],
+            'units' => [['unit_id' => $carton->id], ['unit_id' => $vial->id, 'contains' => 20]],
             'pack_cost_price' => 10,
             'pack_selling_price' => 15,
         ]);
@@ -69,7 +69,7 @@ class ProductStoreTest extends TestCase
             'category_id' => $category->id,
             'name' => 'Another Product',
             'sku' => 'PRD-00001',
-            'units' => [['unit_id' => $vial->id], ['unit_id' => $carton->id, 'contains' => 10]],
+            'units' => [['unit_id' => $carton->id], ['unit_id' => $vial->id, 'contains' => 10]],
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
         ]);
@@ -94,7 +94,7 @@ class ProductStoreTest extends TestCase
             'category_id' => 'not-a-real-category',
             'name' => 'Product',
             'sku' => 'PRD-00002',
-            'units' => [['unit_id' => $vial->id], ['unit_id' => $carton->id, 'contains' => 10]],
+            'units' => [['unit_id' => $carton->id], ['unit_id' => $vial->id, 'contains' => 10]],
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
         ]);

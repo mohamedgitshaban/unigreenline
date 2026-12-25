@@ -1967,10 +1967,10 @@
                                         "products"
                                     ]
                                 },
-                                "description": "**🔄 — CHANGED: takes `min_selling_price` (per smallest unit, never above `pack_selling_price`; sales-order lines may not be priced below it) and an optional `units` packaging ladder (see Units). Cost fields (`pack_cost_price`, `cost_price`) are only returned to Administrators.**\n\nRequires `products.create`. `units` is required: the packaging ladder, smallest unit first, each entry the id of one of the company's units (Units > Create unit saves them into `{{unit_id_packet}}` / `{{unit_id_carton}}`) — one entry is enough. The smallest unit is the pack unit and the largest sets `carton_qty`; neither `pack_unit` nor `carton_qty` is sent. `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
+                                "description": "**🔄 — CHANGED: takes `min_selling_price` (per smallest unit, never above `pack_selling_price`; sales-order lines may not be priced below it) and an optional `units` packaging ladder (see Units). Cost fields (`pack_cost_price`, `cost_price`) are only returned to Administrators.**\n\nRequires `products.create`. `units` is required: the packaging ladder, largest unit first, each entry the id of one of the company's units (Units > Create unit saves them into `{{unit_id_packet}}` / `{{unit_id_carton}}`) — one entry is enough. Every smaller unit says how many of it the unit above holds (`contains`: a carton holding 20 packets is `[carton, packet contains 20]`). The last (smallest) unit is the pack unit and the first (largest) sets `carton_qty`; neither `pack_unit` nor `carton_qty` is sent. `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"supplier_id\": null,\n    \"name\": \"Oxytetracycline 20% Injectable (Postman Demo)\",\n    \"sku\": \"POSTMAN-DEMO-0001\",\n    \"brand\": \"EgyVet\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_packet}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_carton}}\",\n            \"contains\": 20\n        }\n    ],\n    \"pack_cost_price\": 45,\n    \"pack_selling_price\": 65,\n    \"min_selling_price\": 1,\n    \"discount_pct\": 0,\n    \"tax_pct\": 14,\n    \"min_stock_cartons\": 10,\n    \"reorder_level\": 20\n}",
+                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"supplier_id\": null,\n    \"name\": \"Oxytetracycline 20% Injectable (Postman Demo)\",\n    \"sku\": \"POSTMAN-DEMO-0001\",\n    \"brand\": \"EgyVet\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_carton}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_packet}}\",\n            \"contains\": 20\n        }\n    ],\n    \"pack_cost_price\": 45,\n    \"pack_selling_price\": 65,\n    \"min_selling_price\": 1,\n    \"discount_pct\": 0,\n    \"tax_pct\": 14,\n    \"min_stock_cartons\": 10,\n    \"reorder_level\": 20\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"
@@ -2064,10 +2064,10 @@
                                         "products"
                                     ]
                                 },
-                                "description": "**🆕 — NEW**\n\nRequires `products.create`. Packaging ladder smallest unit first; each larger unit says how many of the previous one it holds — here Packet, Package (10 packets), Carton (3 packages) = **30 packets per carton**, so `carton_qty` is derived (do not send it) and stock is stored by the carton. Uses the units from Units > Create unit.",
+                                "description": "**🆕 — NEW**\n\nRequires `products.create`. Packaging ladder largest unit first; each smaller unit says how many of it the unit above holds — here Carton, Package (a carton holds 3 packages), Packet (a package holds 10 packets) = **30 packets per carton**, so `carton_qty` is derived (do not send it) and stock is stored by the carton. Uses the units from Units > Create unit.",
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Packaged Product X (Postman Demo)\",\n    \"sku\": \"POSTMAN-UNITS-0001\",\n    \"pack_cost_price\": 5,\n    \"pack_selling_price\": 10,\n    \"min_selling_price\": 8,\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_packet}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_package}}\",\n            \"contains\": 10\n        },\n        {\n            \"unit_id\": \"{{unit_id_carton}}\",\n            \"contains\": 3\n        }\n    ]\n}",
+                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Packaged Product X (Postman Demo)\",\n    \"sku\": \"POSTMAN-UNITS-0001\",\n    \"pack_cost_price\": 5,\n    \"pack_selling_price\": 10,\n    \"min_selling_price\": 8,\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_carton}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_package}}\",\n            \"contains\": 3\n        },\n        {\n            \"unit_id\": \"{{unit_id_packet}}\",\n            \"contains\": 10\n        }\n    ]\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"
@@ -2165,7 +2165,7 @@
                                 "description": "Requires `products.create`. A throwaway record for the Delete request below.",
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Postman Delete Me Product\",\n    \"sku\": \"POSTMAN-DEL-0001\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_packet}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_carton}}\",\n            \"contains\": 10\n        }\n    ],\n    \"pack_cost_price\": 1,\n    \"pack_selling_price\": 2\n}",
+                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Postman Delete Me Product\",\n    \"sku\": \"POSTMAN-DEL-0001\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_carton}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_packet}}\",\n            \"contains\": 10\n        }\n    ],\n    \"pack_cost_price\": 1,\n    \"pack_selling_price\": 2\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"
@@ -10438,7 +10438,7 @@
                                 "description": "Requires `products.create`. Existing endpoint — the finished good the BOM below makes. Saves the id into `{{finished_product_id}}`.",
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Postman Finished Good\",\n    \"sku\": \"POSTMAN-FG-0001\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_packet}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_carton}}\",\n            \"contains\": 10\n        }\n    ],\n    \"pack_cost_price\": 10,\n    \"pack_selling_price\": 20\n}",
+                                    "raw": "{\n    \"category_id\": \"{{category_id}}\",\n    \"name\": \"Postman Finished Good\",\n    \"sku\": \"POSTMAN-FG-0001\",\n    \"units\": [\n        {\n            \"unit_id\": \"{{unit_id_carton}}\"\n        },\n        {\n            \"unit_id\": \"{{unit_id_packet}}\",\n            \"contains\": 10\n        }\n    ],\n    \"pack_cost_price\": 10,\n    \"pack_selling_price\": 20\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"
@@ -15795,7 +15795,7 @@
                                 },
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n    \"applicant_id\": \"{{applicant_id}}\",\n    \"interviewer_id\": \"{{user_id}}\",\n    \"scheduled_at\": \"2026-12-27T12:59:32\",\n    \"duration_minutes\": 45,\n    \"mode\": \"video\"\n}",
+                                    "raw": "{\n    \"applicant_id\": \"{{applicant_id}}\",\n    \"interviewer_id\": \"{{user_id}}\",\n    \"scheduled_at\": \"2026-12-27T14:28:20\",\n    \"duration_minutes\": 45,\n    \"mode\": \"video\"\n}",
                                     "options": {
                                         "raw": {
                                             "language": "json"

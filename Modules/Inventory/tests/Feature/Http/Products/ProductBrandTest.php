@@ -89,7 +89,7 @@ class ProductBrandTest extends TestCase
         return $overrides + [
             'category_id' => $this->category->id,
             'name' => 'Product',
-            'units' => [['unit_id' => $this->vial->id], ['unit_id' => $this->carton->id, 'contains' => 10]],
+            'units' => [['unit_id' => $this->carton->id], ['unit_id' => $this->vial->id, 'contains' => 10]],
             'pack_cost_price' => 5,
             'pack_selling_price' => 8,
         ];

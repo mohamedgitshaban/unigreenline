@@ -150,7 +150,7 @@ class ProductUnitsFlowTest extends TestCase
         $productId = $this->createProduct([['unit_id' => $this->packet->id]]);
         $this->buy($productId, $this->packet, qty: 100, batchNo: 'S-1');
 
-        $this->putJson("/api/v1/products/{$productId}", ['units' => [['unit_id' => $this->packet->id], ['unit_id' => $this->carton->id, 'contains' => 30]]])
+        $this->putJson("/api/v1/products/{$productId}", ['units' => [['unit_id' => $this->carton->id], ['unit_id' => $this->packet->id, 'contains' => 30]]])
             ->assertOk()
             ->assertJsonPath('data.carton_qty', 30)
             ->assertJsonCount(2, 'data.units');
@@ -183,7 +183,7 @@ class ProductUnitsFlowTest extends TestCase
 
     public function test_adding_a_middle_unit_to_a_product_leaves_its_stock_untouched(): void
     {
-        $productId = $this->createProduct([['unit_id' => $this->packet->id], ['unit_id' => $this->carton->id, 'contains' => 30]]);
+        $productId = $this->createProduct([['unit_id' => $this->carton->id], ['unit_id' => $this->packet->id, 'contains' => 30]]);
         $this->buy($productId, $this->packet, qty: 100, batchNo: 'M-1');
 
         $this->putJson("/api/v1/products/{$productId}", ['units' => $this->ladder()])->assertOk()->assertJsonCount(3, 'data.units');
@@ -197,7 +197,7 @@ class ProductUnitsFlowTest extends TestCase
         $productId = $this->createProduct([['unit_id' => $this->packet->id]]);
         $this->postJson('/api/v1/purchase-orders', $this->purchasePayload($productId, $this->packet, qty: 50))->assertCreated();
 
-        $this->putJson("/api/v1/products/{$productId}", ['units' => [['unit_id' => $this->packet->id], ['unit_id' => $this->carton->id, 'contains' => 30]]])
+        $this->putJson("/api/v1/products/{$productId}", ['units' => [['unit_id' => $this->carton->id], ['unit_id' => $this->packet->id, 'contains' => 30]]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('units');
 
@@ -236,9 +236,9 @@ class ProductUnitsFlowTest extends TestCase
     private function ladder(): array
     {
         return [
-            ['unit_id' => $this->packet->id],
-            ['unit_id' => $this->package->id, 'contains' => 10],
-            ['unit_id' => $this->carton->id, 'contains' => 3],
+            ['unit_id' => $this->carton->id],
+            ['unit_id' => $this->package->id, 'contains' => 3],
+            ['unit_id' => $this->packet->id, 'contains' => 10],
         ];
     }
 

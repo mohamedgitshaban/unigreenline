@@ -492,10 +492,10 @@ $inventory = folder('Inventory', [
             'description' => "Requires `inventory.view`. The product's batches as a paginated list (default 10 per page) — use this instead of the nested `batches` on Get product when a product has many batches. Follow `links.next` for the next page. Supports the usual `search` (batch_no, warehouse name), `filter[...]` and `sort_by`; `sort_by=exp_date&sort_dir=asc` gives FEFO order. 404 for another tenant's product.",
         ]),
         chg(req('POST', 'Create product', '/products', [
-            'description' => "Requires `inventory.add`. `units` is required: the packaging ladder, smallest unit first, each entry the id of one of the company's units (Units > Create unit saves them into `{{unit_id_packet}}` / `{{unit_id_carton}}`) — one entry is enough. The smallest unit is the pack unit and the largest sets `carton_qty`; neither `pack_unit` nor `carton_qty` is sent. `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
+            'description' => "Requires `inventory.add`. `units` is required: the packaging ladder, largest unit first, each entry the id of one of the company's units (Units > Create unit saves them into `{{unit_id_packet}}` / `{{unit_id_carton}}`) — one entry is enough. Every smaller unit says how many of it the unit above holds (`contains`: a carton holding 20 packets is `[carton, packet contains 20]`). The last (smallest) unit is the pack unit and the first (largest) sets `carton_qty`; neither `pack_unit` nor `carton_qty` is sent. `sku` must be unique. `cost_price`/`selling_price` are computed server-side (pack price × carton_qty) and returned always in sync — don't send them.",
             // SKU is not one of the 6 seeded products' (PRD-00001..6) — a
             // real collision here is a 422 (unique per tenant).
-            'body' => ['category_id' => '{{category_id}}', 'supplier_id' => null, 'name' => 'Oxytetracycline 20% Injectable (Postman Demo)', 'sku' => 'POSTMAN-DEMO-0001', 'brand' => 'EgyVet', 'units' => [['unit_id' => '{{unit_id_packet}}'], ['unit_id' => '{{unit_id_carton}}', 'contains' => 20]], 'pack_cost_price' => 45.00, 'pack_selling_price' => 65.00, 'min_selling_price' => 1.00, 'discount_pct' => 0, 'tax_pct' => 14, 'min_stock_cartons' => 10, 'reorder_level' => 20],
+            'body' => ['category_id' => '{{category_id}}', 'supplier_id' => null, 'name' => 'Oxytetracycline 20% Injectable (Postman Demo)', 'sku' => 'POSTMAN-DEMO-0001', 'brand' => 'EgyVet', 'units' => [['unit_id' => '{{unit_id_carton}}'], ['unit_id' => '{{unit_id_packet}}', 'contains' => 20]], 'pack_cost_price' => 45.00, 'pack_selling_price' => 65.00, 'min_selling_price' => 1.00, 'discount_pct' => 0, 'tax_pct' => 14, 'min_stock_cartons' => 10, 'reorder_level' => 20],
             'tests' => saveId('product_id'),
         ]), 'takes `min_selling_price` (per smallest unit, never above `pack_selling_price`; sales-order lines may not be priced below it) and an optional `units` packaging ladder (see Units). Cost fields (`pack_cost_price`, `cost_price`) are only returned to Administrators.'),
         chg(req('PUT', 'Update product', '/products/{{product_id}}', [
@@ -506,8 +506,8 @@ $inventory = folder('Inventory', [
             'description' => 'Requires `inventory.view` or `sales.view`. Every active warehouse holding unexpired stock of the product — `available_cartons`, `available_base_units`, `batches_count`, `nearest_expiry` — largest first, plus totals. Use it to let a seller pick the warehouse for each sales-order line.',
         ])),
         nw(req('POST', 'Create product with packaging units', '/products', [
-            'description' => 'Requires `inventory.add`. Packaging ladder smallest unit first; each larger unit says how many of the previous one it holds — here Packet, Package (10 packets), Carton (3 packages) = **30 packets per carton**, so `carton_qty` is derived (do not send it) and stock is stored by the carton. Uses the units from Units > Create unit.',
-            'body' => ['category_id' => '{{category_id}}', 'name' => 'Packaged Product X (Postman Demo)', 'sku' => 'POSTMAN-UNITS-0001', 'pack_cost_price' => 5.00, 'pack_selling_price' => 10.00, 'min_selling_price' => 8.00, 'units' => [['unit_id' => '{{unit_id_packet}}'], ['unit_id' => '{{unit_id_package}}', 'contains' => 10], ['unit_id' => '{{unit_id_carton}}', 'contains' => 3]]],
+            'description' => 'Requires `inventory.add`. Packaging ladder largest unit first; each smaller unit says how many of it the unit above holds — here Carton, Package (a carton holds 3 packages), Packet (a package holds 10 packets) = **30 packets per carton**, so `carton_qty` is derived (do not send it) and stock is stored by the carton. Uses the units from Units > Create unit.',
+            'body' => ['category_id' => '{{category_id}}', 'name' => 'Packaged Product X (Postman Demo)', 'sku' => 'POSTMAN-UNITS-0001', 'pack_cost_price' => 5.00, 'pack_selling_price' => 10.00, 'min_selling_price' => 8.00, 'units' => [['unit_id' => '{{unit_id_carton}}'], ['unit_id' => '{{unit_id_package}}', 'contains' => 3], ['unit_id' => '{{unit_id_packet}}', 'contains' => 10]]],
             'tests' => saveId('unit_product_id'),
         ])),
         nw(req('POST', 'Import products', '/products/import', [
@@ -518,7 +518,7 @@ $inventory = folder('Inventory', [
         nw(req('GET', 'Download products import template', '/products/import-template', [
             'description' => 'Requires `inventory.add`. An .xlsx with the exact column headings and one example row.',
         ])),
-        ...deleteFlow('product', '/products', ['category_id' => '{{category_id}}', 'name' => 'Postman Delete Me Product', 'sku' => 'POSTMAN-DEL-0001', 'units' => [['unit_id' => '{{unit_id_packet}}'], ['unit_id' => '{{unit_id_carton}}', 'contains' => 10]], 'pack_cost_price' => 1, 'pack_selling_price' => 2], 'deletable_product_id', '/products/{id}', 'Requires `inventory.delete`. 204. **409** if the product still has batches, order lines or transfers — set `active: false` instead.'),
+        ...deleteFlow('product', '/products', ['category_id' => '{{category_id}}', 'name' => 'Postman Delete Me Product', 'sku' => 'POSTMAN-DEL-0001', 'units' => [['unit_id' => '{{unit_id_carton}}'], ['unit_id' => '{{unit_id_packet}}', 'contains' => 10]], 'pack_cost_price' => 1, 'pack_selling_price' => 2], 'deletable_product_id', '/products/{id}', 'Requires `inventory.delete`. 204. **409** if the product still has batches, order lines or transfers — set `active: false` instead.'),
     ]),
     req('POST', 'Goods receipt (manual GRN)', '/inventory/grn', [
         'description' => 'Requires `inventory.add` + destination warehouse visibility. `exp_date` is required — never fabricated. Re-receiving the same `batch_no` for the same product+warehouse tops up quantity instead of duplicating the row.',
@@ -1294,7 +1294,7 @@ $manufacturing = nw(folder('Manufacturing', [
     folder('Bills of materials', [
         req('POST', 'Create finished product', '/products', [
             'description' => 'Existing endpoint — the finished good the BOM below makes. Saves the id into `{{finished_product_id}}`.',
-            'body' => ['category_id' => '{{category_id}}', 'name' => 'Postman Finished Good', 'sku' => 'POSTMAN-FG-0001', 'units' => [['unit_id' => '{{unit_id_packet}}'], ['unit_id' => '{{unit_id_carton}}', 'contains' => 10]], 'pack_cost_price' => 10, 'pack_selling_price' => 20],
+            'body' => ['category_id' => '{{category_id}}', 'name' => 'Postman Finished Good', 'sku' => 'POSTMAN-FG-0001', 'units' => [['unit_id' => '{{unit_id_carton}}'], ['unit_id' => '{{unit_id_packet}}', 'contains' => 10]], 'pack_cost_price' => 10, 'pack_selling_price' => 20],
             'tests' => saveId('finished_product_id'),
         ]),
         chg(req('POST', 'Create BOM', '/boms', [

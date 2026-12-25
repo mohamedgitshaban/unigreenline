@@ -11,12 +11,14 @@ use Modules\Inventory\Support\BatchQuantity;
 use Modules\Inventory\Support\StockMovementContext;
 
 /**
- * Writes a product's packaging ladder. The client sends it smallest unit
+ * Writes a product's packaging ladder. It is stored smallest unit
  * first, each larger unit saying how many of the previous one it holds —
  * "Packet; Package contains 10; Carton contains 3" — and base quantities are
  * derived by multiplying up (1, 10, 30). The smallest unit is the product's pack unit
  * and the largest is its stock unit, so the product's carton size is the largest base quantity.
  * A product packed in one unit has just that unit, and cartons of one.
+ *
+ * The API reads and shows the ladder the other way round, largest unit first (see `fromLargestFirst()`).
  *
  * Changing the ladder may change the carton size. Stock already on the shelf is then counted again in the new
  * size — the packs on hand never change, only how they split into cartons and loose packs (100 single packets
@@ -58,6 +60,30 @@ class ProductUnitService
 
             Warehouse::query()->whereIn('id', $recountedWarehouses)->get()->each->recalculateStockValue();
         });
+    }
+
+    /**
+     * Turns a ladder as the API sends it into the order `sync()` stores. The API lists the largest unit first and each
+     * smaller unit says how many of it the unit above holds ("Carton; Packet contains 12": a carton holds 12 packets),
+     * while the stored ladder lists the smallest first and each larger unit says how many of the previous one it holds.
+     *
+     * @param  array<int, array{unit_id: string, contains?: ?int}>  $levels  Largest unit first.
+     * @return array<int, array{unit_id: string, contains: ?int}> Smallest unit first.
+     */
+    public function fromLargestFirst(array $levels): array
+    {
+        $levels = array_values($levels);
+        $smallest = count($levels) - 1;
+        $stored = [];
+
+        for ($index = $smallest; $index >= 0; $index--) {
+            $stored[] = [
+                'unit_id' => $levels[$index]['unit_id'],
+                'contains' => $index === $smallest ? null : $levels[$index + 1]['contains'],
+            ];
+        }
+
+        return $stored;
     }
 
     /**

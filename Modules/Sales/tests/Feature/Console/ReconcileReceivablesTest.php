@@ -3,6 +3,7 @@
 namespace Modules\Sales\Tests\Feature\Console;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Core\Models\Tenant;
 use Modules\CRM\Models\Customer;
@@ -46,13 +47,13 @@ class ReconcileReceivablesTest extends TestCase
     {
         app(JournalPostingService::class)->post($this->tenant->id, 'MANUAL-2000', 'Manual receivable', [['account_code' => '1200', 'debit' => 2000], ['account_code' => '4100', 'credit' => 2000]]);
 
-        $this->artisan('receivables:reconcile')
-            ->expectsOutputToContain('Postings on 1200 that no invoice, collection or return explains')
-            ->expectsOutputToContain('MANUAL-2000')
-            ->expectsOutputToContain('Manual receivable')
-            ->expectsOutputToContain('2000.00')
-            ->expectsOutputToContain('Nothing was changed.')
-            ->assertSuccessful();
+        $this->assertSame(0, Artisan::call('receivables:reconcile'));
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('Postings on 1200 that no invoice, collection or return explains', $output);
+        // The posting itself is shown: which entry, what it says and for how much.
+        $this->assertMatchesRegularExpression('/MANUAL-2000\s*\|.*Manual receivable\s*\|\s*2000\.00\s*\|\s*0\.00/', $output);
+        $this->assertStringContainsString('Nothing was changed.', $output);
 
         $this->assertDatabaseCount('journal_entries', 3);
         $this->assertSame('600.00', $this->invoice->fresh()->balance);
@@ -62,12 +63,13 @@ class ReconcileReceivablesTest extends TestCase
     {
         $this->invoice->forceFill(['balance' => 500])->save();
 
-        $this->artisan('receivables:reconcile')
-            ->expectsOutputToContain('Invoices whose ledger share differs from what they say is owed')
-            ->expectsOutputToContain('INV-000001')
-            ->expectsOutputToContain('Postings on 1200 for INV-000001')
-            ->expectsOutputToContain('Invoice issued')
-            ->expectsOutputToContain('Collection received')
-            ->assertSuccessful();
+        $this->assertSame(0, Artisan::call('receivables:reconcile'));
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('Invoices whose ledger share differs from what they say is owed', $output);
+        $this->assertStringContainsString('Postings on 1200 for INV-000001', $output);
+        // Its two postings are listed, so the entry that leaves the ledger different can be found.
+        $this->assertMatchesRegularExpression('/Invoice issued\s*\|\s*1000\.00\s*\|\s*0\.00/', $output);
+        $this->assertMatchesRegularExpression('/Collection received\s*\|\s*0\.00\s*\|\s*400\.00/', $output);
     }
 }

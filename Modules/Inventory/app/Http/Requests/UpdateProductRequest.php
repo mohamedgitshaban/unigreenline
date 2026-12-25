@@ -36,7 +36,7 @@ class UpdateProductRequest extends FormRequest
             'min_selling_price' => ['nullable', 'numeric', 'min:0'],
             // Said yes to a selling price under the cost; without it that price is not saved.
             'confirm_below_cost' => ['sometimes', 'boolean'],
-            // Smallest unit first; every larger unit says how many of the previous one it holds.
+            // Largest unit first; every smaller unit says how many of it the unit above holds.
             'units' => ['sometimes', 'array', 'min:1', 'max:6'],
             'units.*.unit_id' => ['required', 'string', 'distinct', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'units.*.contains' => ['nullable', 'integer', 'min:2', 'max:100000'],

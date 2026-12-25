@@ -69,12 +69,12 @@ class UnitsAndPackagingTest extends TestCase
             ->assertJsonPath('data.pack_unit.id', $this->packet->id)
             ->assertJsonPath('data.pack_unit.name', 'Packet')
             ->assertJsonPath('data.pack_unit.active', true)
-            ->assertJsonPath('data.units.0.name', 'Packet')
-            ->assertJsonPath('data.units.0.base_qty', 1)
+            ->assertJsonPath('data.units.0.name', 'Carton')
+            ->assertJsonPath('data.units.0.base_qty', 30)
             ->assertJsonPath('data.units.1.name', 'Package')
             ->assertJsonPath('data.units.1.base_qty', 10)
-            ->assertJsonPath('data.units.2.name', 'Carton')
-            ->assertJsonPath('data.units.2.base_qty', 30);
+            ->assertJsonPath('data.units.2.name', 'Packet')
+            ->assertJsonPath('data.units.2.base_qty', 1);
     }
 
     public function test_the_packaging_ladder_can_be_changed_and_must_be_well_formed(): void
@@ -82,12 +82,12 @@ class UnitsAndPackagingTest extends TestCase
         $this->actingAsRole('Administrator');
         $id = $this->postJson('/api/v1/products', $this->productPayload())->json('data.id');
 
-        $this->putJson("/api/v1/products/{$id}", ['units' => [['unit_id' => $this->packet->id], ['unit_id' => $this->carton->id, 'contains' => 12]]])
+        $this->putJson("/api/v1/products/{$id}", ['units' => [['unit_id' => $this->carton->id], ['unit_id' => $this->packet->id, 'contains' => 12]]])
             ->assertOk()
             ->assertJsonPath('data.carton_qty', 12)
             ->assertJsonCount(2, 'data.units');
 
-        $this->putJson("/api/v1/products/{$id}", ['units' => [['unit_id' => $this->packet->id], ['unit_id' => $this->carton->id]]])
+        $this->putJson("/api/v1/products/{$id}", ['units' => [['unit_id' => $this->carton->id], ['unit_id' => $this->packet->id]]])
             ->assertUnprocessable()->assertJsonValidationErrors('units.1.contains');
         $this->putJson("/api/v1/products/{$id}", ['units' => [['unit_id' => $this->packet->id, 'contains' => 4]]])
             ->assertUnprocessable()->assertJsonValidationErrors('units.0.contains');
@@ -158,9 +158,9 @@ class UnitsAndPackagingTest extends TestCase
             'pack_cost_price' => 5,
             'pack_selling_price' => 10,
             'units' => [
-                ['unit_id' => $this->packet->id],
-                ['unit_id' => $this->package->id, 'contains' => 10],
-                ['unit_id' => $this->carton->id, 'contains' => 3],
+                ['unit_id' => $this->carton->id],
+                ['unit_id' => $this->package->id, 'contains' => 3],
+                ['unit_id' => $this->packet->id, 'contains' => 10],
             ],
         ];
     }

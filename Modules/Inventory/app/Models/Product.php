@@ -119,6 +119,16 @@ class Product extends Model
         return $this->hasMany(ProductUnit::class)->orderBy('position');
     }
 
+    /**
+     * How many of `$level` the next larger unit holds — the `contains` the API shows for it, since the API lists the
+     * ladder largest first. Null for the largest unit, which has nothing above it. The ladder is stored the other way
+     * round: a unit's own `contains` is how many of the previous, smaller unit it holds.
+     */
+    public function countInNextLargerUnit(ProductUnit $level): ?int
+    {
+        return $this->units->firstWhere('position', $level->position + 1)?->contains;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

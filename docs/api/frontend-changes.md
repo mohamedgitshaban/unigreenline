@@ -326,12 +326,12 @@ Covers commit `017b9dc` (everything above covers the branch up to and including 
 Deploy: one migration (`qty_packs` on `purchase_order_lines`, default 0). No new permission. This is the unit work that §0 said to leave alone; the field-by-field detail is in [inventory.md](./inventory.md#units--product-packaging--new).
 
 ### API changes
-- **New `GET /api/v1/products/{id}/units`** (`products.view`; **404** for another company's product). Every unit of the product, smallest first:
+- **New `GET /api/v1/products/{id}/units`** (`products.view`; **404** for another company's product). Every unit of the product, largest first (`contains` is how many of the unit the one above holds):
   ```json
   { "data": [
-      { "unit_id": "01m...", "name": "Packet",  "contains": null, "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" },
-      { "unit_id": "01m...", "name": "Package", "contains": 10,   "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
-      { "unit_id": "01m...", "name": "Carton",  "contains": 3,    "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" } ],
+      { "unit_id": "01m...", "name": "Carton",  "contains": null, "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" },
+      { "unit_id": "01m...", "name": "Package", "contains": 3,    "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
+      { "unit_id": "01m...", "name": "Packet",  "contains": 10,   "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" } ],
     "meta": { "multi_unit": true, "carton_qty": 30 } }
   ```
   One entry (`meta.multi_unit: false`) = single-unit product. A product with no units set up yet lists its pack unit as the only entry, and that `unit_id` is now accepted on purchase-order and sales-order lines (it used to be **422** on `lines.N.unit_id`).
@@ -397,7 +397,7 @@ Deploy: one migration (`qty_packs` on `purchase_order_lines`, default 0). No new
 **Why:** a product's pack unit and carton size were stored twice, once on the product and once in its `units`. The product columns are gone; `units` is the only source.
 
 ### API changes
-- `POST /products`: **`units` is now required** (at least one entry, smallest unit first, each larger unit with `contains`). `pack_unit` and `carton_qty` are **no longer accepted** (ignored if sent).
+- `POST /products`: **`units` is now required** (at least one entry, largest unit first, each smaller unit with `contains`, the number of it the unit above holds). `pack_unit` and `carton_qty` are **no longer accepted** (ignored if sent).
 - A product packed in **one unit only** is valid: `units: [{ "unit_id": "..." }]`. Its `carton_qty` is `1` and the one unit is both the pack unit and the stock unit.
 - `PUT /products/{id}`: send `units` to change the packaging (replaces the ladder, stock is re-counted as in §20). `pack_unit` and `carton_qty` are ignored. Leave `units` out to keep the current ladder.
 - Responses are unchanged: `pack_unit` (`{ id, name, active }`) and `carton_qty` are still returned on every product, **read-only**: the first unit and the `base_qty` of the last unit.

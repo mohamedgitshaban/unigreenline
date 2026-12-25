@@ -91,14 +91,14 @@ class ProductController extends Controller
      * many batches doesn't have to return all of them from show.
      */
     /**
-     * Every unit the product is packed in, smallest first. One entry means a single-unit product.
+     * Every unit the product is packed in, largest first. One entry means a single-unit product.
      */
     public function units(Request $request, string $id, UnitConverter $converter)
     {
         $product = $this->findForTenant($request, $id);
         $levels = $converter->levels($product)->each(fn ($level) => $level->setRelation('product', $product));
 
-        return ProductUnitResource::collection($levels->values())->additional(['meta' => [
+        return ProductUnitResource::collection($levels->reverse()->values())->additional(['meta' => [
             'multi_unit' => $levels->count() > 1,
             'carton_qty' => $product->carton_qty,
         ]]);
@@ -130,7 +130,7 @@ class ProductController extends Controller
     {
         $data = $request->validated();
         $data['tenant_id'] = $request->user()->tenant_id;
-        $levels = $data['units'];
+        $levels = $this->productUnits->fromLargestFirst($data['units']);
         $openingStock = $data['opening_stock'] ?? null;
         unset($data['units'], $data['opening_stock']);
 
@@ -170,7 +170,7 @@ class ProductController extends Controller
     public function update(UpdateProductRequest $request, Product $product)
     {
         $data = $request->validated();
-        $levels = $data['units'] ?? null;
+        $levels = isset($data['units']) ? $this->productUnits->fromLargestFirst($data['units']) : null;
         unset($data['units']);
 
         $prevValues = $product->only(array_keys($data));
