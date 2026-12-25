@@ -3,6 +3,7 @@
 namespace Modules\Inventory\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Inventory\Exceptions\GiftBatchConflictException;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
@@ -62,6 +63,7 @@ class GoodsReceiptService
             $loosePacks = (int) ($data['qty_packs'] ?? 0);
 
             if ($batch) {
+                $this->assertSameCost($batch, $data['cost_per_carton']);
                 $this->topUp($batch, (int) $data['qty_cartons'], $loosePacks);
             } else {
                 $batch = InventoryBatch::create([
@@ -90,6 +92,28 @@ class GoodsReceiptService
 
             return $batch;
         });
+    }
+
+    /**
+     * A batch has one cost: its value is its cartons times it, and a sale takes stock out at it. Topping it up at
+     * another cost would put the new value on the books but leave the batch (and what it later sells for) at the old
+     * one, so the books and the stock would part. Refused, with the cost the batch has; the goods can go in under a
+     * batch number of their own.
+     *
+     * @throws ValidationException
+     */
+    private function assertSameCost(InventoryBatch $batch, float|int|string $cost): void
+    {
+        $recorded = (int) round((float) $batch->cost_per_carton * 100);
+        $received = (int) round((float) $cost * 100);
+
+        if ($recorded !== $received) {
+            throw ValidationException::withMessages(['cost_per_carton' => __('inventory.errors.batch_cost_mismatch', [
+                'batch_no' => $batch->batch_no,
+                'recorded' => number_format($recorded / 100, 2, '.', ''),
+                'received' => number_format($received / 100, 2, '.', ''),
+            ])]);
+        }
     }
 
     /**

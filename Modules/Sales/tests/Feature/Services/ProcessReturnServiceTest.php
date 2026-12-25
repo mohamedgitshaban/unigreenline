@@ -60,7 +60,7 @@ class ProcessReturnServiceTest extends TestCase
         $this->service()->process([
             'tenant_id' => $tenant->id, 'supplier_id' => $supplier->id, 'product_id' => $product->id,
             'warehouse_id' => $warehouse->id, 'batch_no' => 'BATCH-X', 'type' => 'Purchase Return',
-            'qty' => 5, 'unit' => 'Carton', 'amount' => 100, 'restocked' => true,
+            'qty' => 5, 'unit' => 'Carton', 'restocked' => true,
         ]);
 
         $this->assertSame(5, $batch->fresh()->qty_cartons);
@@ -76,7 +76,7 @@ class ProcessReturnServiceTest extends TestCase
         $this->service()->process([
             'tenant_id' => $tenant->id, 'supplier_id' => $supplier->id, 'product_id' => $product->id,
             'warehouse_id' => $warehouse->id, 'batch_no' => 'BATCH-X', 'type' => 'Purchase Return',
-            'qty' => 5, 'unit' => 'Carton', 'amount' => 100,
+            'qty' => 5, 'unit' => 'Carton',
         ]);
 
         $this->assertModelExists($batch);
@@ -95,7 +95,7 @@ class ProcessReturnServiceTest extends TestCase
         $this->service()->process([
             'tenant_id' => $tenant->id, 'supplier_id' => $supplier->id, 'product_id' => $product->id,
             'warehouse_id' => $warehouse->id, 'batch_no' => 'BATCH-X', 'type' => 'Purchase Return',
-            'qty' => 5, 'unit' => 'Carton', 'amount' => 100,
+            'qty' => 5, 'unit' => 'Carton',
         ]);
     }
 

@@ -60,13 +60,13 @@ class ReturnAccountingTest extends TestCase
         $this->assertSame('0.00', $customer->fresh()->balance); // floored at zero
     }
 
-    public function test_a_purchase_return_takes_the_stock_out_at_its_cost_and_the_input_vat_with_it_whatever_amount_was_typed(): void
+    public function test_a_purchase_return_takes_the_stock_out_at_its_cost_and_the_input_vat_with_it(): void
     {
         $this->product->update(['tax_pct' => 14]);
         $supplier = Supplier::factory()->recycle($this->tenant)->create(['balance' => -1000]);
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->create(['batch_no' => 'B2', 'qty_cartons' => 10, 'cost_per_carton' => '100.00']);
 
-        $this->process(['type' => 'Purchase Return', 'supplier_id' => $supplier->id, 'batch_no' => 'B2', 'qty' => 3, 'amount' => 999]);
+        $this->process(['type' => 'Purchase Return', 'supplier_id' => $supplier->id, 'batch_no' => 'B2', 'qty' => 3]);
 
         $this->assertSame('-342.00', $this->balance('2100'));   // payable reduced by cost + VAT (debit on a liability)
         $this->assertSame('-300.00', $this->balance('1300'));   // inventory reduced by what the 3 cartons cost

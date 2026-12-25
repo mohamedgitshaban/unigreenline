@@ -51,7 +51,7 @@ class StockLedgerTest extends TestCase
         $this->admin = $this->user('Administrator');
         $this->main = Warehouse::factory()->recycle($this->tenant)->create(['name' => 'Main']);
         $this->branch = Warehouse::factory()->recycle($this->tenant)->create(['name' => 'Branch']);
-        $this->product = Product::factory()->recycle($this->tenant)->create(['name' => 'Ivermectin']);
+        $this->product = Product::factory()->recycle($this->tenant)->create(['name' => 'Ivermectin', 'carton_qty' => 10]);
         Sanctum::actingAs($this->admin);
     }
 
@@ -210,17 +210,18 @@ class StockLedgerTest extends TestCase
 
     public function test_the_ledger_of_a_warehouse_can_be_filtered_and_summed(): void
     {
-        $other = Product::factory()->recycle($this->tenant)->create();
+        $other = Product::factory()->recycle($this->tenant)->create(['carton_qty' => 10]);
         $batch = InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->main])->create(['batch_no' => 'B-8', 'qty_cartons' => 100]);
         StockMovementContext::run(['type' => 'sale'], fn () => $batch->decrement('qty_cartons', 30));
         InventoryBatch::factory()->recycle([$this->tenant, $other, $this->main])->create(['batch_no' => 'B-9', 'qty_cartons' => 7]);
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->branch])->create(['batch_no' => 'B-10', 'qty_cartons' => 999]);
 
         $all = $this->getJson("/api/v1/warehouses/{$this->main->id}/movements")->assertOk();
-        $all->assertJsonCount(3, 'data')->assertJsonPath('summary.total_in', 107)->assertJsonPath('summary.total_out', 30)->assertJsonPath('summary.net', 77);
+        // The totals are in packs (a carton is 10 here): 107 cartons came in and 30 went out.
+        $all->assertJsonCount(3, 'data')->assertJsonPath('summary.total_in', 1070)->assertJsonPath('summary.total_out', 300)->assertJsonPath('summary.net', 770);
 
         $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?direction=out")->assertJsonCount(1, 'data')->assertJsonPath('data.0.type_label', 'Sale');
-        $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?product_id={$other->id}")->assertJsonCount(1, 'data')->assertJsonPath('summary.net', 7);
+        $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?product_id={$other->id}")->assertJsonCount(1, 'data')->assertJsonPath('summary.net', 70);
         $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?type=sale,adjustment")->assertJsonCount(3, 'data');
         $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?batch_no=B-9")->assertJsonCount(1, 'data');
         $this->getJson("/api/v1/warehouses/{$this->main->id}/movements?from=".now()->addDay()->toDateString())->assertJsonCount(0, 'data');
@@ -240,7 +241,7 @@ class StockLedgerTest extends TestCase
         Sanctum::actingAs($storeman);
 
         $ledger = $this->getJson("/api/v1/products/{$this->product->id}/movements")->assertOk();
-        $ledger->assertJsonCount(1, 'data')->assertJsonPath('data.0.warehouse.id', $this->main->id)->assertJsonPath('summary.net', 5);
+        $ledger->assertJsonCount(1, 'data')->assertJsonPath('data.0.warehouse.id', $this->main->id)->assertJsonPath('summary.net', 50);
     }
 
     public function test_the_ledger_hides_costs_from_everyone_but_the_administrator(): void

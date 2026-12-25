@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Modules\Inventory\Models\Warehouse;
+use Modules\Inventory\Support\BatchDateRules;
 
 class GoodsReceiptRequest extends FormRequest
 {
@@ -34,9 +35,10 @@ class GoodsReceiptRequest extends FormRequest
             'cost_per_carton' => ['required', 'numeric', 'min:0'],
             // Deliberately required with no default — the prototype defaulted
             // to "received date + 365 days", which is wrong for real pharma
-            // data (spec §5.2). The real expiry must be supplied here.
-            'exp_date' => ['required', 'date'],
-            'mfg_date' => ['nullable', 'date', 'before_or_equal:exp_date'],
+            // data (spec §5.2). The real expiry must be supplied here, and it
+            // has to be a sellable one: the same rule as a purchase order's.
+            'exp_date' => BatchDateRules::expiry(),
+            'mfg_date' => BatchDateRules::manufactured('exp_date'),
             'rcv_date' => ['nullable', 'date'],
             // Cartons of this delivery that arrived damaged, or must be destroyed. They are received with the rest and
             // a draft write-off is raised for them.
@@ -50,7 +52,11 @@ class GoodsReceiptRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['product_id.exists' => __('inventory.validation.product_unavailable')];
+        return [
+            'product_id.exists' => __('inventory.validation.product_unavailable'),
+            'exp_date.after' => __('inventory.validation.goods_expired'),
+            'mfg_date.before_or_equal' => __('inventory.validation.made_after_today_or_expiry'),
+        ];
     }
 
     public function after(): array

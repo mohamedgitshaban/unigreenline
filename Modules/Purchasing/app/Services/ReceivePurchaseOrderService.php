@@ -67,22 +67,33 @@ class ReceivePurchaseOrderService
 
         $this->assertSupplierInvoiceMatches($po, $invoiceData);
 
-        return StockMovementContext::run(['type' => 'purchase_receipt', 'reference_type' => 'purchase_order', 'reference_id' => $po->id, 'user_id' => $actor['actor_id'] ?? null], fn () => DB::transaction(function () use ($po, $lines, $receiptsByLine, $actor, $invoiceData, $freeGifts) {
+        return StockMovementContext::run(['type' => 'purchase_receipt', 'reference_type' => 'purchase_order', 'reference_id' => $po->id, 'user_id' => $actor['actor_id'] ?? null], fn () => DB::transaction(function () use ($po, $lines, $receipts, $receiptsByLine, $actor, $invoiceData, $freeGifts) {
             foreach ($lines as $line) {
                 $receipt = $receiptsByLine[$line->id];
 
-                $this->goodsReceipt->receive([
-                    'tenant_id' => $po->tenant_id,
-                    'product_id' => $line->product_id,
-                    'warehouse_id' => $po->warehouse_id,
-                    'batch_no' => $receipt['batch_no'] ?? $line->batch_no,
-                    'qty_cartons' => $line->qty_cartons,
-                    'qty_packs' => $line->qty_packs,
-                    'cost_per_carton' => (float) $line->cost_per_carton,
-                    'exp_date' => $receipt['exp_date'],
-                    'mfg_date' => $receipt['mfg_date'] ?? null,
-                    'rcv_date' => $receipt['rcv_date'] ?? null,
-                ]);
+                try {
+                    $this->goodsReceipt->receive([
+                        'tenant_id' => $po->tenant_id,
+                        'product_id' => $line->product_id,
+                        'warehouse_id' => $po->warehouse_id,
+                        'batch_no' => $receipt['batch_no'] ?? $line->batch_no,
+                        'qty_cartons' => $line->qty_cartons,
+                        'qty_packs' => $line->qty_packs,
+                        'cost_per_carton' => (float) $line->cost_per_carton,
+                        'exp_date' => $receipt['exp_date'],
+                        'mfg_date' => $receipt['mfg_date'] ?? null,
+                        'rcv_date' => $receipt['rcv_date'] ?? null,
+                    ]);
+                } catch (ValidationException $exception) {
+                    // The cost on the line is not something typed on the receipt: point at the batch it clashes with.
+                    if (! isset($exception->errors()['cost_per_carton'])) {
+                        throw $exception;
+                    }
+
+                    $index = collect($receipts)->values()->search(fn (array $row) => $row['line_id'] === $line->id);
+
+                    throw ValidationException::withMessages(["receipts.{$index}.batch_no" => $exception->errors()['cost_per_carton'][0]]);
+                }
             }
 
             foreach ($freeGifts as $index => $gift) {

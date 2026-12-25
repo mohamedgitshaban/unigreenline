@@ -5,6 +5,7 @@ namespace Modules\Sales\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Tenant;
 
 /**
@@ -18,11 +19,14 @@ use Modules\Core\Models\Tenant;
  *  - invoices whose ledger share and balance differ, with the difference;
  *  - postings on 1200 that no invoice, collection or return explains (a manual entry, a deleted document).
  *
- * The two add up to the gap between the ledger and the invoices.
+ * The two add up to the gap between the ledger and the invoices. Under each list the postings themselves are shown (date,
+ * kind of document, description, debit and credit), so the source of a gap can be read off the entries.
  */
 class ReconcileReceivables extends Command
 {
     private const ROUNDING = 0.005;
+
+    private const POSTING_COLUMNS = ['Date', 'Ref', 'Kind', 'Description', 'Debit', 'Credit'];
 
     protected $signature = 'receivables:reconcile
         {--tenant= : Slug of the company (default: every company)}';
@@ -55,10 +59,21 @@ class ReconcileReceivables extends Command
             ->get()
             ->keyBy('ref');
 
+        $postings = DB::table('journal_lines as l')
+            ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->where('e.tenant_id', $tenant->id)
+            ->where('e.posted', true)
+            ->where('l.account_code', '1200')
+            ->orderBy('e.entry_date')
+            ->orderBy('e.created_at')
+            ->get(['e.ref', 'e.ref_type', 'e.entry_date', 'e.description', 'l.debit', 'l.credit'])
+            ->groupBy('ref');
+
         $invoices = DB::table('invoices')->where('tenant_id', $tenant->id)->get(['id', 'number', 'customer_id', 'status', 'balance', 'payment_method_id'])->keyBy('id');
         $invoiceOf = $this->documentsToInvoices($tenant->id, $invoices);
 
         $ledgerOfInvoice = [];
+        $refsOfInvoice = [];
         $unexplained = [];
 
         foreach ($ledgerByRef as $ref => $row) {
@@ -71,6 +86,7 @@ class ReconcileReceivables extends Command
             }
 
             $ledgerOfInvoice[$invoiceId] = ($ledgerOfInvoice[$invoiceId] ?? 0.0) + (float) $row->net;
+            $refsOfInvoice[$invoiceId][] = $ref;
         }
 
         $differing = [];
@@ -86,9 +102,12 @@ class ReconcileReceivables extends Command
             }
 
             if (abs($expected - $inLedger) > self::ROUNDING) {
-                $differing[] = [$invoice->number, $invoice->status, number_format($expected, 2, '.', ''), number_format($inLedger, 2, '.', ''), number_format($inLedger - $expected, 2, '.', '')];
+                $differing[] = ['difference' => $inLedger - $expected, 'invoice' => $invoice, 'row' => [$invoice->number, $invoice->status, number_format($expected, 2, '.', ''), number_format($inLedger, 2, '.', ''), number_format($inLedger - $expected, 2, '.', '')]];
             }
         }
+
+        // The biggest gaps first.
+        usort($differing, fn (array $a, array $b) => abs($b['difference']) <=> abs($a['difference']));
 
         $ledger = round((float) $ledgerByRef->sum('net'), 2);
         $this->table(['', 'Amount'], [
@@ -100,17 +119,38 @@ class ReconcileReceivables extends Command
 
         if ($differing !== []) {
             $this->warn('Invoices whose ledger share differs from what they say is owed:');
-            $this->table(['Invoice', 'Status', 'Owed', 'In ledger', 'Difference'], $differing);
+            $this->table(['Invoice', 'Status', 'Owed', 'In ledger', 'Difference'], array_column($differing, 'row'));
+
+            foreach ($differing as $gap) {
+                $this->line("Postings on 1200 for {$gap['invoice']->number}:");
+                $this->table(self::POSTING_COLUMNS, $this->postingRows(collect($refsOfInvoice[$gap['invoice']->id] ?? [])->flatMap(fn ($ref) => $postings[$ref] ?? [])->sortBy('entry_date')->values()));
+            }
         }
 
         if ($unexplained !== []) {
             $this->warn('Postings on 1200 that no invoice, collection or return explains:');
-            $this->table(['Ref', 'Postings', 'Net'], collect($unexplained)->map(fn ($row) => [$row->ref ?? '(none)', $row->postings, number_format((float) $row->net, 2, '.', '')])->all());
+            $this->table(self::POSTING_COLUMNS, $this->postingRows(collect($unexplained)->flatMap(fn ($row) => $postings[$row->ref] ?? [])->values()));
         }
 
         $this->line($differing === [] && $unexplained === []
             ? 'Every posting on 1200 is explained by its invoice.'
             : 'Nothing was changed.');
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, object>  $postings  Lines of 1200 with their entry's date, ref, kind and description.
+     * @return list<array<int, string>>
+     */
+    private function postingRows(Collection $postings): array
+    {
+        return $postings->map(fn ($posting) => [
+            $posting->entry_date,
+            $posting->ref ?? '(none)',
+            $posting->ref_type ?? '',
+            Str::limit((string) $posting->description, 60),
+            number_format((float) $posting->debit, 2, '.', ''),
+            number_format((float) $posting->credit, 2, '.', ''),
+        ])->all();
     }
 
     /**

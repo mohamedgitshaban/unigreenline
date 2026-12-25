@@ -71,9 +71,12 @@ class ProcessReturnService
 
             if ($data['type'] === 'Purchase Return') {
                 $stockValue = $this->deductFromBatch($data);
-                // What goes back to the supplier is what the stock cost and the VAT paid on it, not what was typed.
+                $tax = round($stockValue * (float) Product::findOrFail($data['product_id'])->tax_pct / 100, 2);
+                // What goes back to the supplier is what the stock cost and the VAT paid on it. An amount typed for it
+                // has to be that, or the return is refused (rolling the stock back with it), never quietly replaced.
+                $this->assertAmountIsWhatTheGoodsCost($data['amount'] ?? null, $stockValue, $tax);
                 $data['amount'] = $stockValue;
-                $data['tax_amount'] = round($stockValue * (float) Product::findOrFail($data['product_id'])->tax_pct / 100, 2);
+                $data['tax_amount'] = $tax;
             } elseif ($restocked) {
                 $stockValue = $this->addToBatch($data);
             }
@@ -247,6 +250,31 @@ class ProcessReturnService
         Warehouse::find($data['warehouse_id'])?->recalculateStockValue();
 
         return $value;
+    }
+
+    /**
+     * A purchase return's amount is worked out from the batch; one that is sent has to agree with it, either as what
+     * the goods cost or with the VAT paid on them.
+     *
+     * @throws ValidationException
+     */
+    private function assertAmountIsWhatTheGoodsCost(float|int|string|null $typed, float $net, float $tax): void
+    {
+        if ($typed === null || $typed === '') {
+            return;
+        }
+
+        $typedCents = (int) round((float) $typed * 100);
+
+        if ($typedCents === (int) round($net * 100) || $typedCents === (int) round(($net + $tax) * 100)) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['amount' => __('sales.errors.return_amount_mismatch', [
+            'typed' => number_format((float) $typed, 2),
+            'net' => number_format($net, 2),
+            'gross' => number_format($net + $tax, 2),
+        ])]);
     }
 
     /**

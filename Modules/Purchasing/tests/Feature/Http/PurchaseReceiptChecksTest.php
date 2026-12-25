@@ -9,6 +9,7 @@ use Modules\Core\Database\Seeders\RolePermissionSeeder;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\TenantSetting;
 use Modules\Core\Models\User;
+use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Purchasing\Models\PurchaseOrder;
@@ -95,6 +96,33 @@ class PurchaseReceiptChecksTest extends TestCase
             ->assertJsonValidationErrors(['free_gifts.0.mfg_date']);
     }
 
+    public function test_a_line_cannot_go_into_an_existing_batch_at_a_different_cost(): void
+    {
+        // The batch B-1 is already in this warehouse at 40 a carton; the order buys it at 100.
+        $this->batchAlreadyInTheWarehouse(40);
+
+        $response = $this->receive(['receipts' => [$this->receipt()]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['receipts.0.batch_no']);
+
+        $message = $response->json('errors')['receipts.0.batch_no'][0];
+        $this->assertStringContainsString('40', $message);
+        $this->assertStringContainsString('100', $message);
+
+        $this->assertFalse($this->po->fresh()->stock_added);
+        $this->assertSame(3, InventoryBatch::query()->where('batch_no', 'B-1')->value('qty_cartons'));
+        $this->assertSame('0.00', Account::query()->where('tenant_id', $this->tenant->id)->where('code', '1300')->value('balance'));
+    }
+
+    public function test_a_line_at_the_cost_the_batch_already_has_tops_it_up(): void
+    {
+        $this->batchAlreadyInTheWarehouse(100);
+
+        $this->receive(['receipts' => [$this->receipt()]])->assertOk();
+
+        $this->assertSame(8, InventoryBatch::query()->where('batch_no', 'B-1')->value('qty_cartons'));
+    }
+
     public function test_a_supplier_invoice_for_far_more_than_the_order_is_refused_naming_both_amounts(): void
     {
         $response = $this->receive(['receipts' => [$this->receipt()], 'invoice_data' => ['invoice_no' => 'S-1', 'amount' => '9999.00']])
@@ -143,6 +171,14 @@ class PurchaseReceiptChecksTest extends TestCase
         PurchaseOrder::factory()->recycle([$this->tenant])->create(['supplier_invoice_no' => 'S-77', 'status' => 'received', 'stock_added' => true]);
 
         $this->receive(['receipts' => [$this->receipt()], 'invoice_data' => ['invoice_no' => 'S-77', 'amount' => '570.00']])->assertOk();
+    }
+
+    private function batchAlreadyInTheWarehouse(float $costPerCarton): InventoryBatch
+    {
+        return InventoryBatch::factory()->withQtyCartons(3)->create([
+            'tenant_id' => $this->tenant->id, 'product_id' => $this->line->product_id, 'warehouse_id' => $this->po->warehouse_id,
+            'batch_no' => 'B-1', 'cost_per_carton' => $costPerCarton,
+        ]);
     }
 
     /**

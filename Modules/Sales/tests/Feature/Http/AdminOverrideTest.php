@@ -19,6 +19,7 @@ use Modules\Sales\Models\Delivery;
 use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Models\SalesOrder;
+use Modules\Sales\Models\SalesOrderLine;
 use Tests\Concerns\EnsuresLedgerAccounts;
 use Tests\TestCase;
 
@@ -276,6 +277,70 @@ class AdminOverrideTest extends TestCase
         $this->assertSame(7, $this->batch->fresh()->qty_cartons);
         $this->assertSame('330.00', $this->customer->fresh()->balance);
         $this->assertSame(0, Delivery::query()->where('so_id', $order)->count());
+    }
+
+    public function test_raising_the_quantity_of_an_invoiced_order_sends_it_back_to_the_warehouse_instead_of_invoicing_it_again(): void
+    {
+        $order = $this->orderThroughTheWarehouse(1);
+        $this->putJson("/api/v1/sales-orders/{$order}/status", ['status' => 'invoiced'])->assertOk();
+        $oldInvoice = Invoice::query()->where('so_id', $order)->value('id');
+
+        $this->putJson("/api/v1/sales-orders/{$order}", ['lines' => [$this->line(2)]])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.readiness', 'pending');
+
+        // The sale is reversed as always: the invoice void, the stock back, nothing owed and nothing booked.
+        $this->assertDatabaseHas('invoices', ['id' => $oldInvoice, 'status' => 'void']);
+        $this->assertSame(0, Invoice::query()->where('so_id', $order)->where('status', '!=', 'void')->count());
+        $this->assertSame(10, $this->batch->fresh()->qty_cartons);
+        $this->assertSame('0.00', $this->customer->fresh()->balance);
+        $this->assertSame('0.00', $this->balanceOf('1200'));
+        $this->assertSame(['pending'], SalesOrderLine::query()->where('so_id', $order)->pluck('fulfilment_status')->all());
+
+        // Nothing is invoiced until the warehouse has said the new quantity is ready ...
+        $this->putJson("/api/v1/sales-orders/{$order}/status", ['status' => 'invoiced'])->assertUnprocessable();
+
+        // ... and then the order is invoiced for it, the way any order is.
+        $this->postJson("/api/v1/order-preparations/{$order}/ready")->assertOk();
+        $this->putJson("/api/v1/sales-orders/{$order}/status", ['status' => 'invoiced'])->assertOk();
+
+        $this->assertSame('220.00', Invoice::query()->where('so_id', $order)->where('status', '!=', 'void')->value('total'));
+        $this->assertSame(8, $this->batch->fresh()->qty_cartons);
+    }
+
+    public function test_only_the_items_that_grew_or_changed_go_back_to_the_warehouse(): void
+    {
+        $other = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 10]);
+        InventoryBatch::factory()->recycle([$this->tenant, $other, $this->warehouse])->withQtyCartons(10)->create(['cost_per_carton' => 50]);
+        $otherLine = fn (int $qty) => ['product_id' => $other->id, 'warehouse_id' => $this->warehouse->id, 'qty' => $qty, 'unit' => 'Carton', 'unit_price' => 100];
+
+        $order = $this->postJson('/api/v1/sales-orders', [
+            'customer_id' => $this->customer->id, 'order_date' => '2026-12-15', 'payment_method_id' => null, 'lines' => [$this->line(2), $otherLine(2)],
+        ])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/order-preparations/{$order}/ready")->assertOk();
+        $this->putJson("/api/v1/sales-orders/{$order}/status", ['status' => 'invoiced'])->assertOk();
+
+        // The first item is cut to 1 (the warehouse has nothing more to say about less), the second grows to 3.
+        $this->putJson("/api/v1/sales-orders/{$order}", ['lines' => [$this->line(1), $otherLine(3)]])->assertOk()->assertJsonPath('data.status', 'draft');
+
+        $status = SalesOrderLine::query()->where('so_id', $order)->pluck('fulfilment_status', 'product_id');
+        $this->assertSame('ready', $status[$this->product->id]);
+        $this->assertSame('pending', $status[$other->id]);
+    }
+
+    public function test_raising_the_quantity_of_a_collected_order_is_refused_and_changes_nothing(): void
+    {
+        [$order, $invoice] = $this->sale();
+        $this->collect($invoice, 200);
+
+        $this->putJson("/api/v1/sales-orders/{$order}", ['lines' => [$this->line(5)]])->assertUnprocessable();
+
+        $this->assertDatabaseHas('invoices', ['id' => $invoice, 'status' => 'partial', 'paid' => '200.00']);
+        $this->assertSame(1, Collection::query()->where('invoice_id', $invoice)->count());
+        $this->assertSame(6, $this->batch->fresh()->qty_cartons);
+        $this->assertSame(1, Invoice::query()->where('so_id', $order)->count());
+        $this->assertSame('delivered', Delivery::query()->where('so_id', $order)->value('status'));
     }
 
     public function test_editing_a_collected_order_takes_the_same_payments_again_on_the_new_invoice(): void

@@ -44,7 +44,7 @@ class GoodsReceiptServiceTest extends TestCase
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
 
         $existing = InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])
-            ->create(['batch_no' => 'BATCH-001', 'qty_cartons' => 10]);
+            ->create(['batch_no' => 'BATCH-001', 'qty_cartons' => 10, 'cost_per_carton' => 100]);
 
         $batch = $this->service()->receive([
             'tenant_id' => $tenant->id,

@@ -118,7 +118,8 @@ class WarehouseActivityController extends Controller
             ->count();
 
         $movements = StockMovement::query()->where('warehouse_id', $warehouse->id)->where('type', '!=', 'opening_balance')->where('occurred_at', '>=', now()->subDays(7));
-        $week = (clone $movements)->selectRaw('coalesce(sum(case when qty_cartons > 0 then qty_cartons end), 0) as received, coalesce(sum(case when qty_cartons < 0 then -qty_cartons end), 0) as issued')->first();
+        $net = StockMovement::baseQtySql();
+        $week = (clone $movements)->selectRaw("coalesce(sum(case when qty_cartons > 0 then qty_cartons end), 0) as received, coalesce(sum(case when qty_cartons < 0 then -qty_cartons end), 0) as issued, coalesce(sum(case when {$net} > 0 then {$net} end), 0) as received_base, coalesce(sum(case when {$net} < 0 then -{$net} end), 0) as issued_base")->first();
 
         $incoming = DB::table('purchase_orders')->where('warehouse_id', $warehouse->id)->whereIn('status', self::OPEN_PURCHASE_STATUSES);
         $outgoing = DB::table('sales_orders')->where('tenant_id', $warehouse->tenant_id)->whereIn('status', self::OPEN_SALES_STATUSES)
@@ -150,9 +151,9 @@ class WarehouseActivityController extends Controller
                 'to_prepare' => (clone $outgoing)->whereIn('status', ['draft', 'picking'])->count(),
                 'to_deliver' => (clone $outgoing)->where('status', 'invoiced')->count(),
             ],
-            'last_7_days' => ['received_cartons' => (int) $week->received, 'issued_cartons' => (int) $week->issued],
+            'last_7_days' => ['received_cartons' => (int) $week->received, 'issued_cartons' => (int) $week->issued, 'received_base' => (int) $week->received_base, 'issued_base' => (int) $week->issued_base],
             'recent_movements' => StockMovementResource::collection(
-                StockMovement::query()->where('warehouse_id', $warehouse->id)->with(['product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name', 'unit:id,name'])->orderByDesc('occurred_at')->orderByDesc('id')->limit(10)->get()
+                StockMovement::query()->withCartonQty()->where('warehouse_id', $warehouse->id)->with(['product:id,name,sku', 'user:id,name', 'counterpartWarehouse:id,name', 'unit:id,name'])->orderByDesc('occurred_at')->orderByDesc('id')->limit(10)->get()
             )->resolve($request),
         ]]);
     }
@@ -491,14 +492,18 @@ class WarehouseActivityController extends Controller
 
         $this->applyFilters($request, $query, ['batch_no', 'product.name', 'product.sku']);
 
-        $summary = (clone $query)->reorder()->toBase()->selectRaw('coalesce(sum(case when qty_cartons > 0 then qty_cartons end), 0) as total_in, coalesce(sum(case when qty_cartons < 0 then -qty_cartons end), 0) as total_out')->first();
+        // What came in and went out is added up in packs, the smallest unit: a sale that opens a carton moves cartons
+        // and loose packs in opposite directions, so neither column adds up alone.
+        $net = StockMovement::baseQtySql();
+        $summary = (clone $query)->reorder()->toBase()->selectRaw("coalesce(sum(case when {$net} > 0 then {$net} end), 0) as total_in, coalesce(sum(case when {$net} < 0 then -{$net} end), 0) as total_out")->first();
 
+        $query->withCartonQty();
         $this->applySorting($request, $query);
 
         if ($file = $this->exportIfRequested(
             $request, $query,
-            ['Date', 'Warehouse', 'Product', 'SKU', 'Batch', 'Type', 'Cartons', 'Reference', 'By'],
-            fn (StockMovement $m) => [$m->occurred_at->toDateTimeString(), $m->warehouse?->name, $m->product?->name, $m->product?->sku, $m->batch_no, StockMovement::label($m->type), $m->qty_cartons, trim("{$m->reference_type} {$m->reference_id}") ?: null, $m->user?->name],
+            ['Date', 'Warehouse', 'Product', 'SKU', 'Batch', 'Type', 'Quantity (packs)', 'Cartons', 'Reference', 'By'],
+            fn (StockMovement $m) => [$m->occurred_at->toDateTimeString(), $m->warehouse?->name, $m->product?->name, $m->product?->sku, $m->batch_no, StockMovement::label($m->type), $m->baseQty(), $m->qty_cartons, trim("{$m->reference_type} {$m->reference_id}") ?: null, $m->user?->name],
             $export,
         )) {
             return $file;

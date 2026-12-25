@@ -157,7 +157,7 @@ class StockReservationTest extends TestCase
         $supplier = Supplier::factory()->recycle($this->tenant)->create();
 
         $data = ['tenant_id' => $this->tenant->id, 'type' => 'Purchase Return', 'supplier_id' => $supplier->id, 'product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id,
-            'batch_no' => $batch->batch_no, 'unit' => 'Carton', 'amount' => 10];
+            'batch_no' => $batch->batch_no, 'unit' => 'Carton'];
 
         try {
             app(ProcessReturnService::class)->process($data + ['qty' => 3]);

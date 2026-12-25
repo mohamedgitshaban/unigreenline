@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Modules\Core\Models\User;
 use Modules\Inventory\Database\Factories\StockMovementFactory;
@@ -99,6 +100,37 @@ class StockMovement extends Model
     {
         return $query->where(fn (Builder $query) => $query->where('qty_cartons', '<', 0)
             ->orWhere(fn (Builder $query) => $query->where('qty_cartons', 0)->where('qty_packs', '<', 0)));
+    }
+
+    /**
+     * Adds `carton_qty` (the packs in the product's carton) to every row, so {@see baseQty()} needs no query of its own.
+     */
+    #[Scope]
+    protected function withCartonQty(Builder $query): Builder
+    {
+        return $query->addSelect(['carton_qty' => DB::table('product_units')->selectRaw('greatest(1, max(base_qty))')->whereColumn('product_units.product_id', 'stock_movements.product_id')]);
+    }
+
+    /**
+     * SQL for what a movement moved, in packs (the smallest unit): its cartons at the product's carton size, plus its
+     * loose packs. Cartons are only for showing a quantity: a sale of 25 packs from whole cartons is -3 cartons and +5
+     * loose packs, which is -25 here, so sums and signs are taken from this and never from `qty_cartons` alone.
+     */
+    public static function baseQtySql(): string
+    {
+        $cartonQty = '(select greatest(1, coalesce(max(base_qty), 1)) from product_units where product_units.product_id = stock_movements.product_id)';
+
+        return "(stock_movements.qty_cartons * {$cartonQty} + stock_movements.qty_packs)";
+    }
+
+    /**
+     * What the movement moved, in packs: positive when stock came in, negative when it left.
+     */
+    public function baseQty(): int
+    {
+        $cartonQty = max(1, (int) ($this->getAttribute('carton_qty') ?? $this->product?->carton_qty ?? 1));
+
+        return $this->qty_cartons * $cartonQty + $this->qty_packs;
     }
 
     public function direction(): string

@@ -60,7 +60,6 @@ class ReturnStoreTest extends TestCase
             'batch_no' => 'BATCH-X',
             'qty' => 3,
             'unit' => 'Carton',
-            'amount' => 60,
         ]);
 
         $response->assertCreated();

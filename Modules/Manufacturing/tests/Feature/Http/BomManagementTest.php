@@ -4,9 +4,10 @@ namespace Modules\Manufacturing\Tests\Feature\Http;
 
 use LogicException;
 use Modules\Inventory\Models\Unit;
+use Modules\Inventory\Services\ProductUnitService;
 use Modules\Manufacturing\Models\Bom;
 use Modules\Manufacturing\Models\BomRevision;
-use Modules\Manufacturing\Models\ManufacturingSetting;
+use Modules\Manufacturing\Services\BomRevisionService;
 use Modules\Manufacturing\Services\BomSelector;
 use Modules\Manufacturing\Tests\ManufacturingTestCase;
 
@@ -56,11 +57,7 @@ class BomManagementTest extends ManufacturingTestCase
         $packet = Unit::factory()->recycle($this->tenant)->create(['name' => 'Packet']);
         $package = Unit::factory()->recycle($this->tenant)->create(['name' => 'Package']);
         $carton = Unit::factory()->recycle($this->tenant)->create(['name' => 'Carton']);
-        $herb->units()->createMany([
-            ['unit_id' => $packet->id, 'position' => 1, 'contains' => null, 'base_qty' => 1],
-            ['unit_id' => $package->id, 'position' => 2, 'contains' => 10, 'base_qty' => 10],
-            ['unit_id' => $carton->id, 'position' => 3, 'contains' => 3, 'base_qty' => 30],
-        ]);
+        app(ProductUnitService::class)->sync($herb, [['unit_id' => $packet->id], ['unit_id' => $package->id, 'contains' => 10], ['unit_id' => $carton->id, 'contains' => 3]]);
 
         // 6 packages = 60 packets = 2 cartons.
         $this->postJson('/api/v1/boms', [
@@ -111,7 +108,7 @@ class BomManagementTest extends ManufacturingTestCase
         $this->actingAsRole('Administrator');
         [$tonic, $herb] = [$this->product('Tonic'), $this->product('Herb')];
         $bom = $this->bom($tonic, [[$herb, 2]], ['code' => 'BOM00001']);
-        app(\Modules\Manufacturing\Services\BomRevisionService::class)->snapshot($bom, 'Created');
+        app(BomRevisionService::class)->snapshot($bom, 'Created');
 
         $this->putJson("/api/v1/boms/{$bom->id}", ['lines' => [['component_product_id' => $herb->id, 'qty_cartons' => 3]]])
             ->assertOk()->assertJsonPath('data.version', 2);
@@ -131,7 +128,7 @@ class BomManagementTest extends ManufacturingTestCase
     public function test_a_stored_revision_can_never_be_changed_or_deleted(): void
     {
         $bom = $this->bom($this->product('Tonic'), [[$this->product('Herb'), 1]]);
-        $revision = app(\Modules\Manufacturing\Services\BomRevisionService::class)->snapshot($bom);
+        $revision = app(BomRevisionService::class)->snapshot($bom);
 
         $this->expectException(LogicException::class);
         $revision->update(['change_note' => 'rewritten']);

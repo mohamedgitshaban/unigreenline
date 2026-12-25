@@ -49,6 +49,8 @@ class ReconcileReceivablesTest extends TestCase
         $this->artisan('receivables:reconcile')
             ->expectsOutputToContain('Postings on 1200 that no invoice, collection or return explains')
             ->expectsOutputToContain('MANUAL-2000')
+            ->expectsOutputToContain('Manual receivable')
+            ->expectsOutputToContain('2000.00')
             ->expectsOutputToContain('Nothing was changed.')
             ->assertSuccessful();
 
@@ -63,6 +65,9 @@ class ReconcileReceivablesTest extends TestCase
         $this->artisan('receivables:reconcile')
             ->expectsOutputToContain('Invoices whose ledger share differs from what they say is owed')
             ->expectsOutputToContain('INV-000001')
+            ->expectsOutputToContain('Postings on 1200 for INV-000001')
+            ->expectsOutputToContain('Invoice issued')
+            ->expectsOutputToContain('Collection received')
             ->assertSuccessful();
     }
 }

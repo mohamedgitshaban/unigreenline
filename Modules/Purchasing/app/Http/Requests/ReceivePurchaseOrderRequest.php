@@ -5,7 +5,7 @@ namespace Modules\Purchasing\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Modules\Core\Rules\UploadedFilePath;
-use Modules\Core\Support\BusinessDate;
+use Modules\Inventory\Support\BatchDateRules;
 use Modules\Purchasing\Models\PurchaseOrder;
 
 class ReceivePurchaseOrderRequest extends FormRequest
@@ -25,17 +25,16 @@ class ReceivePurchaseOrderRequest extends FormRequest
 
     public function rules(): array
     {
-        $today = BusinessDate::todayString();
-
         return [
             'receipts' => ['required', 'array', 'min:1'],
             'receipts.*.line_id' => ['required', 'string'],
             // Left out, the batch the line was ordered with is used; a line with neither is refused.
             'receipts.*.batch_no' => ['nullable', 'string', 'max:255'],
             // No default/fabricated expiry — required per line (spec §5.2), and goods that expire today are already
-            // unsellable, so it has to be later than today. Nothing can have been made after today either.
-            'receipts.*.exp_date' => ['required', 'date', "after:{$today}"],
-            'receipts.*.mfg_date' => ['nullable', 'date', 'before_or_equal:receipts.*.exp_date', "before_or_equal:{$today}"],
+            // unsellable, so it has to be later than today. Nothing can have been made after today either. The same
+            // rule as a manual receipt's (see BatchDateRules).
+            'receipts.*.exp_date' => BatchDateRules::expiry(),
+            'receipts.*.mfg_date' => BatchDateRules::manufactured('receipts.*.exp_date'),
             'receipts.*.rcv_date' => ['nullable', 'date'],
             // Bonus stock the supplier delivered on top of the order. It goes into stock at zero
             // cost as free-gift batches, which only gift lines on a sales order can sell.
@@ -45,8 +44,8 @@ class ReceivePurchaseOrderRequest extends FormRequest
             // In the chosen unit, or in cartons when no unit is given.
             'free_gifts.*.qty' => ['required', 'integer', 'min:1'],
             'free_gifts.*.batch_no' => ['required', 'string', 'max:255'],
-            'free_gifts.*.exp_date' => ['required', 'date', "after:{$today}"],
-            'free_gifts.*.mfg_date' => ['nullable', 'date', 'before_or_equal:free_gifts.*.exp_date', "before_or_equal:{$today}"],
+            'free_gifts.*.exp_date' => BatchDateRules::expiry(),
+            'free_gifts.*.mfg_date' => BatchDateRules::manufactured('free_gifts.*.exp_date'),
             // The supplier's own invoice that came with the goods — optional.
             'invoice_data' => ['nullable', 'array'],
             'invoice_data.invoice_no' => ['required_with:invoice_data', 'string', 'max:255'],

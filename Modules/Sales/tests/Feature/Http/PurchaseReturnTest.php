@@ -20,8 +20,9 @@ use Tests\TestCase;
 
 /**
  * Goods sent back to a supplier leave inventory at what the batch cost, take the input VAT that was paid on them with
- * them, and are held to what the purchase order they came from actually received. The amount a user types does not
- * decide any of it.
+ * them, and are held to what the purchase order they came from actually received. The amount is worked out from the
+ * batch, never decided by a user: one that is typed has to be that amount (with or without the VAT), and any other is
+ * refused instead of being quietly replaced.
  *
  * The order: 2 cartons of 10 packs at 480 a carton, 14% VAT: 960 of stock, 134.40 of VAT, 1,094.40 owed.
  */
@@ -61,9 +62,9 @@ class PurchaseReturnTest extends TestCase
         $this->postJson("/api/v1/purchase-orders/{$this->po->id}/receive", ['receipts' => [['line_id' => $line->id, 'exp_date' => '2027-12-31']]])->assertOk();
     }
 
-    public function test_a_carton_goes_back_at_the_batch_cost_with_its_input_vat_whatever_amount_was_typed(): void
+    public function test_a_carton_goes_back_at_the_batch_cost_with_its_input_vat(): void
     {
-        $this->sendBack(['amount' => 547])
+        $this->sendBack()
             ->assertCreated()
             ->assertJsonPath('data.amount', '480.00')
             ->assertJsonPath('data.tax_amount', '67.20');
@@ -74,6 +75,30 @@ class PurchaseReturnTest extends TestCase
         // Receiving the order left the supplier owed 1,094.40 (balance -1,094.40); a carton back takes 547.20 of that away.
         $this->assertSame('-547.20', $this->supplier->fresh()->balance);
         $this->assertDatabaseHas('returns', ['supplier_id' => $this->supplier->id, 'po_id' => $this->po->id, 'amount' => '480.00', 'tax_amount' => '67.20']);
+    }
+
+    public function test_an_amount_that_is_not_what_the_goods_cost_is_refused_not_ignored(): void
+    {
+        $response = $this->sendBack(['amount' => 1000])->assertUnprocessable()->assertJsonValidationErrors(['amount']);
+
+        $message = $response->json('errors.amount.0');
+        $this->assertStringContainsString('1,000.00', $message);
+        $this->assertStringContainsString('480.00', $message);
+        $this->assertStringContainsString('547.20', $message);
+
+        // 547 is not 547.20 either: the amount is exact.
+        $this->sendBack(['amount' => 547])->assertUnprocessable()->assertJsonValidationErrors(['amount']);
+
+        $this->assertDatabaseCount('returns', 0);
+        $this->assertSame('960.00', $this->balance('1300'));
+        $this->assertSame(2, InventoryBatch::query()->where('batch_no', 'B-1')->value('qty_cartons'));
+        $this->assertSame('-1094.40', $this->supplier->fresh()->balance);
+    }
+
+    public function test_the_amount_may_be_sent_as_what_the_goods_cost_or_with_the_vat_on_it(): void
+    {
+        $this->sendBack(['amount' => 480])->assertCreated()->assertJsonPath('data.amount', '480.00');
+        $this->sendBack(['amount' => '547.20'])->assertCreated()->assertJsonPath('data.amount', '480.00');
     }
 
     public function test_the_amount_is_not_needed(): void
@@ -96,7 +121,7 @@ class PurchaseReturnTest extends TestCase
     public function test_loose_packs_go_back_at_their_share_of_the_carton_cost(): void
     {
         // 5 of the 10 packs of a carton: 240 of stock, 33.60 of VAT.
-        $this->sendBack(['qty' => 5, 'unit' => 'Pack', 'amount' => 1])
+        $this->sendBack(['qty' => 5, 'unit' => 'Pack'])
             ->assertCreated()
             ->assertJsonPath('data.amount', '240.00')
             ->assertJsonPath('data.tax_amount', '33.60');
@@ -150,7 +175,7 @@ class PurchaseReturnTest extends TestCase
 
     public function test_a_return_without_an_order_is_still_priced_from_the_batch(): void
     {
-        $this->sendBack(['po_id' => null, 'amount' => 1])
+        $this->sendBack(['po_id' => null])
             ->assertCreated()
             ->assertJsonPath('data.amount', '480.00')
             ->assertJsonPath('data.tax_amount', '67.20');
@@ -174,7 +199,6 @@ class PurchaseReturnTest extends TestCase
             'batch_no' => 'B-1',
             'qty' => 1,
             'unit' => 'Carton',
-            'amount' => 547,
         ]);
     }
 

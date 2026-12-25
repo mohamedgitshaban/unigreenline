@@ -12,6 +12,7 @@ use Modules\Sales\Models\Invoice;
 use Modules\Sales\Models\ReturnRecord;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
+use Modules\Sales\Support\CartonCalculator;
 
 /**
  * What an administrator may do to the sales chain (order, invoice, delivery, collection, return) that nobody else may:
@@ -24,7 +25,10 @@ use Modules\Sales\Models\SalesOrderLine;
  *  - editing an order that was invoiced or delivered re-issues it: the sale is reversed, the change applied, the order
  *    brought back to the status it had (stock taken again, a new invoice issued, the delivery kept) and the
  *    collections put back on the new invoice. Edits that change no item, price, discount, customer or payment
- *    terms (notes, dates...) are made in place;
+ *    terms (notes, dates...) are made in place. An edit that adds goods (more of an item, another product or
+ *    warehouse) is not re-issued on the spot: the warehouse has not seen those goods, so the sale is reversed and
+ *    the order goes back to the warehouse, with only the items that grew waiting for it, and is invoiced the
+ *    ordinary way once the warehouse says they are ready;
  *  - deleting a collection or a return undoes its effect on the invoice, the customer and the books;
  *  - cancelling a delivery or voiding an invoice goes through even though money was collected or goods returned.
  *
@@ -190,6 +194,7 @@ class AdminSalesOverrideService
         $previousStatus = $order->status;
         $delivery = Delivery::query()->where('so_id', $order->id)->first();
         $deliveredOn = $delivery?->only(['delivery_date', 'delivered_at']);
+        $demandBefore = $this->pickingDemand($order);
 
         $collected = $this->unwind->removeCollections($invoiceIds, $actor);
         $this->reverseSale->reverse($order, 'Order edited', $actor);
@@ -198,7 +203,13 @@ class AdminSalesOverrideService
         $order->update(['status' => 'draft']);
         $edited = $this->updateOrder->apply($order->refresh(), $data, $actor);
 
-        // An administrator's edit does not send the order back to the warehouse queue: it was past that stage already.
+        $grown = array_keys(array_filter($this->pickingDemand($edited), fn (int $packs, string $key) => $packs > ($demandBefore[$key] ?? 0), ARRAY_FILTER_USE_BOTH));
+
+        if ($grown !== []) {
+            return $this->sendBackToWarehouse($edited, $grown, $collected, $delivery, $previousStatus, $actor);
+        }
+
+        // Nothing the warehouse has not already prepared was added, so the edit does not send the order back to its queue.
         $edited->lines()->update([
             'fulfilment_status' => SalesOrderLine::FULFILMENT_READY,
             'fulfilment_by' => $actor['actor_id'] ?? null,
@@ -229,6 +240,72 @@ class AdminSalesOverrideService
         ]);
 
         return $reissued->fresh(['lines']);
+    }
+
+    /**
+     * The order after an edit that added goods: the sale stays reversed (stock back, invoice void) and the order waits
+     * as a draft for the warehouse, with the items that grew pending and the others still ready. Money collected on
+     * the old invoice is not carried over to an order that has no invoice, so such an edit is refused until the
+     * collections are deleted.
+     *
+     * @param  list<string>  $grown  Keys (product|warehouse) of what the warehouse has to prepare again.
+     * @param  list<array<string, mixed>>  $collected
+     * @param  array{actor_id?: ?string, actor_name?: ?string, ip_address?: ?string}  $actor
+     */
+    private function sendBackToWarehouse(SalesOrder $edited, array $grown, array $collected, ?Delivery $delivery, string $previousStatus, array $actor): SalesOrder
+    {
+        if ($collected !== []) {
+            throw new AdminOverrideException(__('sales.errors.override_collections_block_regrowth'));
+        }
+
+        foreach ($edited->lines()->get() as $line) {
+            if (in_array($line->product_id.'|'.($line->warehouse_id ?? $edited->warehouse_id), $grown, true)) {
+                continue;
+            }
+
+            $line->update([
+                'fulfilment_status' => SalesOrderLine::FULFILMENT_READY,
+                'fulfilment_by' => $actor['actor_id'] ?? null,
+                'fulfilment_at' => now(),
+            ]);
+        }
+
+        $delivery?->update(['status' => 'cancelled', 'notes' => trim(($delivery->notes ? $delivery->notes."\n" : '').'Cancelled: order edited, back to the warehouse')]);
+
+        $this->auditLog->record([
+            'module' => 'sales',
+            'entity_type' => 'SalesOrder',
+            'entity_id' => $edited->id,
+            'operation' => 'UPDATE',
+            'user_id' => $actor['actor_id'] ?? null,
+            'user_name' => $actor['actor_name'] ?? null,
+            'tenant_id' => $edited->tenant_id,
+            'warehouse_id' => $edited->warehouse_id,
+            'prev_values' => ['status' => $previousStatus],
+            'new_values' => ['status' => 'draft', 'sent_back_to_warehouse' => (string) count($grown)],
+            'ip_address' => $actor['ip_address'] ?? null,
+        ]);
+
+        return $edited->fresh(['lines']);
+    }
+
+    /**
+     * What the warehouse has to pick for the order, in packs, per product and warehouse (a line without a warehouse of
+     * its own is picked from the order's).
+     *
+     * @return array<string, int>
+     */
+    private function pickingDemand(SalesOrder $order): array
+    {
+        $demand = [];
+
+        foreach ($order->lines()->with('product')->get() as $line) {
+            $needs = CartonCalculator::packStockNeeds((bool) $line->is_gift, $line->qty, $line->free_qty, $line->unit, $line->product->carton_qty, $line->base_qty);
+            $key = $line->product_id.'|'.($line->warehouse_id ?? $order->warehouse_id);
+            $demand[$key] = ($demand[$key] ?? 0) + $needs['regular'] + $needs['gift'];
+        }
+
+        return $demand;
     }
 
     /**

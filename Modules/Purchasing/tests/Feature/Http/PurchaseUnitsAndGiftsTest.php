@@ -140,6 +140,30 @@ class PurchaseUnitsAndGiftsTest extends TestCase
         $this->assertSame('100.00', Account::query()->where('code', '2100')->first()->balance);
     }
 
+    public function test_the_gifts_that_came_with_an_order_are_listed_with_its_lines(): void
+    {
+        $this->actingAsRole('Purchasing');
+        $po = PurchaseOrder::factory()->recycle([$this->tenant, $this->supplier, $this->warehouse])->create(['subtotal' => 100, 'tax_amount' => 0, 'total' => 100]);
+        $line = $po->lines()->create(['product_id' => $this->product->id, 'qty_cartons' => 1, 'cost_per_carton' => 100, 'total' => 100]);
+
+        // Before it is received there is nothing to list.
+        $this->getJson("/api/v1/purchase-orders/{$po->id}/lines")->assertOk()->assertJsonPath('free_gifts', []);
+
+        $this->postJson("/api/v1/purchase-orders/{$po->id}/receive", [
+            'receipts' => [['line_id' => $line->id, 'batch_no' => 'PAID-1', 'exp_date' => now()->addYear()->toDateString()]],
+            'free_gifts' => [['product_id' => $this->product->id, 'qty' => 2, 'batch_no' => 'GIFT-1', 'exp_date' => now()->addYear()->toDateString()]],
+        ])->assertOk();
+
+        $this->getJson("/api/v1/purchase-orders/{$po->id}/lines")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonCount(1, 'free_gifts')
+            ->assertJsonPath('free_gifts.0.batch_no', 'GIFT-1')
+            ->assertJsonPath('free_gifts.0.product.id', $this->product->id)
+            ->assertJsonPath('free_gifts.0.qty_cartons', 2)
+            ->assertJsonPath('free_gifts.0.exp_date', now()->addYear()->toDateString());
+    }
+
     public function test_a_gift_cannot_share_a_batch_number_with_paid_stock_and_a_bad_gift_rolls_everything_back(): void
     {
         $this->actingAsRole('Purchasing');

@@ -15,6 +15,9 @@ class StockMovementResource extends JsonResource
             'id' => $this->id,
             'occurred_at' => $this->occurred_at->toIso8601String(),
             'direction' => $this->direction(),
+            // What it moved in the smallest unit (negative when stock left): the figure to add up. The carton and
+            // loose-pack changes below are for showing it, and do not add up on their own.
+            'qty_base' => $this->baseQty(),
             'qty_cartons' => $this->qty_cartons,
             'qty_packs' => $this->qty_packs,
             'unit_qty' => $this->unit_qty === null ? null : (float) $this->unit_qty,

@@ -150,7 +150,9 @@ class PurchaseOrderController extends Controller
 
         $lines = $query->paginate($request->integer('per_page', 10))->withQueryString();
 
-        return PurchaseOrderLineResource::collection($lines);
+        // The bonus stock that came in with the order is not one of its lines (it was never ordered or priced), so it
+        // is listed beside them.
+        return PurchaseOrderLineResource::collection($lines)->additional(['free_gifts' => $this->freeGifts($purchaseOrder)]);
     }
 
     public function store(StorePurchaseOrderRequest $request)
