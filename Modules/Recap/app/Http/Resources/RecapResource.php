@@ -11,6 +11,7 @@ class RecapResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'number' => $this->number,
             'warehouse' => $this->warehouse ? ['id' => $this->warehouse->id, 'name' => $this->warehouse->name] : null,
             'reason' => $this->reason,
             'status' => $this->status,

@@ -102,6 +102,7 @@ class SettingTest extends TestCase
                 'secondary_color' => null,
                 'accent_color' => null,
                 'shipping_cost_paid_by_company' => true,
+                'supplier_invoice_tolerance_pct' => '0.00',
             ]]);
 
         $this->assertDatabaseCount('tenant_settings', 0);
@@ -119,6 +120,22 @@ class SettingTest extends TestCase
         $this->putJson('/api/v1/settings', ['shipping_cost_paid_by_company' => 'maybe'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('shipping_cost_paid_by_company');
+    }
+
+    public function test_the_supplier_invoice_tolerance_is_a_percentage_between_0_and_100(): void
+    {
+        $this->actingAsRole('Owner');
+
+        $this->putJson('/api/v1/settings', ['supplier_invoice_tolerance_pct' => 2.5])
+            ->assertOk()
+            ->assertJsonPath('data.supplier_invoice_tolerance_pct', '2.50');
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenant->id, 'supplier_invoice_tolerance_pct' => '2.50']);
+
+        foreach ([-1, 100.5, 'lots'] as $invalid) {
+            $this->putJson('/api/v1/settings', ['supplier_invoice_tolerance_pct' => $invalid])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('supplier_invoice_tolerance_pct');
+        }
     }
 
     public function test_returns_the_saved_settings_of_the_users_own_company_with_image_urls(): void

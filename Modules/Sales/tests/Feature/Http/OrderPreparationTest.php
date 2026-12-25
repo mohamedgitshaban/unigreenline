@@ -49,7 +49,7 @@ class OrderPreparationTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->ensureLedgerAccounts($this->tenant);
         $this->customer = Customer::factory()->recycle($this->tenant)->create();
-        $this->product = Product::factory()->recycle($this->tenant)->create();
+        $this->product = Product::factory()->listedAt(65)->recycle($this->tenant)->create();
         $this->north = Warehouse::factory()->recycle($this->tenant)->create();
         $this->south = Warehouse::factory()->recycle($this->tenant)->create();
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->north])->withQtyCartons(100)->create();
@@ -131,7 +131,9 @@ class OrderPreparationTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $northOrder->id)
-            ->assertJsonCount(1, 'data.0.lines');
+            ->assertJsonCount(1, 'data.0.lines')
+            ->assertJsonPath('data.0.lines.0.warehouse.id', $this->north->id)
+            ->assertJsonPath('data.0.lines.0.warehouse.name', $this->north->name);
 
         Sanctum::actingAs($this->admin);
         $this->getJson('/api/v1/order-preparations')->assertOk()->assertJsonCount(2, 'data');

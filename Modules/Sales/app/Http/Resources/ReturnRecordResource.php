@@ -17,6 +17,7 @@ class ReturnRecordResource extends JsonResource
             'id' => $this->id,
             'number' => $this->number,
             'so_line_id' => $this->so_line_id,
+            'po_id' => $this->po_id,
             'invoice' => InvoiceResource::make($this->invoice),
             'customer' => CustomerResource::make($this->customer),
             'supplier' => SupplierResource::make($this->supplier),

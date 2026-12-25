@@ -83,6 +83,15 @@ Paginated, ordered soonest-expiring first. `days_left` is signed: positive
 = days until expiry, `0` = expires today, negative = already expired.
 Excludes exhausted batches (`qty_cartons = 0`).
 
+🔄 **CHANGED — filters.** Without any, every batch in stock is listed as before.
+- `?status=expiring` — batches that expire from today up to `days` days ahead (today included, expired ones not).
+- `?status=expired` — batches past their expiry date that still hold stock.
+- `?status=all` — the default.
+- `?days=` — how far ahead `expiring` looks: **90** by default, `1`–`730` (the dashboard counts 30).
+- `?warehouse_id=` — one warehouse's batches.
+- **422** for an unknown `status`, a `days` out of range, or a `warehouse_id` of another account. Today and `days_left` are
+  the business day (Cairo), not the server's.
+
 ```json
 { "data": [ { "batch_id": "01m...", "product_id": "01m...", "product_name": "...", "warehouse_id": "01m...", "warehouse_name": "...", "batch_no": "...", "exp_date": "2026-12-20", "qty_cartons": 100, "days_left": 91 } ] }
 ```

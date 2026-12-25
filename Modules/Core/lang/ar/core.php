@@ -68,6 +68,7 @@ return [
         'uploaded_file_path' => 'يجب أن يكون :attribute ملفاً مرفوعاً عبر :endpoint.',
         'file_already_attached' => 'الحقل :attribute مرتبط بسجل آخر بالفعل.',
         'hex_colour' => 'يجب أن يكون :attribute لوناً بصيغة سداسية عشرية مثل #1A7F37.',
+        'phone_number' => 'يجب أن يكون :attribute رقم هاتف: أرقاماً، ويمكن أن يبدأ بعلامة + وتفصل بينها مسافات أو شرطات أو أقواس.',
     ],
     'import' => [
         'done' => 'تم استيراد :created سجل جديد وتحديث :updated سجل موجود.',

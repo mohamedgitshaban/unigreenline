@@ -3,9 +3,13 @@
 namespace Modules\Purchasing\Policies;
 
 use Modules\Core\Models\User;
+use Modules\Inventory\Support\WarehouseAccess;
+use Modules\Purchasing\Models\PurchaseOrder;
 
 class PurchaseOrderPolicy
 {
+    public function __construct(private readonly WarehouseAccess $warehouses) {}
+
     public function viewAny(User $user): bool
     {
         return true;
@@ -22,11 +26,16 @@ class PurchaseOrderPolicy
     }
 
     /**
-     * Requires Approve permission (spec §5.2, §6).
+     * Requires Approve permission (spec §5.2, §6). Whoever handles purchasing (can view purchase orders) receives an
+     * order for any warehouse; the people of a warehouse, who hold only the receive permission, receive just the
+     * orders addressed to a warehouse they work in. Asked about receiving in general (no order, as when the supplier's
+     * invoice is uploaded first), the route's permission is the whole check.
      */
-    public function receive(User $user): bool
+    public function receive(User $user, ?PurchaseOrder $purchaseOrder = null): bool
     {
-        return true;
+        return $purchaseOrder === null
+            || $user->can('purchase-orders.view')
+            || $this->warehouses->canSee($user, $purchaseOrder->warehouse_id);
     }
 
     /**

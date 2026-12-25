@@ -7,6 +7,7 @@ use Modules\Inventory\Exceptions\GiftBatchConflictException;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
+use Modules\Inventory\Support\BatchQuantity;
 
 /**
  * Manual goods receipt — POST /inventory/grn (spec §6), for stock that
@@ -30,6 +31,7 @@ class GoodsReceiptService
      *     warehouse_id: string,
      *     batch_no: string,
      *     qty_cartons: int,
+     *     qty_packs?: int,
      *     cost_per_carton: float,
      *     exp_date: string,
      *     mfg_date?: string|null,
@@ -57,8 +59,10 @@ class GoodsReceiptService
                 throw new GiftBatchConflictException($data['batch_no']);
             }
 
+            $loosePacks = (int) ($data['qty_packs'] ?? 0);
+
             if ($batch) {
-                $batch->increment('qty_cartons', $data['qty_cartons']);
+                $this->topUp($batch, (int) $data['qty_cartons'], $loosePacks);
             } else {
                 $batch = InventoryBatch::create([
                     'tenant_id' => $data['tenant_id'],
@@ -69,7 +73,7 @@ class GoodsReceiptService
                     'exp_date' => $data['exp_date'],
                     'rcv_date' => $data['rcv_date'] ?? now(),
                     'qty_cartons' => $data['qty_cartons'],
-                    'qty_packs' => 0,
+                    'qty_packs' => $loosePacks,
                     'cost_per_carton' => $data['cost_per_carton'],
                     'is_free_gift' => $isGift,
                     'source_po_id' => $data['source_po_id'] ?? null,
@@ -86,6 +90,24 @@ class GoodsReceiptService
 
             return $batch;
         });
+    }
+
+    /**
+     * Adds cartons and loose packs to a batch that is already there. Loose packs are always fewer than a carton, so
+     * when the new ones and the old ones add up to a carton or more they roll over into whole cartons.
+     */
+    private function topUp(InventoryBatch $batch, int $cartons, int $packs): void
+    {
+        if ($packs === 0) {
+            $batch->increment('qty_cartons', $cartons);
+
+            return;
+        }
+
+        $cartonQty = (int) Product::query()->whereKey($batch->product_id)->value('carton_qty');
+        $counted = BatchQuantity::split(BatchQuantity::total($batch->qty_cartons + $cartons, $batch->qty_packs + $packs, $cartonQty), $cartonQty);
+
+        $batch->update(['qty_cartons' => $counted['cartons'], 'qty_packs' => $counted['packs']]);
     }
 
     /**

@@ -157,7 +157,7 @@ class SalesOrderFreeQuantityTest extends TestCase
             'payment_method_id' => null,
             'lines' => [[
                 'product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id,
-                'qty' => $qty, 'free_qty' => $freeQty, 'unit' => $unit, 'unit_price' => 100,
+                'qty' => $qty, 'free_qty' => $freeQty, 'unit' => $unit,
             ]],
         ]);
     }

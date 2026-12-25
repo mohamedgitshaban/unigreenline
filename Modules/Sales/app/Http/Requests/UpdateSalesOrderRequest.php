@@ -7,9 +7,12 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Modules\Accounting\Support\PaymentMethods;
 use Modules\Core\Support\DataScope;
+use Modules\Sales\Http\Requests\Concerns\ValidatesSalePrices;
 
 class UpdateSalesOrderRequest extends FormRequest
 {
+    use ValidatesSalePrices;
+
     public function authorize(): bool
     {
         return $this->user()->can('update', $this->route('salesOrder'));
@@ -42,7 +45,7 @@ class UpdateSalesOrderRequest extends FormRequest
             'lines.*.unit' => ['required_without:lines.*.unit_id', 'nullable', Rule::in(['Carton', 'Pack'])],
             'lines.*.unit_id' => ['nullable', 'string', Rule::exists('units', 'id')->where('tenant_id', $tenantId)],
             'lines.*.is_gift' => ['sometimes', 'boolean'],
-            // Not needed on gift lines, which are sold at 0.
+            // Left out, the server prices the line from the product; sent, it has to be that price (only an administrator may set another). Gift lines are sold at 0.
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount_pct' => ['sometimes', 'numeric', 'min:0', 'max:100'],
             'lines.*.free_qty' => ['sometimes', 'integer', 'min:0'],
@@ -65,10 +68,8 @@ class UpdateSalesOrderRequest extends FormRequest
                 }
             },
             function (Validator $validator) {
-                foreach ((array) $this->input('lines', []) as $index => $line) {
-                    if (! filter_var($line['is_gift'] ?? false, FILTER_VALIDATE_BOOLEAN) && ($line['unit_price'] ?? null) === null) {
-                        $validator->errors()->add("lines.{$index}.unit_price", __('sales.validation.price_required'));
-                    }
+                if ($validator->errors()->isEmpty()) {
+                    $this->validateSalePrices($validator);
                 }
             },
         ];

@@ -12,8 +12,9 @@ use Modules\Core\Database\Factories\TenantSettingFactory;
 
 /**
  * A company's own settings: its branding (logo, wide logo, favicon, colours) and whether shipping is its
- * own cost. Read through forTenant(); the row only exists once something has been saved, until then every
- * branding field reads as null and the shipping flag as true.
+ * own cost, and how far a supplier's invoice may differ from its purchase order. Read through forTenant(); the row
+ * only exists once something has been saved, until then every branding field reads as null, the shipping flag as true
+ * and the invoice tolerance as 0.
  *
  * Images live on the public disk, since a logo or favicon is shown to anyone
  * the company shows it to and the client needs a plain URL for `<img>` and
@@ -21,7 +22,7 @@ use Modules\Core\Database\Factories\TenantSettingFactory;
  */
 #[Fillable([
     'tenant_id', 'logo_path', 'wide_logo_path', 'favicon_path', 'primary_color', 'secondary_color', 'accent_color',
-    'shipping_cost_paid_by_company',
+    'shipping_cost_paid_by_company', 'supplier_invoice_tolerance_pct',
 ])]
 class TenantSetting extends Model
 {
@@ -41,11 +42,11 @@ class TenantSetting extends Model
     /**
      * Mirrors the column's database default so a company that never saved settings reads the same value.
      */
-    protected $attributes = ['shipping_cost_paid_by_company' => true];
+    protected $attributes = ['shipping_cost_paid_by_company' => true, 'supplier_invoice_tolerance_pct' => 0];
 
     protected function casts(): array
     {
-        return ['shipping_cost_paid_by_company' => 'boolean'];
+        return ['shipping_cost_paid_by_company' => 'boolean', 'supplier_invoice_tolerance_pct' => 'decimal:2'];
     }
 
     public static function forTenant(string $tenantId): self

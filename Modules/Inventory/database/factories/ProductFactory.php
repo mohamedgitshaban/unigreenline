@@ -33,4 +33,13 @@ class ProductFactory extends Factory
             'active' => true,
         ];
     }
+
+    /**
+     * A product whose carton is listed at `$cartonPrice`, in cartons of `$cartonQty` packs: the price a non-admin sale
+     * has to be sent at is then known exactly, whatever the random pack price would have been.
+     */
+    public function listedAt(float $cartonPrice, int $cartonQty = 10): static
+    {
+        return $this->state(['carton_qty' => $cartonQty, 'pack_selling_price' => round($cartonPrice / $cartonQty, 2)]);
+    }
 }

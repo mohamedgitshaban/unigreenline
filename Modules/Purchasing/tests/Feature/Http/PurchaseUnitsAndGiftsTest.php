@@ -71,13 +71,14 @@ class PurchaseUnitsAndGiftsTest extends TestCase
         ]);
     }
 
-    public function test_a_quantity_that_is_not_a_whole_number_of_cartons_is_rejected(): void
+    public function test_a_part_carton_is_kept_as_loose_packs_and_a_unit_the_product_lacks_is_rejected(): void
     {
         $this->actingAsRole('Administrator');
 
         $this->postJson('/api/v1/purchase-orders', $this->orderPayload([
             ['product_id' => $this->product->id, 'unit_id' => $this->packet->id, 'qty' => 45, 'cost_per_unit' => 5],
-        ]))->assertUnprocessable()->assertJsonValidationErrors('lines.0.qty');
+        ]))->assertCreated();
+        $this->assertDatabaseHas('purchase_order_lines', ['unit_qty' => 45, 'qty_cartons' => 1, 'qty_packs' => 15]);
 
         $this->postJson('/api/v1/purchase-orders', $this->orderPayload([
             ['product_id' => $this->product->id, 'unit_id' => Unit::factory()->recycle($this->tenant)->create()->id, 'qty' => 30, 'cost_per_unit' => 5],
@@ -115,6 +116,18 @@ class PurchaseUnitsAndGiftsTest extends TestCase
 
         $paid = InventoryBatch::query()->where('batch_no', 'PAID-1')->firstOrFail();
         $this->assertFalse($paid->is_free_gift);
+
+        // The order's own detail lists the gifts that came in with it.
+        $this->getJson("/api/v1/purchase-orders/{$po->id}")
+            ->assertOk()
+            ->assertJsonCount(2, 'data.free_gifts')
+            ->assertJsonPath('data.free_gifts.0.batch_no', 'GIFT-1')
+            ->assertJsonPath('data.free_gifts.0.product.id', $this->product->id)
+            ->assertJsonPath('data.free_gifts.0.qty_cartons', 1)
+            ->assertJsonPath('data.free_gifts.1.batch_no', 'GIFT-2')
+            ->assertJsonPath('data.free_gifts.1.product.id', $giftProduct->id)
+            ->assertJsonPath('data.free_gifts.1.qty_cartons', 4)
+            ->assertJsonPath('data.free_gifts.1.exp_date', now()->addYear()->toDateString());
 
         $gift = InventoryBatch::query()->where('batch_no', 'GIFT-1')->firstOrFail();
         $this->assertTrue($gift->is_free_gift);

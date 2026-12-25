@@ -71,7 +71,7 @@ class PackLevelSalesTest extends TestCase
     {
         $batch = $this->stock(240, ['cost_per_carton' => 400]);
 
-        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 250, 'unit_price' => 10]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 250]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -91,7 +91,7 @@ class PackLevelSalesTest extends TestCase
         $batch = $this->stock(240);
 
         foreach ([250, 100] as $bottles) {
-            $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => $bottles, 'unit_price' => 10]])->assertCreated()->json('data.id');
+            $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => $bottles]])->assertCreated()->json('data.id');
             $this->markOrderReady($id);
             $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
         }
@@ -105,7 +105,7 @@ class PackLevelSalesTest extends TestCase
     {
         $batch = $this->stock(240);
 
-        $id = $this->order([['unit_id' => $this->shekara->id, 'qty' => 3, 'unit_price' => 100]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->shekara->id, 'qty' => 3]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -122,7 +122,7 @@ class PackLevelSalesTest extends TestCase
         $batch = $this->stock(10);
 
         // 25 cartons of 20 bottles = 500 bottles = 2 shekaras and 100 bottles.
-        $id = $this->order([['unit_id' => $this->carton->id, 'qty' => 25, 'unit_price' => 100]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->carton->id, 'qty' => 25]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -135,7 +135,7 @@ class PackLevelSalesTest extends TestCase
     {
         $batch = $this->stock(10);
 
-        $id = $this->order([['unit' => 'Pack', 'qty' => 5, 'unit_price' => 10]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit' => 'Pack', 'qty' => 5]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -150,7 +150,7 @@ class PackLevelSalesTest extends TestCase
     {
         $batch = $this->stock(10);
 
-        $id = $this->order([['unit' => 'Carton', 'qty' => 2, 'unit_price' => 100]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit' => 'Carton', 'qty' => 2]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -166,19 +166,19 @@ class PackLevelSalesTest extends TestCase
     {
         $this->stock(240);
 
-        $this->order([['unit_id' => $this->bottle->id, 'qty' => 48001, 'unit_price' => 10]])
+        $this->order([['unit_id' => $this->bottle->id, 'qty' => 48001]])
             ->assertUnprocessable()
             ->assertJsonPath('shortfalls.0.needed', 48001)
             ->assertJsonPath('shortfalls.0.available', 48000)
             ->assertJsonPath('shortfalls.0.unit', 'pack');
-        $this->order([['unit_id' => $this->bottle->id, 'qty' => 48000, 'unit_price' => 10]])->assertCreated();
+        $this->order([['unit_id' => $this->bottle->id, 'qty' => 48000]])->assertCreated();
     }
 
     public function test_loose_bottles_alone_can_fill_an_order(): void
     {
         $batch = $this->stock(0, ['qty_packs' => 150]);
 
-        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 150, 'unit_price' => 10]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 150]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -190,7 +190,7 @@ class PackLevelSalesTest extends TestCase
         $paid = $this->stock(5);
         $gift = $this->stock(5, ['is_free_gift' => true, 'cost_per_carton' => 0]);
 
-        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 250, 'free_qty' => 30, 'unit_price' => 10]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 250, 'free_qty' => 30]])->assertCreated()->json('data.id');
         $this->markOrderReady($id);
         $this->putJson("/api/v1/sales-orders/{$id}/status", ['status' => 'invoiced'])->assertOk();
 
@@ -203,14 +203,14 @@ class PackLevelSalesTest extends TestCase
     public function test_editing_a_draft_keeps_checking_stock_in_packs(): void
     {
         $this->stock(1);
-        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 150, 'unit_price' => 10]])->assertCreated()->json('data.id');
+        $id = $this->order([['unit_id' => $this->bottle->id, 'qty' => 150]])->assertCreated()->json('data.id');
 
         $this->putJson("/api/v1/sales-orders/{$id}", ['lines' => [
-            ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'unit_id' => $this->bottle->id, 'qty' => 201, 'unit_price' => 10],
+            ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'unit_id' => $this->bottle->id, 'qty' => 201],
         ]])->assertUnprocessable()->assertJsonPath('shortfalls.0.unit', 'pack');
 
         $this->putJson("/api/v1/sales-orders/{$id}", ['lines' => [
-            ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'unit_id' => $this->bottle->id, 'qty' => 200, 'unit_price' => 10],
+            ['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'unit_id' => $this->bottle->id, 'qty' => 200],
         ]])->assertOk();
     }
 

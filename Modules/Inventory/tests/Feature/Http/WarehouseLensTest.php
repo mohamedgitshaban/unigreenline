@@ -161,6 +161,7 @@ class WarehouseLensTest extends TestCase
             ->assertJsonPath('data.0.id', $coming->id)
             ->assertJsonPath('data.0.supplier.name', 'Vet Supplies Co')
             ->assertJsonPath('data.0.total_cartons', 25)
+            ->assertJsonPath('data.0.lines.0.line_id', $coming->lines()->value('id'))
             ->assertJsonPath('data.0.lines.0.product.name', 'Ivermectin')
             ->assertJsonPath('data.0.lines.0.qty_cartons', 25)
             ->assertJsonPath('meta.total', 1);

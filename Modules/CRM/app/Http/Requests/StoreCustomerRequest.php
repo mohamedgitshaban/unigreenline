@@ -5,6 +5,7 @@ namespace Modules\CRM\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Core\Rules\PhoneNumber;
 use Modules\Core\Support\DataScope;
 use Modules\CRM\Http\Requests\Concerns\NormalizesPayTerms;
 use Modules\CRM\Models\Customer;
@@ -28,8 +29,8 @@ class StoreCustomerRequest extends FormRequest
             'code' => ['nullable', 'string', 'max:40', Rule::unique('customers', 'code')->where('tenant_id', $tenantId)],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::in(['Clinic', 'Farm', 'Poultry', 'Distributor', 'Retailer', 'Other'])],
-            'classification' => ['sometimes', Rule::in(['A+', 'A', 'B', 'C'])],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'classification' => ['sometimes', 'nullable', Rule::in(['A+', 'A', 'B', 'C'])],
+            'phone' => ['nullable', 'string', 'max:50', new PhoneNumber],
             'email' => ['nullable', 'email', 'max:255'],
             'governorate' => ['nullable', 'string', 'max:255'],
             'province' => ['nullable', 'string', 'max:255'],

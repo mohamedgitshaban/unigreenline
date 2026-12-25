@@ -86,6 +86,25 @@ larger unit says how many of the previous one it holds:
 - `carton_qty` is **derived** (here 10 × 3 = 30) — with `units` you no longer send
   `carton_qty`/`pack_unit` (`pack_unit` defaults to the smallest unit);
 - on update, `units` **replaces the whole ladder** and re-derives `carton_qty`.
+- 🆕 **a product with one unit is a single-unit product** (`units: [{ "unit_id": "..." }]`, `carton_qty` 1); with more than one it is multi-unit. Either can be changed into the other with `PUT`.
+- 🆕 **changing the units re-counts the stock already on the shelf.** The packs on hand never change, only how they split into cartons and loose packs: a single-unit product with 100 packets in stock that gains a *Carton = 30 packets* unit now holds **3 cartons + 10 loose packets**, and a batch's `cost_per_carton` follows the carton's new size (the stock's value stays the same). Each batch gets one `unit_change` movement in the stock ledger. Adding a unit *between* existing ones (carton size unchanged) leaves stock alone. While the product has **reserved stock** or a **purchase order that has not been received** the carton size cannot change (**422** on `units`) — finish or cancel those first.
+
+### `GET /api/v1/products/{id}/units` 🆕 NEW
+
+Requires `products.view`. Every unit the product can be bought, stocked and sold in, **smallest first** (**404** for another company's product). One entry means a single-unit product. A product that has no ladder yet lists its pack unit as its only unit.
+
+```json
+{
+  "data": [
+    { "unit_id": "01m...", "name": "Packet",  "contains": null, "base_qty": 1,  "is_base_unit": true,  "is_stock_unit": false, "selling_price": "5.00" },
+    { "unit_id": "01m...", "name": "Package", "contains": 10,   "base_qty": 10, "is_base_unit": false, "is_stock_unit": false, "selling_price": "50.00" },
+    { "unit_id": "01m...", "name": "Carton",  "contains": 3,    "base_qty": 30, "is_base_unit": false, "is_stock_unit": true,  "selling_price": "150.00" }
+  ],
+  "meta": { "multi_unit": true, "carton_qty": 30 }
+}
+```
+
+Use a `unit_id` from this list on purchase-order and sales-order lines.
 
 Product responses include (on show / index / store / update):
 
@@ -154,11 +173,11 @@ Requires `warehouses.incoming`. The **purchase orders on their way to this wareh
 ```json
 { "data": [ { "id": "01k…", "status": "sent", "order_date": "2026-10-18", "expected_date": "2026-10-24", "received_date": null, "notes": null,
   "supplier": { "id": "01k…", "name": "Pharma Wholesale" }, "total_cartons": 25,
-  "lines": [ { "product": { "id": "01k…", "name": "Ivermectin", "sku": "IVM-1" }, "qty_cartons": 25 } ] } ],
+  "lines": [ { "line_id": "01k…", "product": { "id": "01k…", "name": "Ivermectin", "sku": "IVM-1" }, "qty_cartons": 25 } ] } ],
   "meta": { "current_page": 1, "last_page": 1, "per_page": 15, "total": 1 } }
 ```
 
-By default every order not yet received or cancelled (`draft`, `sent`, `pending`, `pending_pricing`); `?status=received` (or a comma list) shows others, `?purchase_order_id=` one order, `?search=` the supplier name. Receiving the order itself is still `POST /purchase-orders/{id}/receive`.
+By default every order not yet received or cancelled (`draft`, `sent`, `pending`, `pending_pricing`); `?status=received` (or a comma list) shows others, `?purchase_order_id=` one order, `?search=` the supplier name. Receiving the order itself is still `POST /purchase-orders/{id}/receive`; 🔄 the warehouse's own manager and employees hold `purchase-orders.receive` for it, so the warehouse **confirms the arrival** from this list: each line's `line_id` is the `receipts[].line_id` of that call (with the batch number and expiry date typed from the boxes). An order still in `pending_pricing` is listed but cannot be received yet (422).
 
 🆕 `?source=production` lists instead the **production orders still to make stock for this warehouse** (everything not completed or cancelled, soonest planned finish first): `id`, `number`, `status`, `planned_finish`, `product`, `total_cartons`, `produced_cartons`.
 

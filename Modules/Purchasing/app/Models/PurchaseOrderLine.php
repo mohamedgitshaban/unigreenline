@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Inventory\Models\Product;
 use Modules\Purchasing\Database\Factories\PurchaseOrderLineFactory;
 
-#[Fillable(['po_id', 'product_id', 'batch_no', 'unit_id', 'unit_qty', 'cost_per_unit', 'qty_cartons', 'cost_per_carton', 'total'])]
+#[Fillable(['po_id', 'product_id', 'batch_no', 'unit_id', 'unit_qty', 'cost_per_unit', 'qty_cartons', 'qty_packs', 'cost_per_carton', 'total'])]
 class PurchaseOrderLine extends Model
 {
     use HasFactory, HasUlids;
@@ -21,6 +21,7 @@ class PurchaseOrderLine extends Model
     {
         return [
             'qty_cartons' => 'integer',
+            'qty_packs' => 'integer',
             'cost_per_carton' => 'decimal:2',
             'total' => 'decimal:2',
         ];

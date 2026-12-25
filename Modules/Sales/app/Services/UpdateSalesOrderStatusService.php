@@ -29,7 +29,7 @@ use Modules\Sales\Support\StockLines;
 class UpdateSalesOrderStatusService
 {
     /** @var array<string, array<int, string>> */
-    private const ALLOWED_TRANSITIONS = [
+    public const ALLOWED_TRANSITIONS = [
         'draft' => ['picking', 'invoiced', 'delivered', 'cancelled'],
         'picking' => ['invoiced', 'delivered', 'cancelled'],
         'invoiced' => ['delivered'],

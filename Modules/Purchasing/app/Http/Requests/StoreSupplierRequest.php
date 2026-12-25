@@ -4,6 +4,7 @@ namespace Modules\Purchasing\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Core\Rules\PhoneNumber;
 use Modules\Core\Rules\UploadedFilePath;
 use Modules\Purchasing\Models\Supplier;
 
@@ -22,7 +23,7 @@ class StoreSupplierRequest extends FormRequest
             'city' => ['nullable', 'string', 'max:255'],
             'contact' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:50', new PhoneNumber],
             'pay_terms' => ['sometimes', 'string', 'max:255'],
             'currency' => ['sometimes', 'string', 'size:3'],
             'rating' => ['nullable', 'integer', 'min:1', 'max:5'],

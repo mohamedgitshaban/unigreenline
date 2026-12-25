@@ -242,12 +242,20 @@ send `unit_id` + `qty` (+ `cost_per_unit`):
 
 For a product where Package = 10 packets and Carton = 30 packets: 6 packages =
 60 packets = **2 cartons**; the line total is `qty × cost_per_unit` = 300, so
-`cost_per_carton` is stored as 150. The quantity **must convert to a whole number
-of cartons** (45 packets of a 30-packet carton is **422** on `lines.N.qty`), and
-`unit_id` must be one of the product's units (**422** on `lines.N.unit_id`).
-Either form works per line; lines come back with `unit_id`, `unit_qty`,
-`cost_per_unit` (null for carton lines) next to `qty_cartons` / `cost_per_carton`,
-and stock is always received in cartons.
+`cost_per_carton` is stored as 150. 🔄 **The quantity no longer has to make whole
+cartons**: what is left over is kept as **loose packs** (`qty_packs`, always fewer
+than a carton) — 45 packets of a 30-packet carton are `qty_cartons: 1`,
+`qty_packs: 15`, and 7 packets are `qty_cartons: 0`, `qty_packs: 7`.
+`cost_per_carton` is the line total spread over its packs, so the stock is valued
+at what it cost. `unit_id` must be one of the product's units
+(**422** on `lines.N.unit_id`); get them from
+[`GET /products/{id}/units`](./inventory.md#get-apiv1productsidunits--new) — a
+single-unit product has just one. Either form works per line; lines come back
+with `unit_id`, `unit_qty`, `cost_per_unit` (null for carton lines) next to
+`qty_cartons`, 🆕 `qty_packs` and `cost_per_carton`. Receiving adds the cartons
+**and** the loose packs to the order's warehouse (loose packs that add up to a
+carton with the ones already in the batch roll over into a carton), and the
+same goes for `free_gifts[].qty` given in a unit.
 
 **Line math** (mirrors sales orders): `line.total = qty_cartons ×
 cost_per_carton`. `order.subtotal = Σ line.total`, `order.tax_amount = Σ
@@ -304,6 +312,21 @@ along with its lines.
 > 🔄 **CHANGED — free gifts.** The delivery can also carry bonus stock the
 > supplier threw in. Send it as `free_gifts` (below); it goes into stock at zero
 > cost, flagged as a free gift.
+
+> 🔄 **CHANGED — the warehouse confirms the arrival.** The **Warehouse Manager**
+> and **Warehouse Employee** roles now hold `purchase-orders.receive`, so the
+> people of a warehouse confirm that an order addressed to it arrived — the same
+> call, the same body (take each line's `line_id` from
+> [`GET /warehouses/{id}/incoming`](./inventory.md#get-apiv1warehousesidincoming--new)).
+> Who may receive which order:
+> - **Whoever can view purchase orders** (`purchase-orders.view` — Purchasing, Owner,
+>   Administrator) receives an order for **any** warehouse, as before.
+> - **A user without `purchase-orders.view`** (the warehouse roles) receives only
+>   orders addressed to a warehouse they manage or are assigned to — **403** for
+>   another warehouse's order — and gets back a short answer, **never costs, totals
+>   or the supplier**: `{ "data": { "id", "po_number", "status", "stock_added", "received_date", "warehouse": { "id", "name" } } }`.
+> - An order of another account is **404** for everyone, the Administrator included
+>   (before, an administrator of another account could receive it).
 
 Requires `purchase-orders.receive`. Adds stock for every line — this is where
 inventory actually increases, exactly like manual GRN (same
@@ -378,7 +401,11 @@ doesn't exactly cover every PO line, or the PO was already received (a
 second `receive` call is rejected, not silently ignored — if you need to
 know whether one already happened, check `stock_added` on the PO first).
 
-**403** — user has `purchase-orders.create` but not `purchase-orders.receive`.
+**403** — user has `purchase-orders.create` but not `purchase-orders.receive`, or
+holds it without `purchase-orders.view` and the order is addressed to a warehouse
+they do not work in.
+
+**404** — the PO belongs to another account.
 
 ## `POST /api/v1/purchase-orders/invoices`
 
@@ -403,6 +430,32 @@ Send `file_path` as `invoice_data.file_path` on receive.
 Requires `purchase-orders.view`. Downloads the supplier invoice file
 (`supplier-invoice-{id}.pdf` etc.) — what `supplier_invoice.file_url` points
 at. **404** — no file attached, or the PO belongs to another account.
+
+## `GET /api/v1/reorder-suggestions` 🆕 NEW
+
+Requires `reorder-suggestions.view` (Purchasing, Owner, Auditor, Administrator); `?export=csv|xlsx` also needs `reorder-suggestions.export`.
+**What the buyer still has to buy**: every active product with a `min_stock_cartons` whose usable stock is
+under that minimum, **the biggest gap first**. Usable stock is what can be sold: free-gift batches and batches
+past their expiry date are not counted. Open purchase orders (`draft`, `sent`, `pending`, `pending_pricing`) are
+counted separately as `on_order_cartons`, so a product already on its way is not bought twice.
+
+```json
+{ "data": [ {
+  "product": { "id": "01m…", "name": "Ivermectin", "sku": "IVM-1", "brand": "Nile Pharma" },
+  "supplier": { "id": "01m…", "name": "Nile Pharma" },
+  "lead_time_days": 14,
+  "min_stock_cartons": 20, "on_hand_cartons": 7, "on_order_cartons": 6,
+  "suggested_cartons": 7, "covered_by_open_orders": false
+} ], "links": { }, "meta": { "current_page": 1, "per_page": 15, "total": 1 } }
+```
+
+- `suggested_cartons` = `min_stock_cartons − on_hand_cartons − on_order_cartons`, never below `0`.
+- `covered_by_open_orders` is `true` when stock plus open orders already reach the minimum (`suggested_cartons` is `0`): the
+  product stays in the list, marked, so the buyer can see it is on its way. `supplier` is `null` for a product with none.
+- `?warehouse_id=` counts **one warehouse's** stock and orders against the product's minimum; without it, every warehouse together.
+- `?search=` matches name, SKU and brand; `?filter[supplier_id]=` keeps one supplier's products; `?per_page=` (15 by default).
+- Stock is counted in whole cartons, like the daily low-stock alert (`inventory:generate-low-stock-alerts`).
+- **422** for a `warehouse_id` of another account. **403** without the permission.
 
 ---
 

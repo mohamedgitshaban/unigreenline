@@ -24,6 +24,7 @@ class SettingResource extends JsonResource
             'secondary_color' => $this->secondary_color,
             'accent_color' => $this->accent_color,
             'shipping_cost_paid_by_company' => $this->shipping_cost_paid_by_company,
+            'supplier_invoice_tolerance_pct' => $this->supplier_invoice_tolerance_pct,
         ];
     }
 }

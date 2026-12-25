@@ -44,7 +44,7 @@ class RecapController extends Controller
             ->where('tenant_id', $request->user()->tenant_id)
             ->with(self::RELATIONS);
 
-        $this->applyFilters($request, $query, ['id', 'notes', 'warehouse.name']);
+        $this->applyFilters($request, $query, ['id', 'number', 'notes', 'warehouse.name']);
 
         $this->applySorting($request, $query);
 

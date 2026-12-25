@@ -39,7 +39,7 @@ class LocalizedMessagesTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
         $this->customer = Customer::factory()->recycle($this->tenant)->create(['credit_limit' => 100, 'balance' => 100]);
-        $this->product = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 0]);
+        $this->product = Product::factory()->listedAt(100)->recycle($this->tenant)->create(['tax_pct' => 0]);
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->withQtyCartons(10)->create();
         $this->ensureLedgerAccounts($this->tenant);
         $this->actingAsRole('Sales Manager');
@@ -72,6 +72,8 @@ class LocalizedMessagesTest extends TestCase
     {
         $this->customer->update(['credit_limit' => 100000, 'balance' => 0]);
         $this->product->update(['min_selling_price' => 8, 'carton_qty' => 30]);
+        // Only an administrator may send a price other than the list price, so the floor is tried as one.
+        $this->actingAsRole('Administrator');
         $lines = [['product_id' => $this->product->id, 'warehouse_id' => $this->warehouse->id, 'qty' => 1, 'unit' => 'Carton', 'unit_price' => 1]];
 
         $this->postOrder([], ['lines' => $lines])

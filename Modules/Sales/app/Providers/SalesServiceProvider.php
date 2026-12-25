@@ -13,6 +13,7 @@ use Modules\Core\Notifications\ChangeNotificationRegistry;
 use Modules\Core\Notifications\WatchedEntity;
 use Modules\Inventory\Providers\InventoryServiceProvider;
 use Modules\Sales\Console\Commands\FlipOverdueInvoices;
+use Modules\Sales\Console\Commands\ReconcileReceivables;
 use Modules\Sales\Console\Commands\RepairReturns;
 use Modules\Sales\Dashboards\DeliveriesSection;
 use Modules\Sales\Dashboards\InvoicesSection;
@@ -58,6 +59,7 @@ class SalesServiceProvider extends ModuleServiceProvider
      */
     protected array $commands = [
         FlipOverdueInvoices::class,
+        ReconcileReceivables::class,
         RepairReturns::class,
     ];
 

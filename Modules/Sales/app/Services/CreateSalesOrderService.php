@@ -10,6 +10,7 @@ use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 use Modules\CRM\Models\Customer;
 use Modules\Inventory\Exceptions\InsufficientStockException;
+use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Models\Warehouse;
 use Modules\Inventory\Services\FefoStockService;
@@ -18,6 +19,7 @@ use Modules\Sales\Exceptions\CreditLimitExceededException;
 use Modules\Sales\Models\SalesOrder;
 use Modules\Sales\Models\SalesOrderLine;
 use Modules\Sales\Support\CartonCalculator;
+use Modules\Sales\Support\SalePrice;
 use Modules\Sales\Support\StockLines;
 
 /**
@@ -143,7 +145,7 @@ class CreateSalesOrderService
                     'customer_id' => $order->customer_id,
                     'total' => (string) $order->total,
                     'payment_method_id' => $order->payment_method_id,
-                ],
+                ] + $this->manualPrices($computedLines),
                 'ip_address' => $data['ip_address'] ?? null,
             ]);
 
@@ -173,6 +175,8 @@ class CreateSalesOrderService
         $tax = round(array_sum(array_column($computedLines, 'tax')), 2);
         $discount = $discountPct !== null ? round($subtotal * $discountPct / 100, 2) : $invoiceDiscount;
 
+        $this->assertInvoiceDiscountAllowed($computedLines, $subtotal, $discount);
+
         return [
             'lines' => $computedLines,
             'subtotal' => $subtotal,
@@ -181,6 +185,51 @@ class CreateSalesOrderService
             'shipping' => $shipping,
             'total' => round($subtotal + $tax - $discount + $shipping, 2),
         ];
+    }
+
+    /**
+     * The audit note for lines sold at a price other than the product's (set by an administrator): how many there were.
+     *
+     * @param  array<int, array<string, mixed>>  $computedLines
+     * @return array<string, int>
+     */
+    public function manualPrices(array $computedLines): array
+    {
+        $count = count(array_filter($computedLines, fn (array $line) => $line['manual_price'] ?? false));
+
+        return $count > 0 ? ['manual_prices' => $count] : [];
+    }
+
+    /**
+     * A discount on the whole invoice is shared out over its lines in proportion to their value (as running totals
+     * rounded to the cent, so the shares add up to the discount), and what each line is left at must still reach its
+     * minimum selling price, the rule a discount on the line itself is held to. It cannot be more than the invoice.
+     *
+     * @param  array<int, array{subtotal: float|string, floor_total?: ?float}>  $lines  Each line's value after its own discount, and the least it may be sold for.
+     */
+    public function assertInvoiceDiscountAllowed(array $lines, float $subtotal, float $discount): void
+    {
+        if ($discount > $subtotal + 0.001) {
+            throw ValidationException::withMessages(['invoice_discount' => __('sales.errors.invoice_discount_exceeds_subtotal')]);
+        }
+
+        if ($discount <= 0 || $subtotal <= 0) {
+            return;
+        }
+
+        $running = 0.0;
+        $sharedSoFar = 0.0;
+
+        foreach (array_values($lines) as $index => $line) {
+            $running += (float) $line['subtotal'];
+            $cumulative = round($running * $discount / $subtotal, 2);
+            $share = round($cumulative - $sharedSoFar, 2);
+            $sharedSoFar = $cumulative;
+
+            if (($line['floor_total'] ?? null) !== null && round((float) $line['subtotal'] - $share, 2) < $line['floor_total'] - 0.001) {
+                throw ValidationException::withMessages(['invoice_discount' => __('sales.errors.invoice_discount_below_minimum', ['line' => $index + 1])]);
+            }
+        }
     }
 
     /**
@@ -212,6 +261,7 @@ class CreateSalesOrderService
                 $line['is_gift'] ? $line['gift_cartons'] : $line['regular_cartons'],
                 $line['is_gift'],
                 $line['is_gift'] ? $line['gift_packs'] : $line['regular_packs'],
+                unexpired: true,
             );
 
             if ($warehouseId === null) {
@@ -237,12 +287,41 @@ class CreateSalesOrderService
             $this->enforceCreditLimit($customer, $total);
         }
 
+        $this->assertNamedBatchesAreSellable($computedLines, $warehouseId);
+
         $shortfalls = $this->fefoStock->checkAvailability(StockLines::fromComputed($computedLines, $warehouseId));
 
         if ($shortfalls !== []) {
             $this->alertGiftShortage($customer->tenant_id, $shortfalls, $ownerId);
 
             throw new InsufficientStockException($shortfalls);
+        }
+    }
+
+    /**
+     * A line that names the batch it is drawn from cannot name one that has expired. (The stock itself is always taken
+     * from the batch that expires first among those still good, see {@see FefoStockService}.)
+     *
+     * @param  array<int, array<string, mixed>>  $computedLines
+     */
+    private function assertNamedBatchesAreSellable(array $computedLines, string $orderWarehouseId): void
+    {
+        $today = BusinessDate::todayString();
+
+        foreach ($computedLines as $index => $line) {
+            if (blank($line['batch_no'] ?? null)) {
+                continue;
+            }
+
+            $batches = InventoryBatch::query()
+                ->where('product_id', $line['product_id'])
+                ->where('warehouse_id', $line['warehouse_id'] ?? $orderWarehouseId)
+                ->where('batch_no', $line['batch_no'])
+                ->get(['exp_date']);
+
+            if ($batches->isNotEmpty() && $batches->every(fn (InventoryBatch $batch) => $batch->exp_date->toDateString() <= $today)) {
+                throw ValidationException::withMessages(["lines.{$index}.batch_no" => __('sales.errors.batch_expired', ['batch' => $line['batch_no']])]);
+            }
         }
     }
 
@@ -306,16 +385,22 @@ class CreateSalesOrderService
             $baseQty = $unit === 'Carton' ? $product->carton_qty : 1;
         }
 
-        $unitPrice = $isGift ? 0 : (float) $line['unit_price'];
+        // The price comes from the product for the unit sold; one that came with the line has been checked against it
+        // (or set by an administrator) at the API, and is what the order keeps.
+        $listPrice = SalePrice::forBase($product, $baseQty);
+        $sentPrice = $line['unit_price'] ?? null;
 
-        if (! $isGift && $product->min_selling_price !== null) {
-            $floor = round((float) $product->min_selling_price * $baseQty, 2);
+        if (! $isGift && $sentPrice === null && $listPrice <= 0) {
+            throw ValidationException::withMessages(["lines.{$index}.unit_price" => __('sales.validation.price_required')]);
+        }
 
-            if (round($unitPrice * (1 - $discountPct / 100), 2) < $floor) {
-                throw ValidationException::withMessages([
-                    "lines.{$index}.unit_price" => __('sales.errors.price_below_minimum', ['floor' => $floor]),
-                ]);
-            }
+        $unitPrice = $isGift ? 0.0 : (float) ($sentPrice ?? $listPrice);
+        $floor = ! $isGift && $product->min_selling_price !== null ? round((float) $product->min_selling_price * $baseQty, 2) : null;
+
+        if ($floor !== null && round($unitPrice * (1 - $discountPct / 100), 2) < $floor) {
+            throw ValidationException::withMessages([
+                "lines.{$index}.unit_price" => __('sales.errors.price_below_minimum', ['floor' => $floor]),
+            ]);
         }
 
         $subtotal = round($line['qty'] * $unitPrice * (1 - $discountPct / 100), 2);
@@ -333,10 +418,12 @@ class CreateSalesOrderService
             'unit_id' => $unitId,
             'base_qty' => $explicitBase,
             'unit_price' => $unitPrice,
+            'manual_price' => ! $isGift && abs($unitPrice - $listPrice) >= 0.005,
             'discount_pct' => $discountPct,
             'free_qty' => $freeQty,
             'is_gift' => $isGift,
             'subtotal' => $subtotal,
+            'floor_total' => $floor === null ? null : round($floor * $line['qty'], 2),
             'tax' => $tax,
             'regular_cartons' => $needs['regular'],
             'gift_cartons' => $needs['gift'],

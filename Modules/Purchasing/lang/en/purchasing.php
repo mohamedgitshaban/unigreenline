@@ -23,6 +23,11 @@ return [
         'order_not_received' => 'Only a received purchase order can be paid — nothing is owed for it until then.',
         'costs_admin_only' => 'Only an administrator can set costs. Leave it out — the order will wait in pending pricing.',
         'batch_no_required' => 'Give this line a batch number: none was set when it was ordered.',
+        'goods_expired' => 'These goods have already expired (or expire today), so they cannot be received: the expiry date has to be after today.',
+        'made_after_today_or_expiry' => 'The production date cannot be in the future or after the expiry date.',
+        'invoice_amount_mismatch' => 'The supplier\'s invoice is for :amount but this purchase order totals :total. Check the invoice amount.',
+        'invoice_amount_outside_tolerance' => 'The supplier\'s invoice is for :amount but this purchase order totals :total, which is more than the :pct% difference the company allows.',
+        'invoice_already_booked' => 'Invoice :invoice from :supplier has already been booked on another purchase order.',
     ],
     'import' => [
         'no_supplier' => 'No supplier named ":name".',

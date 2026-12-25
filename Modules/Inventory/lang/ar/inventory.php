@@ -18,6 +18,7 @@ return [
         'production_output' => 'ناتج الإنتاج',
         'production_by_product' => 'ناتج ثانوي',
         'adjustment' => 'تسوية',
+        'unit_change' => 'تغيير وحدات التعبئة (إعادة عدّ المخزون)',
     ],
     'stock_request_statuses' => [
         'requested' => 'قيد الطلب',
@@ -28,6 +29,7 @@ return [
     'errors' => [
         'unit_not_packaging_unit' => 'هذه الوحدة ليست من وحدات تعبئة :product.',
         'qty_not_whole_cartons' => ':qty من هذه الوحدة تساوي :base_units وحدة أساسية، وهذا ليس عدداً صحيحاً من الكراتين (:carton_qty في الكرتونة).',
+        'units_locked_by_open_documents' => 'لا يمكن تغيير حجم الكرتونة بينما لهذا المنتج مخزون محجوز أو أمر شراء لم يُستلم بعد. أنهِ تلك المستندات أو ألغها أولاً.',
         'insufficient_stock' => 'المخزون غير كافٍ لتلبية جميع البنود.',
         'gift_batch_conflict' => 'رقم التشغيلة :batch_no موجود بالفعل لهذا المنتج وهذا المخزن كنوع مختلف من المخزون (هدية مجانية مقابل مدفوع). استخدم رقم تشغيلة مختلفاً.',
         'stock_request_not_open' => 'هذا الطلب :status بالفعل.',

@@ -47,7 +47,7 @@ class SalesOrderController extends Controller
         'salesRep.permissions',
     ];
 
-    private const LINE_RELATIONS = ['product.category', 'product.supplier'];
+    private const LINE_RELATIONS = ['product.category', 'product.supplier', 'warehouse'];
 
     public function __construct(
         private readonly CreateSalesOrderService $createSalesOrder,

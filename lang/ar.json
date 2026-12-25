@@ -11,5 +11,6 @@
     "This account is not active.": "هذا الحساب غير نشط.",
     "Logged out.": "تم تسجيل الخروج.",
     "Password changed.": "تم تغيير كلمة المرور.",
+    "The requested record was not found.": "لم يتم العثور على السجل المطلوب.",
     "Something went wrong. Please try again, and give this reference to support if it keeps happening.": "حدث خطأ ما. يرجى المحاولة مرة أخرى، وإذا تكرر ذلك فأعطِ هذا المرجع للدعم الفني."
 }

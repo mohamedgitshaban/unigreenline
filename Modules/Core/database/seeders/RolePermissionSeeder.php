@@ -43,10 +43,12 @@ class RolePermissionSeeder extends Seeder
         // Rep — crm.* is included here (not just sales.*) so a rep can
         // manage their own customers, not only their own orders.
         'Sales Rep' => ['modules' => ['sales', 'crm'], 'capabilities' => ['view', 'add', 'edit', 'print']],
-        // Cancels a delivery whose goods came back, which puts the stock back in the warehouse.
-        'Warehouse Manager' => ['modules' => ['inventory', 'manufacturing', 'recap'], 'capabilities' => ['view', 'add', 'edit', 'approve', 'print', 'export'], 'grant' => ['deliveries.view', 'deliveries.cancel', 'stock-snapshot.view', 'stock-snapshot.export', 'order-preparations.view', 'order-preparations.prepare']],
-        // Prepares the sales orders drawn from their warehouse: says the items are ready, or that some are short.
-        'Warehouse Employee' => ['modules' => ['inventory', 'manufacturing'], 'capabilities' => ['view', 'add', 'edit'], 'grant' => ['order-preparations.view', 'order-preparations.prepare']],
+        // Cancels a delivery whose goods came back, which puts the stock back in the warehouse, and confirms that the purchase
+        // orders addressed to their warehouse arrived (never other warehouses' — see PurchaseOrderPolicy::receive).
+        'Warehouse Manager' => ['modules' => ['inventory', 'manufacturing', 'recap'], 'capabilities' => ['view', 'add', 'edit', 'approve', 'print', 'export'], 'grant' => ['deliveries.view', 'deliveries.cancel', 'stock-snapshot.view', 'stock-snapshot.export', 'order-preparations.view', 'order-preparations.prepare', 'purchase-orders.receive']],
+        // Prepares the sales orders drawn from their warehouse: says the items are ready, or that some are short. Also confirms
+        // that the purchase orders addressed to their warehouse arrived.
+        'Warehouse Employee' => ['modules' => ['inventory', 'manufacturing'], 'capabilities' => ['view', 'add', 'edit'], 'grant' => ['order-preparations.view', 'order-preparations.prepare', 'purchase-orders.receive']],
         // Approving an expense posts it to the journal, so the accountant
         // approves/rejects expenses — but still not accounting.approve.
         'Accountant' => ['modules' => ['accounting', 'expenses'], 'capabilities' => ['view', 'add', 'edit', 'print', 'export'], 'extra' => ['expenses.approve', 'recap.view'], 'grant' => [

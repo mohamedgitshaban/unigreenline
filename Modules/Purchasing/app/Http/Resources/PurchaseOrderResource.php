@@ -34,6 +34,8 @@ class PurchaseOrderResource extends JsonResource
                 'file_path' => $this->supplier_invoice_path,
                 'file_url' => $this->supplier_invoice_path !== null ? url("/api/v1/purchase-orders/{$this->id}/invoice") : null,
             ] : null,
+            // Only on the order's own detail: the bonus stock that came in with it.
+            'free_gifts' => $this->whenHas('free_gifts'),
             // Paginated at GET /purchase-orders/{id}/lines.
             'lines_count' => $this->whenCounted('lines'),
         ];

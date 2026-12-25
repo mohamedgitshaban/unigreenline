@@ -20,6 +20,21 @@ class ReturnableQuantities
     public function forLines(Collection $lines): array
     {
         $lines->loadMissing('product');
+        $packs = $this->packsForLines($lines);
+
+        return $lines->mapWithKeys(fn (SalesOrderLine $line) => [$line->id => intdiv($packs[$line->id], $this->packsPerUnit($line))])->all();
+    }
+
+    /**
+     * The same, counted in packs (the product's smallest unit) so a return of loose packs from a line sold in
+     * cartons is held to what is really left of it.
+     *
+     * @param  Collection<int, SalesOrderLine>  $lines  Each with its product loaded.
+     * @return array<string, int> Line id => packs still returnable.
+     */
+    public function packsForLines(Collection $lines): array
+    {
+        $lines->loadMissing('product');
 
         $returned = ReturnRecord::query()
             ->whereIn('so_line_id', $lines->modelKeys())
@@ -36,11 +51,10 @@ class ReturnableQuantities
                 continue;
             }
 
-            $packsPerUnit = $this->packsPerUnit($line);
             $returnedPacks = (int) ($returned->get($line->id) ?? collect())
                 ->sum(fn (ReturnRecord $return) => $return->qty * ($return->unit === 'Carton' ? $line->product->carton_qty : 1));
 
-            $remaining[$line->id] = max(0, intdiv($line->qty * $packsPerUnit - $returnedPacks, $packsPerUnit));
+            $remaining[$line->id] = max(0, $line->qty * $this->packsPerUnit($line) - $returnedPacks);
         }
 
         return $remaining;

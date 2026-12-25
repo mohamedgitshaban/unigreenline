@@ -16,6 +16,8 @@ class SalesOrderLineResource extends JsonResource
             'id' => $this->id,
             'product' => ProductResource::make($this->product),
             'warehouse_id' => $this->warehouse_id ?? $this->salesOrder?->warehouse_id,
+            // Named, where the line's warehouse was loaded, so a screen need not look it up from the id.
+            'warehouse' => $this->whenLoaded('warehouse', fn () => $this->warehouse ? ['id' => $this->warehouse->id, 'name' => $this->warehouse->name] : null),
             'batch_no' => $this->batch_no,
             'qty' => $this->qty,
             'unit' => $this->unit,

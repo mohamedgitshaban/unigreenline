@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Purchasing\Http\Controllers\PurchaseOrderController;
 use Modules\Purchasing\Http\Controllers\PurchasingDashboardController;
+use Modules\Purchasing\Http\Controllers\ReorderSuggestionController;
 use Modules\Purchasing\Http\Controllers\ReportController;
 use Modules\Purchasing\Http\Controllers\SupplierController;
 use Modules\Purchasing\Http\Controllers\SupplierPaymentController;
@@ -33,6 +34,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::put('purchase-orders/{purchaseOrder}/pricing', [PurchaseOrderController::class, 'price'])->can('purchase-orders.pricing');
     Route::delete('purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'destroy'])->can('purchase-orders.delete');
     Route::post('purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive'])->can('purchase-orders.receive');
+
+    Route::get('reorder-suggestions', [ReorderSuggestionController::class, 'index'])->can('reorder-suggestions.view')->exportable('reorder-suggestions.export');
 
     Route::get('supplier-payments', [SupplierPaymentController::class, 'index'])->can('supplier-payments.view')->exportable('supplier-payments.export');
     Route::post('supplier-payments', [SupplierPaymentController::class, 'store'])->can('supplier-payments.create');

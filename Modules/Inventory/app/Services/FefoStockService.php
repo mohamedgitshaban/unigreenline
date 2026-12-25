@@ -2,8 +2,10 @@
 
 namespace Modules\Inventory\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Exceptions\InsufficientStockException;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Warehouse;
@@ -28,7 +30,10 @@ class FefoStockService
      * a batch; a line with only `cartons_needed` is counted in whole cartons. When any line of a product in a
      * warehouse is in packs, all of them are counted in packs and the shortfall says so with `unit => 'pack'`.
      *
-     * @param  array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed?: int, unit?: array{id: ?string, base: int}|null, gift?: bool}>  $lines
+     * A line with `unexpired => true` (a sale) draws only from batches that have not reached their expiry date:
+     * a batch is good up to the day before it.
+     *
+     * @param  array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed?: int, unit?: array{id: ?string, base: int}|null, gift?: bool, unexpired?: bool}>  $lines
      * @return array<int, array{product_id: string, warehouse_id: string, gift: bool, needed: int, available: int, unit?: string}>
      */
     public function checkAvailability(array $lines): array
@@ -37,8 +42,8 @@ class FefoStockService
 
         foreach ($this->groupByProductWarehouse($lines) as $group) {
             $available = $group['in_packs']
-                ? $this->availablePacks($group['product_id'], $group['warehouse_id'], $group['gift'])
-                : $this->availableCartons($group['product_id'], $group['warehouse_id'], $group['gift']);
+                ? $this->availablePacks($group['product_id'], $group['warehouse_id'], $group['gift'], $group['unexpired'])
+                : $this->availableCartons($group['product_id'], $group['warehouse_id'], $group['gift'], $group['unexpired']);
 
             if ($available < $group['needed']) {
                 $shortfalls[] = [
@@ -122,6 +127,7 @@ class FefoStockService
             ->where('product_id', $line['product_id'])
             ->where('warehouse_id', $line['warehouse_id'])
             ->where('is_free_gift', $line['gift'] ?? false)
+            ->when($line['unexpired'] ?? false, fn ($query) => $this->notExpired($query))
             ->whereColumn('qty_cartons', '>', 'reserved_cartons')
             ->orderBy('exp_date')
             ->orderBy('rcv_date')
@@ -182,6 +188,7 @@ class FefoStockService
             ->where('product_id', $line['product_id'])
             ->where('warehouse_id', $line['warehouse_id'])
             ->where('is_free_gift', $line['gift'] ?? false)
+            ->when($line['unexpired'] ?? false, fn ($query) => $this->notExpired($query))
             ->where(fn ($query) => $query->whereColumn('qty_cartons', '>', 'reserved_cartons')->orWhere('qty_packs', '>', 0))
             ->orderBy('exp_date')
             ->orderBy('rcv_date')
@@ -235,15 +242,15 @@ class FefoStockService
      * Null when the company has no active warehouse. Give `$packsNeeded` to count in packs, loose ones included,
      * instead of in whole cartons.
      */
-    public function suggestWarehouse(string $tenantId, string $productId, int $cartonsNeeded, bool $gift = false, ?int $packsNeeded = null): ?string
+    public function suggestWarehouse(string $tenantId, string $productId, int $cartonsNeeded, bool $gift = false, ?int $packsNeeded = null, bool $unexpired = false): ?string
     {
         $best = null;
         $bestAvailable = -1;
 
         foreach (Warehouse::query()->where('tenant_id', $tenantId)->where('status', 'active')->orderBy('id')->pluck('id') as $warehouseId) {
             $available = $packsNeeded !== null
-                ? $this->availablePacks($productId, $warehouseId, $gift)
-                : $this->availableCartons($productId, $warehouseId, $gift);
+                ? $this->availablePacks($productId, $warehouseId, $gift, $unexpired)
+                : $this->availableCartons($productId, $warehouseId, $gift, $unexpired);
 
             if ($available >= ($packsNeeded ?? $cartonsNeeded)) {
                 return $warehouseId;
@@ -258,22 +265,25 @@ class FefoStockService
     }
 
     /**
-     * Cartons anyone may take: on hand, less what documents have reserved.
+     * Cartons anyone may take: on hand, less what documents have reserved. `$unexpired` leaves out batches that have
+     * reached their expiry date.
      */
-    public function availableCartons(string $productId, string $warehouseId, bool $gift = false): int
+    public function availableCartons(string $productId, string $warehouseId, bool $gift = false, bool $unexpired = false): int
     {
         return (int) InventoryBatch::query()
             ->where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
             ->where('is_free_gift', $gift)
+            ->when($unexpired, fn ($query) => $this->notExpired($query))
             ->whereColumn('qty_cartons', '>', 'reserved_cartons')
             ->sum(DB::raw('qty_cartons - reserved_cartons'));
     }
 
     /**
      * Packs anyone may take: the unreserved cartons at the product's `carton_qty` packs each, plus every loose pack.
+     * `$unexpired` leaves out batches that have reached their expiry date.
      */
-    public function availablePacks(string $productId, string $warehouseId, bool $gift = false): int
+    public function availablePacks(string $productId, string $warehouseId, bool $gift = false, bool $unexpired = false): int
     {
         $cartonQty = $this->cartonQty($productId);
 
@@ -281,8 +291,20 @@ class FefoStockService
             ->where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
             ->where('is_free_gift', $gift)
+            ->when($unexpired, fn ($query) => $this->notExpired($query))
             ->inStock()
             ->sum(DB::raw("GREATEST(CAST(qty_cartons AS SIGNED) - CAST(reserved_cartons AS SIGNED), 0) * {$cartonQty} + qty_packs"));
+    }
+
+    /**
+     * Batches still good today: one is sold up to the day before its expiry date.
+     *
+     * @param  Builder<InventoryBatch>  $query
+     * @return Builder<InventoryBatch>
+     */
+    private function notExpired(Builder $query): Builder
+    {
+        return $query->where('exp_date', '>', BusinessDate::todayString());
     }
 
     /**
@@ -300,12 +322,12 @@ class FefoStockService
      * one of them would already consume.
      *
      * @param  array<int, array<string, mixed>>  $lines
-     * @return Collection<string, array{product_id: string, warehouse_id: string, gift: bool, in_packs: bool, needed: int}>
+     * @return Collection<string, array{product_id: string, warehouse_id: string, gift: bool, unexpired: bool, in_packs: bool, needed: int}>
      */
     private function groupByProductWarehouse(array $lines): Collection
     {
         return collect($lines)
-            ->groupBy(fn (array $line) => $line['product_id'].'|'.$line['warehouse_id'].'|'.(int) ($line['gift'] ?? false))
+            ->groupBy(fn (array $line) => $line['product_id'].'|'.$line['warehouse_id'].'|'.(int) ($line['gift'] ?? false).'|'.(int) ($line['unexpired'] ?? false))
             ->map(function (Collection $group) {
                 $inPacks = $group->contains(fn (array $line) => isset($line['packs_needed']));
                 $cartonQty = $inPacks ? $this->cartonQty($group->first()['product_id']) : 1;
@@ -314,6 +336,7 @@ class FefoStockService
                     'product_id' => $group->first()['product_id'],
                     'warehouse_id' => $group->first()['warehouse_id'],
                     'gift' => (bool) ($group->first()['gift'] ?? false),
+                    'unexpired' => (bool) ($group->first()['unexpired'] ?? false),
                     'in_packs' => $inPacks,
                     'needed' => $inPacks
                         ? $group->sum(fn (array $line) => $line['packs_needed'] ?? $line['cartons_needed'] * $cartonQty)

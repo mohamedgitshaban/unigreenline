@@ -4,6 +4,7 @@ namespace Modules\CRM\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Core\Rules\PhoneNumber;
 use Modules\CRM\Http\Requests\Concerns\NormalizesPayTerms;
 use Modules\CRM\Support\PaymentTerms;
 
@@ -25,8 +26,8 @@ class UpdateCustomerRequest extends FormRequest
             'code' => ['nullable', 'string', 'max:40', Rule::unique('customers', 'code')->where('tenant_id', $tenantId)->ignore($this->route('customer'))],
             'name' => ['sometimes', 'string', 'max:255'],
             'type' => ['sometimes', Rule::in(['Clinic', 'Farm', 'Poultry', 'Distributor', 'Retailer', 'Other'])],
-            'classification' => ['sometimes', Rule::in(['A+', 'A', 'B', 'C'])],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'classification' => ['sometimes', 'nullable', Rule::in(['A+', 'A', 'B', 'C'])],
+            'phone' => ['nullable', 'string', 'max:50', new PhoneNumber],
             'email' => ['nullable', 'email', 'max:255'],
             'governorate' => ['nullable', 'string', 'max:255'],
             'province' => ['nullable', 'string', 'max:255'],

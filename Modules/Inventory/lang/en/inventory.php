@@ -18,6 +18,7 @@ return [
         'production_output' => 'Produced',
         'production_by_product' => 'By-product',
         'adjustment' => 'Adjustment',
+        'unit_change' => 'Packaging units changed (stock counted again)',
     ],
     'stock_request_statuses' => [
         'requested' => 'requested',
@@ -28,6 +29,7 @@ return [
     'errors' => [
         'unit_not_packaging_unit' => 'That unit is not one of :product\'s packaging units.',
         'qty_not_whole_cartons' => ':qty of that unit is :base_units base units, which is not a whole number of cartons (:carton_qty per carton).',
+        'units_locked_by_open_documents' => 'The carton size cannot change while this product has reserved stock or a purchase order that has not been received yet. Finish or cancel those first.',
         'insufficient_stock' => 'Insufficient stock to satisfy every line.',
         'gift_batch_conflict' => 'Batch number :batch_no already exists for this product and warehouse as a different kind of stock (free gift vs. paid). Use a different batch number.',
         'stock_request_not_open' => 'This request is already :status.',

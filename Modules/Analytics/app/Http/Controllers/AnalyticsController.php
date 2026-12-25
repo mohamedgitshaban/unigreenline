@@ -5,6 +5,7 @@ namespace Modules\Analytics\Http\Controllers;
 use App\Exports\GenericExport;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Excel;
 use Modules\Analytics\Http\Resources\ExpiryBatchResource;
 use Modules\Analytics\Services\DashboardService;
@@ -12,6 +13,7 @@ use Modules\Analytics\Services\ExpiryAnalyticsService;
 use Modules\Analytics\Services\ProductLifecycleService;
 use Modules\Analytics\Services\StockAnalyticsService;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 
@@ -32,21 +34,29 @@ class AnalyticsController extends Controller
 
     public function expiry(Request $request)
     {
-        $query = $this->expiryAnalytics->query($request->user()->tenant_id);
+        $tenantId = $request->user()->tenant_id;
+
+        $filters = $request->validate([
+            'status' => ['sometimes', Rule::in(['all', 'expiring', 'expired'])],
+            'days' => ['sometimes', 'integer', 'min:1', 'max:730'],
+            'warehouse_id' => ['sometimes', 'string', Rule::exists('warehouses', 'id')->where('tenant_id', $tenantId)],
+        ]);
+
+        $query = $this->expiryAnalytics->query($tenantId, $filters);
 
         if ($export = $this->exportIfRequested(
             $request, $query,
             ['Batch ID', 'Product', 'Warehouse', 'Batch No', 'Exp Date', 'Qty Cartons', 'Days Left'],
             fn (InventoryBatch $b) => [
                 $b->id, $b->product?->name, $b->warehouse?->name, $b->batch_no, $b->exp_date->toDateString(), $b->qty_cartons,
-                (int) ceil((strtotime($b->exp_date->toDateString()) - strtotime(now()->toDateString())) / 86400),
+                (int) ceil((strtotime($b->exp_date->toDateString()) - strtotime(BusinessDate::todayString())) / 86400),
             ],
             'expiry-tracking',
         )) {
             return $export;
         }
 
-        $batches = $this->expiryAnalytics->generate($request->user()->tenant_id, $request->integer('per_page', 15));
+        $batches = $this->expiryAnalytics->generate($tenantId, $request->integer('per_page', 15), $filters);
 
         return ExpiryBatchResource::collection($batches);
     }

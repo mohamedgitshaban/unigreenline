@@ -20,7 +20,7 @@ use Modules\Sales\Database\Factories\ReturnRecordFactory;
  * be used as a PHP class name. Maps to the "returns" table (spec §4.11).
  */
 #[Fillable([
-    'tenant_id', 'invoice_id', 'so_line_id', 'customer_id', 'supplier_id', 'product_id', 'warehouse_id',
+    'tenant_id', 'invoice_id', 'so_line_id', 'customer_id', 'supplier_id', 'po_id', 'product_id', 'warehouse_id',
     'batch_no', 'type', 'qty', 'unit', 'amount', 'tax_amount', 'restocked', 'reason', 'status', 'return_date',
 ])]
 class ReturnRecord extends Model

@@ -56,6 +56,18 @@ class RecapTest extends TestCase
         $this->assertSame('0.00', $this->writeOffAccount->fresh()->balance);
     }
 
+    public function test_each_write_off_gets_the_next_number_of_its_company(): void
+    {
+        $this->actingAsRole('Warehouse Manager');
+        $batch = $this->batch(['qty_cartons' => 10, 'cost_per_carton' => '50.00']);
+        $payload = ['warehouse_id' => $this->warehouse->id, 'reason' => 'damaged', 'lines' => [['batch_id' => $batch->id, 'qty_cartons' => 1]]];
+
+        $this->postJson('/api/v1/recaps', $payload)->assertCreated()->assertJsonPath('data.number', 'WO-000001');
+        $second = $this->postJson('/api/v1/recaps', $payload)->assertCreated()->assertJsonPath('data.number', 'WO-000002')->json('data.id');
+
+        $this->getJson('/api/v1/recaps?filter[number][eq]=WO-000002')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $second);
+    }
+
     public function test_approving_removes_the_stock_and_posts_the_write_off_to_the_chart_of_accounts(): void
     {
         $manager = $this->actingAsRole('Warehouse Manager');

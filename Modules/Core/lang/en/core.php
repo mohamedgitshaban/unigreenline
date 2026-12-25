@@ -68,6 +68,7 @@ return [
         'uploaded_file_path' => 'The :attribute must be a file uploaded via :endpoint.',
         'file_already_attached' => 'The :attribute is already attached to another record.',
         'hex_colour' => 'The :attribute must be a hex colour such as #1A7F37.',
+        'phone_number' => 'The :attribute must be a phone number: digits, optionally with a leading + and spaces, dashes or brackets.',
     ],
     'import' => [
         'done' => 'Imported :created new and updated :updated existing record(s).',

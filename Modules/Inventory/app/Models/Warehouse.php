@@ -80,14 +80,16 @@ class Warehouse extends Model
     }
 
     /**
-     * SUM(batch.qty_cartons * batch.cost_per_carton) across this warehouse: every batch is worth what it cost when it
-     * was received (a free gift costs nothing), which is also what the ledger's Inventory account (1300) is posted
-     * with. The product's own cost is a price list figure and says nothing about what is on the shelf.
+     * What every batch in this warehouse is worth: its whole cartons and its loose packs (a pack is a carton's
+     * cost divided by the packs in a carton) at what the batch cost when it was received (a free gift costs
+     * nothing), which is also what the ledger's Inventory account (1300) is posted with. The product's own cost is a
+     * price list figure and says nothing about what is on the shelf.
      */
     public function recalculateStockValue(): void
     {
         $value = $this->batches()
-            ->selectRaw('COALESCE(SUM(inventory_batches.qty_cartons * inventory_batches.cost_per_carton), 0) as total')
+            ->join('products', 'products.id', '=', 'inventory_batches.product_id')
+            ->selectRaw('COALESCE(SUM((inventory_batches.qty_cartons * products.carton_qty + inventory_batches.qty_packs) * inventory_batches.cost_per_carton / GREATEST(products.carton_qty, 1)), 0) as total')
             ->value('total');
 
         $this->forceFill(['stock_value' => $value])->save();

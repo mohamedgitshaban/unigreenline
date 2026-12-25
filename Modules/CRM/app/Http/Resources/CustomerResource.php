@@ -27,7 +27,11 @@ class CustomerResource extends JsonResource
             'credit_limit' => $this->credit_limit,
             'pay_terms' => $this->pay_terms,
             'credit_days' => $this->credit_days,
+            // What the customer owes on credit invoices.
             'balance' => $this->balance,
+            // What is waiting to be collected on cash invoices (not part of `balance`).
+            'awaiting_collection' => $this->whenHas('awaiting_collection', fn ($amount) => number_format((float) $amount, 2, '.', '')),
+            // What the company owes the customer: credit from goods returned on invoices that were already paid.
             'credit_balance' => $this->credit_balance,
             'status' => $this->status,
             // Paginated at GET /customers/{id}/visits, /orders and /invoices.

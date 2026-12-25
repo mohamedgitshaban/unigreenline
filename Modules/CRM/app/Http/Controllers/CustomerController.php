@@ -146,6 +146,10 @@ class CustomerController extends Controller
     {
         $data = $request->validated();
         unset($data['allow_duplicate']);
+        // A classification left empty is no classification given: a new customer gets the default and an old one keeps theirs.
+        if (($data['classification'] ?? null) === null) {
+            unset($data['classification']);
+        }
         $data['tenant_id'] = $request->user()->tenant_id;
 
         $matches = $this->duplicates->matches($data['tenant_id'], $data);
@@ -177,6 +181,9 @@ class CustomerController extends Controller
     public function update(UpdateCustomerRequest $request, Customer $customer)
     {
         $data = $request->validated();
+        if (($data['classification'] ?? null) === null) {
+            unset($data['classification']);
+        }
         $prevValues = $customer->only(array_keys($data));
 
         $customer->update($data);
@@ -224,9 +231,18 @@ class CustomerController extends Controller
             ->whereColumn('invoices.customer_id', 'customers.id')
             ->tap(fn ($query) => $this->scope->constrainThrough($query, $user, 'salesOrder', 'sales_rep_id'));
 
+        // What customers owe on cash invoices that are still waiting to be collected. It is not part of `balance`, which is
+        // only what is owed on credit.
+        $awaitingCollection = Invoice::query()
+            ->selectRaw('coalesce(sum(invoices.balance), 0)')
+            ->whereColumn('invoices.customer_id', 'customers.id')
+            ->whereNotNull('invoices.payment_method_id')
+            ->whereIn('invoices.status', ['outstanding', 'partial', 'overdue'])
+            ->tap(fn ($query) => $this->scope->constrainThrough($query, $user, 'salesOrder', 'sales_rep_id'));
+
         return $query->with(self::RELATIONS)
             ->withCount('visits')
-            ->addSelect(['orders_count' => $ordersCount, 'invoices_count' => $invoicesCount]);
+            ->addSelect(['orders_count' => $ordersCount, 'invoices_count' => $invoicesCount, 'awaiting_collection' => $awaitingCollection]);
     }
 
     public function destroy(Request $request, Customer $customer)

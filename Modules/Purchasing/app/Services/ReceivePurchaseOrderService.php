@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Accounting\Services\JournalPostingService;
 use Modules\Accounting\Support\JournalLabel;
+use Modules\Core\Models\TenantSetting;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Models\Product;
@@ -64,6 +65,8 @@ class ReceivePurchaseOrderService
             }
         }
 
+        $this->assertSupplierInvoiceMatches($po, $invoiceData);
+
         return StockMovementContext::run(['type' => 'purchase_receipt', 'reference_type' => 'purchase_order', 'reference_id' => $po->id, 'user_id' => $actor['actor_id'] ?? null], fn () => DB::transaction(function () use ($po, $lines, $receiptsByLine, $actor, $invoiceData, $freeGifts) {
             foreach ($lines as $line) {
                 $receipt = $receiptsByLine[$line->id];
@@ -74,6 +77,7 @@ class ReceivePurchaseOrderService
                     'warehouse_id' => $po->warehouse_id,
                     'batch_no' => $receipt['batch_no'] ?? $line->batch_no,
                     'qty_cartons' => $line->qty_cartons,
+                    'qty_packs' => $line->qty_packs,
                     'cost_per_carton' => (float) $line->cost_per_carton,
                     'exp_date' => $receipt['exp_date'],
                     'mfg_date' => $receipt['mfg_date'] ?? null,
@@ -83,13 +87,17 @@ class ReceivePurchaseOrderService
 
             foreach ($freeGifts as $index => $gift) {
                 $product = Product::query()->where('tenant_id', $po->tenant_id)->findOrFail($gift['product_id']);
+                $counted = empty($gift['unit_id'])
+                    ? ['cartons' => (int) $gift['qty'], 'packs' => 0]
+                    : $this->units->toCartonsAndPacks($product, (int) $gift['qty'], $gift['unit_id'], "free_gifts.{$index}.qty");
 
                 $this->goodsReceipt->receive([
                     'tenant_id' => $po->tenant_id,
                     'product_id' => $product->id,
                     'warehouse_id' => $po->warehouse_id,
                     'batch_no' => $gift['batch_no'],
-                    'qty_cartons' => empty($gift['unit_id']) ? (int) $gift['qty'] : $this->units->toCartons($product, (int) $gift['qty'], $gift['unit_id'], "free_gifts.{$index}.qty"),
+                    'qty_cartons' => $counted['cartons'],
+                    'qty_packs' => $counted['packs'],
                     'cost_per_carton' => 0,
                     'exp_date' => $gift['exp_date'],
                     'mfg_date' => $gift['mfg_date'] ?? null,
@@ -140,5 +148,44 @@ class ReceivePurchaseOrderService
 
             return $po->fresh(['lines']);
         }));
+    }
+
+    /**
+     * The supplier's invoice has to be for what was ordered (within the company's tolerance, 0 unless it set one) and
+     * not one already booked on another order from the same supplier. Checked before anything is received, so a
+     * mistyped amount cannot reach stock or the books.
+     *
+     * @param  array{invoice_no?: string, invoice_date?: ?string, amount?: ?string, file_path?: ?string}|null  $invoiceData
+     */
+    private function assertSupplierInvoiceMatches(PurchaseOrder $po, ?array $invoiceData): void
+    {
+        $amount = $invoiceData['amount'] ?? null;
+
+        if ($amount !== null && $amount !== '') {
+            $tolerancePct = (float) TenantSetting::forTenant($po->tenant_id)->supplier_invoice_tolerance_pct;
+            $totalCents = (int) round((float) $po->total * 100);
+            $allowedCents = (int) round($totalCents * $tolerancePct / 100);
+
+            if (abs((int) round((float) $amount * 100) - $totalCents) > $allowedCents) {
+                $replace = ['amount' => number_format((float) $amount, 2), 'total' => number_format((float) $po->total, 2), 'pct' => rtrim(rtrim(number_format($tolerancePct, 2, '.', ''), '0'), '.')];
+
+                throw ValidationException::withMessages([
+                    'invoice_data.amount' => __($tolerancePct > 0 ? 'purchasing.validation.invoice_amount_outside_tolerance' : 'purchasing.validation.invoice_amount_mismatch', $replace),
+                ]);
+            }
+        }
+
+        $invoiceNo = $invoiceData['invoice_no'] ?? null;
+
+        if (filled($invoiceNo) && PurchaseOrder::query()
+            ->where('tenant_id', $po->tenant_id)
+            ->where('supplier_id', $po->supplier_id)
+            ->where('supplier_invoice_no', $invoiceNo)
+            ->whereKeyNot($po->id)
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'invoice_data.invoice_no' => __('purchasing.validation.invoice_already_booked', ['invoice' => $invoiceNo, 'supplier' => $po->supplier?->name]),
+            ]);
+        }
     }
 }

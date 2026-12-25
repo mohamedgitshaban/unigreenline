@@ -10,12 +10,15 @@ use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\ImportsSpreadsheets;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Printing\DocumentPrinter;
+use Modules\Inventory\Models\InventoryBatch;
+use Modules\Inventory\Models\StockMovement;
 use Modules\Purchasing\Http\Requests\PricePurchaseOrderRequest;
 use Modules\Purchasing\Http\Requests\ReceivePurchaseOrderRequest;
 use Modules\Purchasing\Http\Requests\StorePurchaseOrderRequest;
 use Modules\Purchasing\Http\Requests\UpdatePurchaseOrderRequest;
 use Modules\Purchasing\Http\Requests\UploadPurchaseOrderInvoiceRequest;
 use Modules\Purchasing\Http\Resources\PurchaseOrderLineResource;
+use Modules\Purchasing\Http\Resources\PurchaseOrderReceiptResource;
 use Modules\Purchasing\Http\Resources\PurchaseOrderResource;
 use Modules\Purchasing\Imports\PurchaseOrderImport;
 use Modules\Purchasing\Models\PurchaseOrder;
@@ -84,7 +87,35 @@ class PurchaseOrderController extends Controller
 
         $this->authorize('view', $purchaseOrder);
 
+        $purchaseOrder->setAttribute('free_gifts', $this->freeGifts($purchaseOrder));
+
         return new PurchaseOrderResource($purchaseOrder);
+    }
+
+    /**
+     * The bonus stock the supplier delivered with the order, as it came in (what is left of it changes as it is sold).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function freeGifts(PurchaseOrder $purchaseOrder): array
+    {
+        $movements = StockMovement::query()
+            ->where('tenant_id', $purchaseOrder->tenant_id)
+            ->where('type', 'purchase_receipt')->where('reference_type', 'purchase_order')->where('reference_id', $purchaseOrder->id)
+            ->where('is_free_gift', true)
+            ->with('product:id,name,sku')
+            ->orderBy('id')
+            ->get();
+
+        $expiries = InventoryBatch::query()->whereIn('id', $movements->pluck('batch_id')->filter())->pluck('exp_date', 'id');
+
+        return $movements->map(fn (StockMovement $movement) => [
+            'product' => ['id' => $movement->product_id, 'name' => $movement->product?->name, 'sku' => $movement->product?->sku],
+            'batch_no' => $movement->batch_no,
+            'qty_cartons' => $movement->qty_cartons,
+            'qty_packs' => $movement->qty_packs,
+            'exp_date' => isset($expiries[$movement->batch_id]) ? substr((string) $expiries[$movement->batch_id], 0, 10) : null,
+        ])->all();
     }
 
     /**
@@ -154,6 +185,11 @@ class PurchaseOrderController extends Controller
             'actor_name' => $request->user()->name,
             'ip_address' => $request->ip(),
         ], $request->validated('invoice_data'), $request->validated('free_gifts', []));
+
+        // A warehouse that only confirms arrivals is told how the order stands, not what it cost.
+        if (! $request->user()->can('purchase-orders.view')) {
+            return new PurchaseOrderReceiptResource($order->load('warehouse'));
+        }
 
         return new PurchaseOrderResource($this->findForTenant($request, $order->id));
     }

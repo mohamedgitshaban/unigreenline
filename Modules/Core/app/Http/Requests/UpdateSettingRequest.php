@@ -44,6 +44,7 @@ class UpdateSettingRequest extends FormRequest
         }
 
         $rules['shipping_cost_paid_by_company'] = ['sometimes', 'boolean'];
+        $rules['supplier_invoice_tolerance_pct'] = ['sometimes', 'numeric', 'min:0', 'max:100'];
 
         return $rules;
     }

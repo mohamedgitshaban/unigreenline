@@ -4,6 +4,7 @@ namespace Modules\Analytics\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Http\Resources\ProductResource;
 use Modules\Inventory\Http\Resources\WarehouseResource;
 
@@ -22,7 +23,7 @@ class ExpiryBatchResource extends JsonResource
             // already expired. Plain date-timestamp math, not Carbon's
             // diffInDays — its signed-direction argument is easy to get
             // backwards, and this is unambiguous either way.
-            'days_left' => (int) ceil((strtotime($this->exp_date->toDateString()) - strtotime(now()->toDateString())) / 86400),
+            'days_left' => (int) ceil((strtotime($this->exp_date->toDateString()) - strtotime(BusinessDate::todayString())) / 86400),
         ];
     }
 }

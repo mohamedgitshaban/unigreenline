@@ -49,7 +49,7 @@ class PricePurchaseOrderService
 
                 // A line ordered in a unit can be priced per unit or, equally, per carton.
                 return $line->unit_id === null || ($cost['cost_per_carton'] ?? null) !== null
-                    ? ['product_id' => $line->product_id, 'qty_cartons' => $line->qty_cartons, 'cost_per_carton' => $cost['cost_per_carton'] ?? null]
+                    ? ['product_id' => $line->product_id, 'qty_cartons' => $line->qty_cartons, 'qty_packs' => $line->qty_packs, 'cost_per_carton' => $cost['cost_per_carton'] ?? null]
                     : ['product_id' => $line->product_id, 'unit_id' => $line->unit_id, 'qty' => $line->unit_qty, 'cost_per_unit' => $cost['cost_per_unit']];
             })->values()->all();
 

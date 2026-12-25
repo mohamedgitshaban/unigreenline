@@ -22,6 +22,9 @@ class PurchaseOrder extends Model
 {
     use HasFactory, HasUlids;
 
+    /** Orders whose goods have yet to arrive. */
+    public const OPEN_STATUSES = ['draft', 'sent', 'pending', 'pending_pricing'];
+
     protected function casts(): array
     {
         return [

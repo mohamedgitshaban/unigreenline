@@ -41,6 +41,7 @@ class JournalEntryController extends Controller
 
         $query->with(self::RELATIONS)
             ->withCount('lines')
+            ->withSum('lines as total_debit', 'debit')
             // Only the export flattens lines into its rows; JSON pages them separately.
             ->when(in_array($request->query('export'), ['csv', 'xlsx'], true), fn ($q) => $q->with('lines'));
 
@@ -75,6 +76,7 @@ class JournalEntryController extends Controller
             ->where('tenant_id', $request->user()->tenant_id)
             ->with(self::RELATIONS)
             ->withCount('lines')
+            ->withSum('lines as total_debit', 'debit')
             ->findOrFail($id);
 
         $this->authorize('view', $journalEntry);

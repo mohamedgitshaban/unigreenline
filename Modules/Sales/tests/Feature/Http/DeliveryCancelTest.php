@@ -40,7 +40,7 @@ class DeliveryCancelTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
         $this->customer = Customer::factory()->recycle($this->tenant)->create(['credit_limit' => 100000, 'balance' => 0]);
-        $this->product = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 10]);
+        $this->product = Product::factory()->listedAt(100)->recycle($this->tenant)->create(['tax_pct' => 10]);
         $this->batch = InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->withQtyCartons(10)->create(['cost_per_carton' => 50]);
         $this->ensureLedgerAccounts($this->tenant);
     }

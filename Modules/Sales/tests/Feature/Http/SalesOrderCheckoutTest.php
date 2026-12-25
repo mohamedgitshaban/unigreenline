@@ -42,7 +42,7 @@ class SalesOrderCheckoutTest extends TestCase
         $this->tenant = Tenant::factory()->create();
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
         $this->customer = Customer::factory()->recycle($this->tenant)->create(['credit_limit' => 100000, 'balance' => 0]);
-        $this->product = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 10]);
+        $this->product = Product::factory()->listedAt(100)->recycle($this->tenant)->create(['tax_pct' => 10]);
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->withQtyCartons(10)->create();
         $this->ensureLedgerAccounts($this->tenant);
     }
@@ -181,7 +181,7 @@ class SalesOrderCheckoutTest extends TestCase
     public function test_a_line_without_a_warehouse_is_taken_from_the_warehouse_that_holds_the_stock(): void
     {
         $other = Warehouse::factory()->recycle($this->tenant)->create();
-        $stocked = Product::factory()->recycle($this->tenant)->create();
+        $stocked = Product::factory()->listedAt(100)->recycle($this->tenant)->create();
         InventoryBatch::factory()->recycle([$this->tenant, $stocked, $other])->withQtyCartons(5)->create();
         $this->actingAsRole('Sales Manager');
 
@@ -194,10 +194,10 @@ class SalesOrderCheckoutTest extends TestCase
 
     public function test_a_shortage_names_the_product_and_the_warehouse(): void
     {
-        $unstocked = Product::factory()->recycle($this->tenant)->create(['name' => 'Ivermectin 1%', 'sku' => 'IVM-1', 'carton_qty' => 12]);
+        $unstocked = Product::factory()->listedAt(120, 12)->recycle($this->tenant)->create(['name' => 'Ivermectin 1%', 'sku' => 'IVM-1']);
         $this->actingAsRole('Sales Manager');
 
-        $this->postOrder(['lines' => [['product_id' => $unstocked->id, 'qty' => 2, 'unit' => 'Carton', 'unit_price' => 100]]])
+        $this->postOrder(['lines' => [['product_id' => $unstocked->id, 'qty' => 2, 'unit' => 'Carton', 'unit_price' => 120]]])
             ->assertUnprocessable()
             ->assertJsonPath('shortfalls.0.product_name', 'Ivermectin 1%')
             ->assertJsonPath('shortfalls.0.sku', 'IVM-1')

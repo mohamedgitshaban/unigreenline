@@ -4,6 +4,7 @@ namespace Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\Http\Controllers\Concerns\Exportable;
 use Modules\Core\Http\Controllers\Concerns\Filterable;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
@@ -52,7 +53,10 @@ class ReturnController extends Controller
         'warehouse.manager.permissions',
     ];
 
-    public function __construct(private readonly ProcessReturnService $processReturn) {}
+    public function __construct(
+        private readonly ProcessReturnService $processReturn,
+        private readonly ProcessInvoiceReturnService $invoiceReturn,
+    ) {}
 
     public function index(Request $request)
     {
@@ -121,6 +125,25 @@ class ReturnController extends Controller
         $data['actor_id'] = $request->user()->id;
         $data['actor_name'] = $request->user()->name;
         $data['ip_address'] = $request->ip();
+
+        // Goods returned from an invoice that has lines are held to what it sold and credited at what it billed for
+        // them, whatever amount came with the request.
+        $invoice = $data['type'] !== 'Purchase Return' && ($data['invoice_id'] ?? null) !== null
+            ? Invoice::query()->where('tenant_id', $data['tenant_id'])->with('salesOrder')->findOrFail($data['invoice_id'])
+            : null;
+
+        if ($invoice !== null && $this->invoiceReturn->hasLines($invoice)) {
+            $this->authorize('view', $invoice);
+
+            $return = $this->invoiceReturn->handleProduct($invoice, $data);
+
+            return (new ReturnRecordResource($return->load(self::RELATIONS)))->response()->setStatusCode(201);
+        }
+
+        if ($data['type'] !== 'Purchase Return' && ($data['amount'] ?? null) === null) {
+            throw ValidationException::withMessages(['amount' => __('validation.required', ['attribute' => 'amount'])]);
+        }
+
         // Goods noted against an invoice are credited on that invoice.
         $data['apply_to_invoice'] = ($data['invoice_id'] ?? null) !== null;
 

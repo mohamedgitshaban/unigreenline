@@ -16,7 +16,7 @@ class StockLines
 {
     /**
      * @param  iterable<int, object>  $lines  Eloquent order lines with their product loaded.
-     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool}>
+     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool, unexpired: bool}>
      */
     public static function fromOrderLines(iterable $lines, string $orderWarehouseId): array
     {
@@ -37,7 +37,7 @@ class StockLines
 
     /**
      * @param  array<int, array<string, mixed>>  $computedLines  Lines as priced by CreateSalesOrderService.
-     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool}>
+     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool, unexpired: bool}>
      */
     public static function fromComputed(array $computedLines, string $orderWarehouseId): array
     {
@@ -75,7 +75,7 @@ class StockLines
      * @param  array{regular: int, gift: int}  $cartons
      * @param  array{regular: int, gift: int}  $packs
      * @param  array{id: ?string, base: int}|null  $unit
-     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool}>
+     * @return array<int, array{product_id: string, warehouse_id: string, cartons_needed: int, packs_needed: int, unit: array{id: ?string, base: int}|null, gift: bool, unexpired: bool}>
      */
     private static function entries(string $productId, string $warehouseId, array $cartons, array $packs, ?array $unit): array
     {
@@ -90,6 +90,8 @@ class StockLines
                     'packs_needed' => $packs[$kind],
                     'unit' => $unit,
                     'gift' => $gift,
+                    // A sale never takes stock past its expiry date.
+                    'unexpired' => true,
                 ];
             }
         }

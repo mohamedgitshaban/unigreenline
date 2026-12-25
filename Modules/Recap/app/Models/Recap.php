@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Accounting\Models\JournalEntry;
+use Modules\Core\Models\Concerns\HasDocumentNumber;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\User;
 use Modules\Inventory\Models\Warehouse;
@@ -25,7 +26,15 @@ use Modules\Recap\Database\Factories\RecapFactory;
 ])]
 class Recap extends Model
 {
-    use HasFactory, HasUlids;
+    use HasDocumentNumber, HasFactory, HasUlids;
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    public static function documentSequence(): array
+    {
+        return ['recap', 'WO-'];
+    }
 
     public const REASONS = ['expired', 'damaged', 'lost', 'recall', 'other'];
 

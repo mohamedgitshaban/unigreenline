@@ -163,7 +163,8 @@ class StockReservationTest extends TestCase
             app(ProcessReturnService::class)->process($data + ['qty' => 3]);
             $this->fail('Sending back reserved cartons should have been refused.');
         } catch (InsufficientStockException $e) {
-            $this->assertSame(2, $e->shortfalls[0]['available']);
+            // Counted in packs: the 2 free cartons.
+            $this->assertSame(2 * $this->product->carton_qty, $e->shortfalls[0]['available']);
         }
 
         app(ProcessReturnService::class)->process($data + ['qty' => 2]);

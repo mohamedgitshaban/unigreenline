@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Modules\Core\Http\Middleware\SetLocale;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -38,6 +40,15 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $exceptions->render(function (AccessDeniedHttpException $e, Request $request) {
             return $request->is('api/*') ? response()->json(['message' => __($e->getMessage())], 403) : null;
+        });
+
+        // A record or route that is not there is told as just that: the framework's own wording names the model class
+        // ("No query results for model [Modules\CRM\Models\Customer] ...") or the route, which is not for users.
+        // A 404 a controller raised with a message of its own ("This order has no invoice file.") keeps it.
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
+            $frameworkWording = $e->getPrevious() instanceof ModelNotFoundException || str_starts_with($e->getMessage(), 'The route ');
+
+            return $request->is('api/*') && $frameworkWording ? response()->json(['message' => __('The requested record was not found.')], 404) : null;
         });
 
         // A database error carries the host, the database name and the SQL. Show that only to a developer

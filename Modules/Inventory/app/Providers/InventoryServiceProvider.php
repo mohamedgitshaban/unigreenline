@@ -14,6 +14,7 @@ use Modules\Core\Notifications\ChangeNotificationRegistry;
 use Modules\Core\Notifications\WatchedEntity;
 use Modules\Inventory\Console\Commands\GenerateExpiryAlerts;
 use Modules\Inventory\Console\Commands\GenerateLowStockAlerts;
+use Modules\Inventory\Console\Commands\ReconcileBatchBalances;
 use Modules\Inventory\Dashboards\FlowSection;
 use Modules\Inventory\Dashboards\MovementsSection;
 use Modules\Inventory\Dashboards\StockSection;
@@ -56,6 +57,7 @@ class InventoryServiceProvider extends ModuleServiceProvider
     protected array $commands = [
         GenerateExpiryAlerts::class,
         GenerateLowStockAlerts::class,
+        ReconcileBatchBalances::class,
     ];
 
     /**

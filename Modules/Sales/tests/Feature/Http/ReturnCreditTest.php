@@ -94,20 +94,24 @@ class ReturnCreditTest extends TestCase
     {
         [$invoiceId] = $this->sale();
 
-        $this->postJson('/api/v1/returns', ['invoice_id' => $invoiceId, 'customer_id' => $this->customer->id, 'type' => 'Damaged', 'qty' => 1, 'unit' => 'Carton', 'amount' => 100])->assertCreated();
+        // The credit is the invoice's price for the carton plus its VAT, not the amount that was typed.
+        $this->postJson('/api/v1/returns', ['invoice_id' => $invoiceId, 'product_id' => $this->product->id, 'type' => 'Damaged', 'qty' => 1, 'unit' => 'Carton', 'amount' => 100])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', '100.00')
+            ->assertJsonPath('data.tax_amount', '10.00');
 
-        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '100.00', 'balance' => '340.00', 'status' => 'outstanding']);
-        $this->assertSame('340.00', $this->customer->fresh()->balance);
-        $this->assertSame('340.00', $this->balanceOf('1200'));
+        $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '110.00', 'balance' => '330.00', 'status' => 'outstanding']);
+        $this->assertSame('330.00', $this->customer->fresh()->balance);
+        $this->assertSame('330.00', $this->balanceOf('1200'));
     }
 
-    public function test_a_return_cannot_credit_more_than_the_invoice_billed(): void
+    public function test_a_return_cannot_take_back_more_than_the_invoice_billed(): void
     {
         [$invoiceId] = $this->sale();
 
-        $this->postJson('/api/v1/returns', ['invoice_id' => $invoiceId, 'type' => 'Damaged', 'qty' => 1, 'unit' => 'Carton', 'amount' => 500])
+        $this->postJson('/api/v1/returns', ['invoice_id' => $invoiceId, 'product_id' => $this->product->id, 'type' => 'Damaged', 'qty' => 5, 'unit' => 'Carton', 'amount' => 500])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['amount']);
+            ->assertJsonValidationErrors(['qty']);
 
         $this->assertDatabaseCount('returns', 0);
         $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'returned_total' => '0.00', 'balance' => '440.00']);

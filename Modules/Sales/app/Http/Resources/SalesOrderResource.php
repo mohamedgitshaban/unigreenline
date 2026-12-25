@@ -8,6 +8,8 @@ use Modules\Accounting\Http\Resources\PaymentMethodResource;
 use Modules\Core\Http\Resources\UserResource;
 use Modules\CRM\Http\Resources\CustomerResource;
 use Modules\Inventory\Http\Resources\WarehouseResource;
+use Modules\Sales\Models\SalesOrderLine;
+use Modules\Sales\Services\UpdateSalesOrderStatusService;
 
 class SalesOrderResource extends JsonResource
 {
@@ -22,6 +24,8 @@ class SalesOrderResource extends JsonResource
             'status' => $this->status,
             // Where the warehouse is with it: pending, ready (every item) or short (an item the warehouse lacks). Only a ready order can be invoiced.
             'readiness' => $this->readiness(),
+            // The statuses PUT /sales-orders/{id}/status would accept from this user right now: none without the permission, and no invoicing or delivery until the warehouse says every item is ready.
+            'allowed_transitions' => $this->allowedTransitions($request),
             // The method a cash sale is paid by; null means the order is on credit.
             'payment_method' => $this->whenLoaded('paymentMethod', fn () => PaymentMethodResource::summary($this->paymentMethod)),
             'grace_period' => $this->grace_period,
@@ -52,5 +56,23 @@ class SalesOrderResource extends JsonResource
                 fn () => $this->delivery ? new DeliveryResource($this->delivery) : null
             ),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedTransitions(Request $request): array
+    {
+        if (! $request->user()?->can('sales-orders.change-status')) {
+            return [];
+        }
+
+        $next = UpdateSalesOrderStatusService::ALLOWED_TRANSITIONS[$this->status] ?? [];
+
+        if ($this->status !== 'invoiced' && $this->readiness() !== SalesOrderLine::FULFILMENT_READY) {
+            $next = array_diff($next, ['invoiced', 'delivered']);
+        }
+
+        return array_values($next);
     }
 }

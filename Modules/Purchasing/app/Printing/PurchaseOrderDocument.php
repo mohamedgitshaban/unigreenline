@@ -37,7 +37,7 @@ class PurchaseOrderDocument
                 ],
                 'rows' => $order->lines->map(fn (PurchaseOrderLine $line) => [
                     'product' => trim($line->product?->name.($line->product?->sku ? " ({$line->product->sku})" : '')),
-                    'qty' => (string) $line->qty_cartons,
+                    'qty' => $this->quantity($line),
                     'cost' => $priced ? $money($line->cost_per_carton) : '—',
                     'total' => $priced ? $money($line->total) : '—',
                 ])->all(),
@@ -51,5 +51,17 @@ class PurchaseOrderDocument
             signatures: ['Prepared by', 'Approved by', 'Supplier'],
             status: $order->status,
         );
+    }
+
+    /**
+     * What was ordered, as the whole cartons and the loose packs after them: "10", "1 + 15 packs" or "7 packs".
+     */
+    private function quantity(PurchaseOrderLine $line): string
+    {
+        if ($line->qty_packs === 0) {
+            return (string) $line->qty_cartons;
+        }
+
+        return $line->qty_cartons === 0 ? "{$line->qty_packs} packs" : "{$line->qty_cartons} + {$line->qty_packs} packs";
     }
 }

@@ -37,6 +37,7 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
     Route::get('products/import-template', [ProductController::class, 'importTemplate'])->can('products.import');
     Route::post('products', [ProductController::class, 'store'])->can('products.create');
     Route::get('products/{id}', [ProductController::class, 'show'])->can('products.view');
+    Route::get('products/{id}/units', [ProductController::class, 'units'])->can('products.view');
     Route::get('products/{id}/batches', [ProductController::class, 'batches'])->can('products.view');
     Route::get('products/{id}/movements', [WarehouseActivityController::class, 'productMovements'])->can('products.movements')->exportable('products.export');
     Route::get('products/{id}/availability', [ProductController::class, 'availability'])->can('products.availability');

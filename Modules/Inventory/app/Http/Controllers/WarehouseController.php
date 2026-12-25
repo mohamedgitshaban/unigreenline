@@ -101,7 +101,16 @@ class WarehouseController extends Controller
         $this->applyFilters($request, $query, ['batch_no', 'product.name', 'product.sku']);
 
         // The batches behind the warehouse overview's alert figures.
-        $alert = $request->validate(['alert' => ['sometimes', Rule::in(['expired', 'expiring', 'low_stock'])]])['alert'] ?? null;
+        $validated = $request->validate([
+            'alert' => ['sometimes', Rule::in(['expired', 'expiring', 'low_stock'])],
+            // Only batches that still hold something: whole cartons or loose packs (a filter on qty_cartons misses the latter).
+            'in_stock' => ['sometimes', 'boolean'],
+        ]);
+        $alert = $validated['alert'] ?? null;
+
+        if ($request->boolean('in_stock')) {
+            $query->inStock();
+        }
 
         if ($alert !== null) {
             $query->where('inventory_batches.qty_cartons', '>', 0);

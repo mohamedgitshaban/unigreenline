@@ -12,16 +12,19 @@ use Modules\Core\Http\Controllers\Concerns\ManagesRecords;
 use Modules\Core\Http\Controllers\Concerns\ServesLookups;
 use Modules\Core\Http\Controllers\Concerns\Sortable;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\BusinessDate;
 use Modules\Inventory\Http\Requests\StoreProductRequest;
 use Modules\Inventory\Http\Requests\UpdateProductRequest;
 use Modules\Inventory\Http\Resources\InventoryBatchResource;
 use Modules\Inventory\Http\Resources\ProductResource;
+use Modules\Inventory\Http\Resources\ProductUnitResource;
 use Modules\Inventory\Imports\ProductImport;
 use Modules\Inventory\Models\InventoryBatch;
 use Modules\Inventory\Models\Product;
 use Modules\Inventory\Services\ManualGoodsReceiptService;
 use Modules\Inventory\Services\ProductCodeGenerator;
 use Modules\Inventory\Services\ProductUnitService;
+use Modules\Inventory\Services\UnitConverter;
 use Modules\Inventory\Support\OldBatches;
 
 class ProductController extends Controller
@@ -87,6 +90,20 @@ class ProductController extends Controller
      * A product's batches as their own paginated list, so a product with
      * many batches doesn't have to return all of them from show.
      */
+    /**
+     * Every unit the product is packed in, smallest first. One entry means a single-unit product.
+     */
+    public function units(Request $request, string $id, UnitConverter $converter)
+    {
+        $product = $this->findForTenant($request, $id);
+        $levels = $converter->levels($product)->each(fn ($level) => $level->setRelation('product', $product));
+
+        return ProductUnitResource::collection($levels->values())->additional(['meta' => [
+            'multi_unit' => $levels->count() > 1,
+            'carton_qty' => $product->carton_qty,
+        ]]);
+    }
+
     public function batches(Request $request, string $id, OldBatches $oldBatches)
     {
         $product = Product::query()
@@ -166,6 +183,11 @@ class ProductController extends Controller
         $levels = $data['units'] ?? null;
         unset($data['units']);
 
+        // The carton size comes from the units when they are sent; the stock is counted again from the size it had.
+        if ($levels !== null) {
+            unset($data['carton_qty']);
+        }
+
         if (array_key_exists('pack_unit', $data)) {
             $data['pack_unit_id'] = $data['pack_unit'];
             unset($data['pack_unit']);
@@ -234,37 +256,48 @@ class ProductController extends Controller
     public function availability(Request $request, string $id)
     {
         $product = Product::query()->where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $cartonQty = max(1, (int) $product->carton_qty);
+
+        // Cartons nobody has reserved. Free-gift batches are counted on their own: only gift lines can take them.
+        $free = 'GREATEST(inventory_batches.qty_cartons - inventory_batches.reserved_cartons, 0)';
 
         $rows = $product->batches()->getQuery()
             ->join('warehouses', 'warehouses.id', '=', 'inventory_batches.warehouse_id')
-            ->whereColumn('inventory_batches.qty_cartons', '>', 'inventory_batches.reserved_cartons')
+            ->where(fn ($query) => $query->whereColumn('inventory_batches.qty_cartons', '>', 'inventory_batches.reserved_cartons')->orWhere('inventory_batches.qty_packs', '>', 0))
             ->where('warehouses.status', 'active')
-            ->whereDate('inventory_batches.exp_date', '>=', now()->toDateString())
+            ->where('inventory_batches.exp_date', '>', BusinessDate::todayString())
             ->groupBy('warehouses.id', 'warehouses.name', 'warehouses.city', 'warehouses.governorate')
-            ->orderByDesc(DB::raw('SUM(inventory_batches.qty_cartons - inventory_batches.reserved_cartons)'))
-            ->get([
-                'warehouses.id', 'warehouses.name', 'warehouses.city', 'warehouses.governorate',
-                DB::raw('SUM(inventory_batches.qty_cartons - inventory_batches.reserved_cartons) as available_cartons'),
-                DB::raw('SUM(inventory_batches.reserved_cartons) as reserved_cartons'),
-                DB::raw('COUNT(*) as batches_count'),
-                DB::raw('MIN(inventory_batches.exp_date) as nearest_expiry'),
-            ]);
+            ->select(['warehouses.id', 'warehouses.name', 'warehouses.city', 'warehouses.governorate'])
+            ->selectRaw("SUM(CASE WHEN inventory_batches.is_free_gift = 0 THEN {$free} ELSE 0 END) as available_cartons")
+            ->selectRaw("SUM(CASE WHEN inventory_batches.is_free_gift = 0 THEN {$free} * ? + inventory_batches.qty_packs ELSE 0 END) as available_packs", [$cartonQty])
+            ->selectRaw('SUM(CASE WHEN inventory_batches.is_free_gift = 0 THEN inventory_batches.reserved_cartons ELSE 0 END) as reserved_cartons')
+            ->selectRaw('SUM(CASE WHEN inventory_batches.is_free_gift = 0 THEN 1 ELSE 0 END) as batches_count')
+            ->selectRaw('MIN(CASE WHEN inventory_batches.is_free_gift = 0 THEN inventory_batches.exp_date END) as nearest_expiry')
+            ->selectRaw("SUM(CASE WHEN inventory_batches.is_free_gift = 1 THEN {$free} ELSE 0 END) as gift_cartons")
+            ->selectRaw("SUM(CASE WHEN inventory_batches.is_free_gift = 1 THEN {$free} * ? + inventory_batches.qty_packs ELSE 0 END) as gift_packs", [$cartonQty])
+            ->orderByDesc('available_packs')
+            ->get();
 
         return response()->json(['data' => [
             'product_id' => $product->id,
             'carton_qty' => $product->carton_qty,
             'total_available_cartons' => (int) $rows->sum('available_cartons'),
-            'total_available_base_units' => (int) $rows->sum('available_cartons') * $product->carton_qty,
+            // Whole cartons and loose packs together, in the product's smallest unit.
+            'total_available_base_units' => (int) $rows->sum('available_packs'),
+            'total_gift_cartons' => (int) $rows->sum('gift_cartons'),
+            'total_gift_base_units' => (int) $rows->sum('gift_packs'),
             'warehouses' => $rows->map(fn ($row) => [
                 'id' => $row->id,
                 'name' => $row->name,
                 'city' => $row->city,
                 'governorate' => $row->governorate,
                 'available_cartons' => (int) $row->available_cartons,
-                'available_base_units' => (int) $row->available_cartons * $product->carton_qty,
+                'available_base_units' => (int) $row->available_packs,
+                'gift_cartons' => (int) $row->gift_cartons,
+                'gift_base_units' => (int) $row->gift_packs,
                 'reserved_cartons' => (int) $row->reserved_cartons,
                 'batches_count' => (int) $row->batches_count,
-                'nearest_expiry' => substr((string) $row->nearest_expiry, 0, 10),
+                'nearest_expiry' => $row->nearest_expiry === null ? null : substr((string) $row->nearest_expiry, 0, 10),
             ])->values(),
         ]]);
     }

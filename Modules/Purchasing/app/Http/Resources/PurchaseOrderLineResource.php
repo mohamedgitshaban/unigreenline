@@ -18,6 +18,8 @@ class PurchaseOrderLineResource extends JsonResource
             'unit_qty' => $this->unit_qty,
             'cost_per_unit' => $this->cost_per_unit,
             'qty_cartons' => $this->qty_cartons,
+            // Packs left over after the whole cartons: fewer than the product's carton holds.
+            'qty_packs' => $this->qty_packs,
             'cost_per_carton' => $this->cost_per_carton,
             'total' => $this->total,
         ];

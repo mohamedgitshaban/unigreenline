@@ -55,6 +55,7 @@ class CreatePurchaseOrderService
                     'unit_qty' => $line['unit_qty'] ?? null,
                     'cost_per_unit' => $line['cost_per_unit'] ?? null,
                     'qty_cartons' => $line['qty_cartons'],
+                    'qty_packs' => $line['qty_packs'] ?? 0,
                     'cost_per_carton' => $line['cost_per_carton'],
                     'total' => $line['total'],
                 ]);

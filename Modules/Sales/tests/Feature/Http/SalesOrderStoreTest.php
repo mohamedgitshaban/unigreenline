@@ -29,7 +29,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -57,7 +57,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -83,7 +83,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -111,7 +111,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
@@ -138,7 +138,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
         $warehouse->users()->attach($rep);
-        $product = Product::factory()->recycle($tenant)->create(['carton_qty' => 10]);
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create(['carton_qty' => 10]);
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(2)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -172,7 +172,7 @@ class SalesOrderStoreTest extends TestCase
 
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create(); // not assigned to $rep
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
         InventoryBatch::factory()->recycle([$tenant, $product, $warehouse])->withQtyCartons(50)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
@@ -196,7 +196,7 @@ class SalesOrderStoreTest extends TestCase
         Sanctum::actingAs($rep);
 
         $customer = Customer::factory()->recycle($tenant)->create();
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
 
         $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,
@@ -219,7 +219,7 @@ class SalesOrderStoreTest extends TestCase
         $customer = Customer::factory()->recycle($tenant)->create();
         $first = Warehouse::factory()->recycle($tenant)->create();
         $other = Warehouse::factory()->recycle($tenant)->create();
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
         InventoryBatch::factory()->recycle([$tenant, $product, $first])->withQtyCartons(50)->create();
 
         $this->postJson('/api/v1/sales-orders', [
@@ -243,7 +243,7 @@ class SalesOrderStoreTest extends TestCase
 
         $customer = Customer::factory()->recycle($tenant)->create();
         $warehouse = Warehouse::factory()->recycle($tenant)->create();
-        $product = Product::factory()->recycle($tenant)->create();
+        $product = Product::factory()->listedAt(65)->recycle($tenant)->create();
 
         $response = $this->postJson('/api/v1/sales-orders', [
             'customer_id' => $customer->id,

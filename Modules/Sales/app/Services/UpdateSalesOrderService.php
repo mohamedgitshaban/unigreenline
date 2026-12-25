@@ -83,6 +83,7 @@ class UpdateSalesOrderService
                     'discount' => $discountPct !== null ? round($subtotal * $discountPct / 100, 2) : $discount,
                 ];
                 $priced['total'] = round($subtotal + $priced['tax'] - $priced['discount'] + $shipping, 2);
+                $this->pricing->assertInvoiceDiscountAllowed($computedLines, $subtotal, $priced['discount']);
             }
 
             if ($checkStock) {
@@ -147,7 +148,7 @@ class UpdateSalesOrderService
                 'tenant_id' => $locked->tenant_id,
                 'warehouse_id' => $locked->warehouse_id,
                 'prev_values' => array_map('strval', $previous),
-                'new_values' => array_map('strval', $dirty) + ($lines !== null ? ['lines' => count($lines).' replaced'] : []),
+                'new_values' => array_map('strval', $dirty) + ($lines !== null ? ['lines' => count($lines).' replaced'] + $this->pricing->manualPrices($computedLines) : []),
                 'ip_address' => $actor['ip_address'] ?? null,
             ]);
 
@@ -159,7 +160,7 @@ class UpdateSalesOrderService
      * Existing lines in the shape the availability check wants, for edits
      * that only touch the header (e.g. switching warehouse).
      *
-     * @return array<int, array{product_id: string, warehouse_id: ?string, unit: string, unit_id: ?string, base_qty: ?int, regular_cartons: int, gift_cartons: int, regular_packs: int, gift_packs: int}>
+     * @return array<int, array{product_id: string, warehouse_id: ?string, subtotal: float, floor_total: ?float, unit: string, unit_id: ?string, base_qty: ?int, regular_cartons: int, gift_cartons: int, regular_packs: int, gift_packs: int}>
      */
     private function existingLinesAsPriced(SalesOrder $order): array
     {
@@ -171,9 +172,15 @@ class UpdateSalesOrderService
                 (bool) $line->is_gift, $line->qty, $line->free_qty, $line->unit, $line->product->carton_qty, $line->base_qty
             );
 
+            $floor = ! $line->is_gift && $line->product->min_selling_price !== null
+                ? round((float) $line->product->min_selling_price * ($line->base_qty ?? ($line->unit === 'Carton' ? $line->product->carton_qty : 1)) * $line->qty, 2)
+                : null;
+
             return [
                 'product_id' => $line->product_id,
                 'warehouse_id' => $line->warehouse_id,
+                'subtotal' => (float) $line->subtotal,
+                'floor_total' => $floor,
                 'unit' => $line->unit,
                 'unit_id' => $line->unit_id,
                 'base_qty' => $line->base_qty,

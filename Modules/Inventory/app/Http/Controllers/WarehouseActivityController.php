@@ -223,7 +223,7 @@ class WarehouseActivityController extends Controller
         $lines = DB::table('purchase_order_lines as l')
             ->join('products as p', 'p.id', '=', 'l.product_id')
             ->whereIn('l.po_id', $orders->pluck('id'))
-            ->get(['l.po_id', 'l.product_id', 'p.name', 'p.sku', 'l.qty_cartons'])
+            ->get(['l.id as line_id', 'l.po_id', 'l.product_id', 'p.name', 'p.sku', 'l.qty_cartons'])
             ->groupBy('po_id');
 
         return response()->json([
@@ -237,6 +237,7 @@ class WarehouseActivityController extends Controller
                 'supplier' => ['id' => $order->supplier_id, 'name' => $order->supplier_name],
                 'total_cartons' => (int) ($lines[$order->id] ?? collect())->sum('qty_cartons'),
                 'lines' => ($lines[$order->id] ?? collect())->map(fn ($line) => [
+                    'line_id' => $line->line_id,
                     'product' => ['id' => $line->product_id, 'name' => $line->name, 'sku' => $line->sku],
                     'qty_cartons' => (int) $line->qty_cartons,
                 ])->values(),

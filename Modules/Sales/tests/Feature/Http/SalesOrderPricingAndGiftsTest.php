@@ -63,6 +63,8 @@ class SalesOrderPricingAndGiftsTest extends TestCase
     public function test_a_price_below_the_minimum_selling_price_is_rejected_but_the_minimum_itself_is_fine(): void
     {
         $this->stock(10);
+        // Only an administrator may sell at a price other than the list price, so the floor is tried as one.
+        $this->actingAsRole('Administrator');
 
         // Per package the floor is 8 × 10 = 80.
         $this->order([['unit_id' => $this->package->id, 'qty' => 1, 'unit_price' => 79.99]])
@@ -83,6 +85,7 @@ class SalesOrderPricingAndGiftsTest extends TestCase
     {
         $this->stock(10);
         $this->product->update(['min_selling_price' => null]);
+        $this->actingAsRole('Administrator');
 
         $this->order([['unit' => 'Pack', 'qty' => 5, 'unit_price' => 0.5]])->assertCreated();
     }
@@ -136,11 +139,28 @@ class SalesOrderPricingAndGiftsTest extends TestCase
         $this->order([['unit' => 'Carton', 'qty' => 3, 'is_gift' => true]])->assertCreated();
     }
 
-    public function test_a_non_gift_line_needs_a_price(): void
+    public function test_a_line_without_a_price_is_sold_at_the_list_price_and_one_with_nothing_to_list_is_refused(): void
     {
         $this->stock(5);
 
+        // 3 cartons of 30 packets at 10 each.
+        $this->order([['unit' => 'Carton', 'qty' => 1]])->assertCreated()->assertJsonPath('data.total', '300.00');
+
+        $this->product->update(['pack_selling_price' => 0]);
         $this->order([['unit' => 'Carton', 'qty' => 1]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.unit_price');
+    }
+
+    public function test_only_an_administrator_can_sell_at_another_price_than_the_list_price(): void
+    {
+        $this->stock(5);
+
+        $this->order([['unit' => 'Carton', 'qty' => 1, 'unit_price' => 250]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['lines.0.unit_price' => 'The price of this item is 300.00; only an administrator may sell it at another price.']);
+        $this->order([['unit' => 'Carton', 'qty' => 1, 'unit_price' => 300]])->assertCreated();
+
+        $this->actingAsRole('Administrator');
+        $this->order([['unit' => 'Carton', 'qty' => 1, 'unit_price' => 250]])->assertCreated()->assertJsonPath('data.total', '250.00');
     }
 
     /**

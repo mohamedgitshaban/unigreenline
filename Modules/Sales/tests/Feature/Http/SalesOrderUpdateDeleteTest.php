@@ -35,7 +35,7 @@ class SalesOrderUpdateDeleteTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->tenant = Tenant::factory()->create();
         $this->warehouse = Warehouse::factory()->recycle($this->tenant)->create();
-        $this->product = Product::factory()->recycle($this->tenant)->create(['tax_pct' => 10, 'carton_qty' => 10]);
+        $this->product = Product::factory()->listedAt(100)->recycle($this->tenant)->create(['tax_pct' => 10, 'carton_qty' => 10]);
         $this->customer = Customer::factory()->recycle($this->tenant)->create(['credit_limit' => 100000]);
         InventoryBatch::factory()->recycle([$this->tenant, $this->product, $this->warehouse])->withQtyCartons(20)->create();
     }
