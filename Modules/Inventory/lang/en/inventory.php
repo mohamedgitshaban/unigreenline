@@ -47,6 +47,7 @@ return [
         'smallest_unit_contains_nothing' => 'The smallest unit holds nothing smaller — leave contains empty.',
         'unit_contains_required' => 'Say how many of the previous unit this unit holds.',
         'min_price_above_price' => 'The minimum selling price cannot be higher than the selling price.',
+        'selling_below_cost' => 'This selling price is lower than the product's cost, so every sale would lose money. Send confirm_below_cost to save it anyway.',
         'request_for_own_warehouse' => 'You can only ask for stock for a warehouse you work in.',
         'warehouse_not_assigned' => 'This warehouse is not assigned to you.',
         'cannot_receive_into_warehouse' => 'You cannot receive stock into this warehouse.',

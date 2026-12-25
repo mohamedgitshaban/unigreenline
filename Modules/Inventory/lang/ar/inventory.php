@@ -47,6 +47,7 @@ return [
         'smallest_unit_contains_nothing' => 'أصغر وحدة لا تحتوي على ما هو أصغر منها — اترك حقل contains فارغاً.',
         'unit_contains_required' => 'حدّد عدد الوحدة السابقة التي تحتويها هذه الوحدة.',
         'min_price_above_price' => 'لا يمكن أن يكون الحد الأدنى لسعر البيع أعلى من سعر البيع.',
+        'selling_below_cost' => 'سعر البيع هذا أقل من تكلفة المنتج، فكل عملية بيع ستكون بخسارة. أرسل confirm_below_cost لحفظه رغم ذلك.',
         'request_for_own_warehouse' => 'يمكنك طلب مخزون لمخزن تعمل فيه فقط.',
         'warehouse_not_assigned' => 'هذا المخزن غير مُسنَد إليك.',
         'cannot_receive_into_warehouse' => 'لا يمكنك استلام مخزون في هذا المخزن.',

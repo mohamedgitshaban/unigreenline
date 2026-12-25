@@ -36,6 +36,8 @@ class StoreProductRequest extends FormRequest
             'pack_cost_price' => ['required', 'numeric', 'min:0'],
             'pack_selling_price' => ['required', 'numeric', 'min:0'],
             'min_selling_price' => ['nullable', 'numeric', 'min:0'],
+            // Said yes to a selling price under the cost; without it that price is not saved.
+            'confirm_below_cost' => ['sometimes', 'boolean'],
             // Smallest unit first; every larger unit says how many of the previous one it holds. One unit is enough: the
             // smallest is what the pack price is for, the largest is the carton stock is counted in.
             'units' => ['required', 'array', 'min:1', 'max:6'],
